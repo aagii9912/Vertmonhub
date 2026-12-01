@@ -54,6 +54,7 @@ describe('team-format Wednesday deck (.pptx)', () => {
             'ЯРИГДАЖ БУЙ ГЭРЭЭНИЙ ДЭЛГЭРЭНГҮЙ',
             'Банкны зээлийн нөхцөл',
             'Б1 БЛОК 10-р сарын төлөвлөгөө, гүйцэтгэл', 'Б2 БЛОК 10-р сарын төлөвлөгөө, гүйцэтгэл', 'ДУЛААН ЗОГСООЛ 10-р сарын төлөвлөгөө, гүйцэтгэл',
+            '10-Р САРЫН ГЭРЭЭНИЙ НИЙТ ТӨЛӨВЛӨГӨӨ',
             '10-Р САРЫН БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ, ГҮЙЦЭТГЭЛ',
             '2026 ОНЫ БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ, ГҮЙЦЭТГЭЛ',
             'БОРЛУУЛАЛТЫН АЛБА-ТООН МЭДЭЭЛЭЛ',
@@ -67,12 +68,12 @@ describe('team-format Wednesday deck (.pptx)', () => {
         for (const [i, index] of indexes.entries()) expect(index, order[i]).toBeGreaterThanOrEqual(0);
         expect(indexes).toEqual([...indexes].sort((a, b) => a - b));
         // Загварын 12 слайд (тоон мэдээлэл 2, давхрын зураглал 2) + гараар нэмсэн 3: «Яригдаж буй гэрээ»-ний тайлбар, өдөрлөг,
-        // гарчиггүй барилгын зураг + блокийн төлөвлөгөөтэй тул Б1, Б2, Зогсоолын 3 слайд (2026-12-01). «Нэмэлт төлөвлөгөө» слайд байхгүй.
-        expect(text).toHaveLength(18);
-        const photoOnly = text[indexes[13] + 1];
+        // гарчиггүй барилгын зураг + блокийн төлөвлөгөөтэй тул Б1, Б2, Зогсоол, нийт дүнгийн 4 слайд (2026-12-01). «Нэмэлт төлөвлөгөө» слайд байхгүй.
+        expect(text).toHaveLength(19);
+        const photoOnly = text[indexes[14] + 1];
         expect(photoOnly.trim()).toMatch(/^\d*$/); // зөвхөн слайдын дугаар
-        // Нийт дүнгийн карт, «нэмэлт төлөвлөгөө» слайд байхгүй (нийт нь хүснэгтэд).
-        for (const needle of ['НИЙТ ТӨЛӨВЛӨГӨӨ', 'НЭМЭЛТ ТӨЛӨВЛӨГӨӨ']) expect(text.join(' ')).not.toContain(needle);
+        // «Нэмэлт төлөвлөгөө» тусдаа слайд байхгүй.
+        expect(text.join(' ')).not.toContain('НЭМЭЛТ ТӨЛӨВЛӨГӨӨ');
         // Маркетингийн слайд, хуучин илтгэлийн хэсэг орохгүй.
         const all = text.join('\n');
         for (const needle of ['Маркетингийн пост', 'Энэ хурлаар шийдэх', 'Борлуулалтын тойм']) expect(all).not.toContain(needle);
@@ -185,6 +186,13 @@ describe('team-format Wednesday deck (.pptx)', () => {
             expect(slide).toContain('Энэ сарын гэрээний урьдчилгаа (орсон + хүлээгдэж буй):');
             expect(notes[text.indexOf(slide)]).toContain('Эх сурвалж: «Төлөвлөгөөний биелэлт»');
         }
+        // Нийт дүнгийн слайд: блокийн слайдуудын дараа, хүснэгтийн «Нийт» мөртэй нэг тоо.
+        const total = at(text, '10-Р САРЫН ГЭРЭЭНИЙ НИЙТ ТӨЛӨВЛӨГӨӨ');
+        const totalContract = row.total.metrics.contract!;
+        const totalCash = row.total.metrics.cashflow!;
+        expect(total).toContain(`Гэрээний дүн ТӨЛӨВЛӨГӨӨ ${formatMNT(totalContract.plan!)} ГҮЙЦЭТГЭЛ ${formatMNT(totalContract.actual!)} ГҮЙЦЭТГЭЛИЙН ХУВЬ ${wholePct(totalContract.actual, totalContract.plan)}`);
+        expect(total).toContain(`Мөнгөн урсгал ТӨЛӨВЛӨГӨӨ ${formatMNT(totalCash.plan!)} ГҮЙЦЭТГЭЛ ${formatMNT(totalCash.actual!)} ГҮЙЦЭТГЭЛИЙН ХУВЬ ${wholePct(totalCash.actual, totalCash.plan)}`);
+        expect(text.indexOf(total)).toBe(text.indexOf(at(text, 'ДУЛААН ЗОГСООЛ 10-р сарын төлөвлөгөө, гүйцэтгэл')) + 1);
         // Санхүүгийн эрхгүйд мөнгөн урсгалын оронд тоо хэмжээ; мөнгөн дүн огт гарахгүй.
         const hidden = at((await render(teamInput({ plan: plan({ cashHidden: true }) }))).text, 'Б1 БЛОК 10-р сарын төлөвлөгөө, гүйцэтгэл');
         expect(hidden).toContain('Тоо хэмжээ ТӨЛӨВЛӨГӨӨ');
@@ -198,6 +206,7 @@ describe('team-format Wednesday deck (.pptx)', () => {
         const plain = await render(teamInput({ plan: { ...report, months } }));
         expect(plain.text).toHaveLength(15);
         expect(plain.text.some(slide => slide.includes('10-р сарын төлөвлөгөө, гүйцэтгэл ·'))).toBe(false);
+        expect(plain.text.join(' ')).not.toContain('ГЭРЭЭНИЙ НИЙТ ТӨЛӨВЛӨГӨӨ');
         expect(plain.text.join(' ')).toContain('10-Р САРЫН БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ, ГҮЙЦЭТГЭЛ');
     });
 

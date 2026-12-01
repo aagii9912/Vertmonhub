@@ -434,8 +434,8 @@ function planNotes(ctx: Ctx, plan: TeamPlanReport, row: PlanMonthRow, cells: Pla
 /**
  * 4а. Блок тус бүрийн сарын төлөвлөгөө, гүйцэтгэл (эзэмшигчийн хүсэлт 2026-12-01, Elysium-ийн 09.15–09.21-ний илтгэл шиг):
  * Б1 блок, Б2 блок, Дулаан зогсоол тус бүр нэг слайд — зүүн талд «Гэрээний дүн», баруун талд «Мөнгөн урсгал»
- * (санхүүгийн эрхгүйд «Тоо хэмжээ»), тус бүр ТӨЛӨВЛӨГӨӨ / ГҮЙЦЭТГЭЛ / ГҮЙЦЭТГЭЛИЙН ХУВЬ. Нийт дүн нь дараагийн хүснэгтэн
- * слайдад. Зөвхөн тухайн сард блокоор задалсан төлөвлөгөөтэй блок (`planBlocks`) слайдтай: блокийн төлөвлөгөө оруулдаггүй
+ * (санхүүгийн эрхгүйд «Тоо хэмжээ»), тус бүр ТӨЛӨВЛӨГӨӨ / ГҮЙЦЭТГЭЛ / ГҮЙЦЭТГЭЛИЙН ХУВЬ. Тэдний дараа ижил хэлбэрийн
+ * «N-Р САРЫН ГЭРЭЭНИЙ НИЙТ ТӨЛӨВЛӨГӨӨ» слайд, дараа нь хүснэгт. Зөвхөн тухайн сард блокоор задалсан төлөвлөгөөтэй блок (`planBlocks`) слайдтай: блокийн төлөвлөгөө оруулдаггүй
  * төсөлд (Mandala Garden) слайд нэмэгдэхгүй. Тоо нь хүснэгтийнхтэй нэг эх сурвалж (`row.blocks`), дүрэм нь ижил.
  */
 const BLOCK_SLIDE_TITLE: Record<MonthlySalesBlock, string> = { b1: 'Б1 БЛОК', b2: 'Б2 БЛОК', parking: 'ДУЛААН ЗОГСООЛ' };
@@ -462,9 +462,18 @@ function blockPlanSlides(pres: PptxGenJS, ctx: Ctx) {
     if (!plan || !row) return;
     const columnW = (CW - BLOCK_COLUMN_GAP) / 2;
     const wholeNumber = (value: number) => value.toLocaleString('en-US');
-    for (const block of planBlocks(row)) {
-        const cells = row.blocks[block];
-        const slide = content(pres, ctx.name, BLOCK_SLIDE_TITLE[block], `${ctx.month}-р сарын төлөвлөгөө, гүйцэтгэл · ${dot(ctx.monthRange.from)} – ${dot(ctx.monthRange.to)} хүртэл`);
+    const blocks = planBlocks(row);
+    // Нийт дүнгийн слайд (эзэмшигчийн хүсэлт 2026-12-01, жишээ илтгэлийн «N-р сарын гэрээний нийт төлөвлөгөө») — блокийн
+    // слайдуудын дараа, зөвхөн блокийн слайдтай үед; хүснэгтийн «Нийт» мөртэй нэг тоо.
+    const scopes: Array<{ title: string; cells: PlanScopeCells; extra: string | null }> = [
+        ...blocks.map(block => ({ title: BLOCK_SLIDE_TITLE[block], cells: row.blocks[block], extra: 'Бүх блокийн нийт дүн «нийт төлөвлөгөө» слайд ба хүснэгтэд.' })),
+        ...(blocks.length ? [{
+            title: `${ctx.month}-Р САРЫН ГЭРЭЭНИЙ НИЙТ ТӨЛӨВЛӨГӨӨ`, cells: row.total,
+            extra: row.outside.count ? `Төлөвлөгөөнд хамаарахгүй ${row.outside.count} гэрээ (Агуулах, Үйлчилгээ г.м.) гүйцэтгэлд ороогүй.` : null,
+        }] : []),
+    ];
+    for (const { title, cells, extra } of scopes) {
+        const slide = content(pres, ctx.name, title, `${ctx.month}-р сарын төлөвлөгөө, гүйцэтгэл · ${dot(ctx.monthRange.from)} – ${dot(ctx.monthRange.to)} хүртэл`);
         const countCell = cells.metrics.contract_count;
         blockPlanColumn(slide, M, columnW, 'Гэрээний дүн', cells.metrics.contract, value => formatMNT(value));
         if (ctx.cashVisible) blockPlanColumn(slide, M + columnW + BLOCK_COLUMN_GAP, columnW, 'Мөнгөн урсгал', cells.metrics.cashflow, value => formatMNT(value));
@@ -479,7 +488,7 @@ function blockPlanSlides(pres: PptxGenJS, ctx: Ctx) {
         lines.forEach((line, index) => slide.addText(line, {
             x: M, y: linesY + index * 0.3, w: CW, h: 0.3, fontFace: FONT, fontSize: 12, color: C.ink2, margin: 0, valign: 'middle', fit: 'shrink', isTextBox: true,
         }));
-        note(slide, [...planNotes(ctx, plan, row, cells), 'Бүх блокийн нийт дүн дараагийн слайдын хүснэгтэд.']);
+        note(slide, [...planNotes(ctx, plan, row, cells), extra]);
     }
 }
 
