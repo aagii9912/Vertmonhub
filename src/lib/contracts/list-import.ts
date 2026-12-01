@@ -281,8 +281,11 @@ export interface ContractListUnit {
     unit_number: string | null;
     legacy_unit_number: string | null;
     status?: string | null;
+    /** Байрны бүртгэлийн талбай — файлд «Гэрээлсэн талбай» алга үед (`registerArea`). */
+    sale_area?: number | string | null;
+    updated_sale_area?: number | string | null;
 }
-export const CONTRACT_LIST_UNIT_FIELDS = 'code,category,block,floor,model,unit_number,legacy_unit_number,status';
+export const CONTRACT_LIST_UNIT_FIELDS = 'code,category,block,floor,model,unit_number,legacy_unit_number,status,sale_area,updated_sale_area';
 
 export type ContractListUnitIndex = Map<string, ContractListUnit[]>;
 
@@ -731,7 +734,7 @@ export function planContractListImport(input: ContractListPlanInput): ContractLi
         // Харьцуулалт.
         for (const pair of pairs) {
             accounted.add(pair.contract.id);
-            const diff = diffPair(pair, { label, reportDate, transferred: transferredIds.has(pair.contract.id),
+            const diff = diffPair(pair, { label, reportDate, unit, transferred: transferredIds.has(pair.contract.id),
                 hasPayments: paymentContractIds.has(pair.contract.id) });
             info.push(...diff.info);
             blocking.push(...diff.blocking);
@@ -881,10 +884,20 @@ interface PairDiff {
     blocking: ContractListBlockingItem[];
 }
 
+/**
+ * Файлд «Гэрээлсэн талбай» алга (ERP-ийн 2026-11-13-ны экспорт) үед гэрээний талбай = байрны бүртгэлийн талбай — гэхдээ
+ * зөвхөн файлын «М.кв үнэ» × талбай = «Нийт үнэ» (1%) таарвал; таарахгүй бол (зогсоол, өөр талбайгаар гэрээлсэн) null.
+ */
+export function registerArea(unit: Pick<ContractListUnit, 'sale_area' | 'updated_sale_area'>, row: Pick<HubRow, 'area' | 'pricePerSqm' | 'total'>): number | null {
+    if (row.area !== null) return null;
+    const area = areaOf(unit.updated_sale_area) || areaOf(unit.sale_area);
+    return area && pricePerSqmOrNull(area, row.pricePerSqm, row.total) !== null ? area : null;
+}
+
 const sameCondition = (a: string | null, b: string | null) => (a ?? '').replace(/\s+/g, ' ').trim() === (b ?? '').replace(/\s+/g, ' ').trim();
 
 /** Нэг хос (файлын мөр ↔ гэрээ): автомат, шалгах өөрчлөлт, мэдээлэл, хаалт. expect = DB-ийн одоогийн түүхий утга. */
-function diffPair({ row, contract }: Pair, ctx: { label: string; reportDate: string; transferred: boolean; hasPayments: boolean }): PairDiff {
+function diffPair({ row, contract }: Pair, ctx: { label: string; reportDate: string; transferred: boolean; hasPayments: boolean; unit: ContractListUnit }): PairDiff {
     const diff: PairDiff = { set: {}, expect: {}, auto: [], review: [], info: [], blocking: [] };
     const paidKnown = contract.paid_amount !== null && contract.paid_amount !== undefined;
     const blockedMoney: string[] = [];
@@ -916,9 +929,11 @@ function diffPair({ row, contract }: Pair, ctx: { label: string; reportDate: str
     fillOrReview('total_price', row.total, moneyOf(contract.total_price));
     fillOrReview('prepayment_due', row.prepaymentDue, moneyOf(contract.prepayment_due));
     // Зогсоол/агуулахын «М.кв үнэ» нь нэгжийн үнэ — 1%-ийн дүрмээр л хадгална. Файлд талбай алга (багана эсвэл нүд хоосон)
-    // бол гэрээний одоогийн талбайгаар шалгана.
-    fillOrReview('price_per_sqm', pricePerSqmOrNull(row.area ?? areaOf(contract.contracted_area), row.pricePerSqm, row.total), moneyOf(contract.price_per_sqm));
-    fillOrReview('contracted_area', row.area, areaOf(contract.contracted_area));
+    // бол гэрээний одоогийн талбайгаар шалгана; гэрээ ч талбайгүй бол байрны бүртгэлийн талбайгаар бөглөнө (`registerArea`).
+    const currentArea = areaOf(contract.contracted_area);
+    const area = row.area ?? (currentArea === null ? registerArea(ctx.unit, row) : null);
+    fillOrReview('price_per_sqm', pricePerSqmOrNull(area ?? currentArea, row.pricePerSqm, row.total), moneyOf(contract.price_per_sqm));
+    fillOrReview('contracted_area', area, currentArea);
     // Хоцролт файлын огноогоор: файлд хоосон бол «мэдэгдэхгүй» (хуучин дүнг одоогийнх мэт үлдээхгүй).
     const overdue = moneyOf(contract.overdue_amount);
     if (row.overdue !== overdue) change('overdue_amount', overdue, row.overdue, 'auto');
@@ -978,8 +993,8 @@ function insertFields(row: HubRow, unit: ContractListUnit, reportDate: string, n
     const fields: Record<string, Value> = {
         product_type: unit.category,
         ...contractUnitColumns({ ...unit, block: unit.block ?? row.block }),
-        contracted_area: row.area,
-        price_per_sqm: pricePerSqmOrNull(row.area, row.pricePerSqm, row.total),
+        contracted_area: row.area ?? registerArea(unit, row),
+        price_per_sqm: pricePerSqmOrNull(row.area ?? registerArea(unit, row), row.pricePerSqm, row.total),
         total_price: row.total,
         prepayment_condition: row.prepaymentCondition,
         prepayment_due: row.prepaymentDue,

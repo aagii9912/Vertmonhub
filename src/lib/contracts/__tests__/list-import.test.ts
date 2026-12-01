@@ -570,3 +570,35 @@ describe('planContractListImport', () => {
         expect(result.counts).toMatchObject({ unchanged: 3, missing: 1 });
     });
 });
+
+describe('«Гэрээлсэн талбай» баганагүй файл: байрны бүртгэлийн талбай', () => {
+    // Elysium 2026-11-24: Б1-104 (E6, 51.72 м²) 8,000,000 × 51.72 = 413,760,000.
+    const units: ContractListUnit[] = [
+        { code: 'Б1-104', category: 'residential', block: 'Б1', floor: '22', model: 'E6', unit_number: '0', legacy_unit_number: '104', status: 'available', sale_area: 51.72, updated_sale_area: 0 },
+        { code: 'Б1-104', category: 'parking', block: 'Б1', floor: 'B1', model: 'A-2', unit_number: '104', legacy_unit_number: '104', status: 'available', sale_area: 12.5, updated_sale_area: 0 },
+    ];
+    const row = (overrides: Partial<HubRow> = {}) => hub({ unitNumber: '104', floor: '22', model: 'E6', area: null, pricePerSqm: 8000000, total: 413760000, prepaymentDue: 124128000, orderDate: '2026-10-17', ...overrides });
+
+    it('шинэ гэрээ бүртгэлийн талбай, м² үнийг авна', () => {
+        const fields = inserts(plan({ rows: [row()], units }).ops)[0].fields;
+        expect(fields.contracted_area).toBe(51.72);
+        expect(fields.price_per_sqm).toBe(8000000);
+    });
+    it('талбайгүй орсон гэрээг дараагийн импорт автоматаар нөхнө', () => {
+        const existing = contract(1, { unit_label: 'Б1-104', legacy_unit_number: '104', order_date: '2026-10-17', contract_date: '2026-10-17',
+            total_price: 413760000, price_per_sqm: null, contracted_area: null, prepayment_due: 124128000 });
+        const result = plan({ rows: [row()], units, contracts: [existing] });
+        expect(updateOf(result.ops, existing.id)?.set).toMatchObject({ contracted_area: 51.72, price_per_sqm: 8000000 });
+        expect(result.review).toHaveLength(0);
+    });
+    it('үнэ × талбай нийт дүнтэй таарахгүй бол талбайг таамаглахгүй', () => {
+        const fields = inserts(plan({ rows: [row({ total: 500000000 })], units }).ops)[0].fields;
+        expect(fields.contracted_area ?? null).toBeNull();
+        expect(fields.price_per_sqm ?? null).toBeNull();
+    });
+    it('гэрээнд талбай байвал бүртгэлийнхээр солихгүй', () => {
+        const existing = contract(1, { unit_label: 'Б1-104', legacy_unit_number: '104', order_date: '2026-10-17', contract_date: '2026-10-17',
+            total_price: 413760000, price_per_sqm: 8000000, contracted_area: 51.7, prepayment_due: 124128000 });
+        expect(updateOf(plan({ rows: [row()], units, contracts: [existing] }).ops, existing.id)?.set.contracted_area).toBeUndefined();
+    });
+});
