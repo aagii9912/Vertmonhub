@@ -28,6 +28,8 @@ const accounts = [
     { name: CHAN, is_active: true, phone: '88881234', user_id: 'chan-account' },
     { name: KHON, is_active: true, phone: '90085678', user_id: 'khon-account' },
 ];
+// Төслийн загварын «Менежерээр шүүх» (анхдагч: унтраалттай) — тест дотроо асааж, буцааж унтраана.
+const flags = { managerFilter: false };
 const roster = accounts.map(({ name, is_active, phone }) => ({ name, is_active, phone }));
 const changeRowBase = { manager_name: null, metric: null, note_key: null, old_value: null, new_value: null, old_text: null, new_text: null, restored_from: null, meta: {} };
 // Ээлжийн менежерт ч, багийн харагдацад ч төслийн бүх идэвхтэй менежерийн тоо засагдана.
@@ -102,7 +104,7 @@ async function setup(page: Page, mode: 'team' | 'personal') {
             // Хугацааны нэгтгэл серверт зөвхөн унших (route-ийн дүрэм).
             const ranged = to !== date;
             return reply({
-                date, to, today, report: buildDailyReport({ ...input(date), to, completedDays: ranged ? 2 : undefined }), config, configSaved: true, configInvalid: false,
+                date, to, today, report: buildDailyReport({ ...input(date), to, completedDays: ranged ? 2 : undefined }), config: flags.managerFilter ? { ...config, managerFilter: true } : config, configSaved: true, configInvalid: false,
                 roster: mode === 'team' ? roster : [],
                 viewer: ranged ? { personal: mode === 'personal', onboarding: false, canEditTeam: false, editable: [], own: mode === 'personal' ? KHON : null, canReassign: false, meetingManagers: [] }
                     : mode === 'team'
@@ -432,6 +434,8 @@ test('огнооны мужаар өдрийн тайлангуудыг нэгт
     await expect(page.getByRole('button', { name: 'Уулзалт нэмэх' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^Болсон:/ })).toHaveCount(0);
     await expect(page.getByRole('combobox', { name: /^Менежер солих/ })).toHaveCount(0);
+    // Загварт асаагаагүй төсөлд менежерийн шүүлтүүр алга.
+    await expect(page.getByRole('combobox', { name: 'Менежерээр шүүх' })).toHaveCount(0);
     await expect(report.getByText(today.slice(5).replace('-', '.')).first()).toBeVisible();
     await page.screenshot({ path: 'test-results/e2e/daily-report-range.png', fullPage: true });
 
@@ -444,7 +448,9 @@ test('огнооны мужаар өдрийн тайлангуудыг нэгт
 
     await page.getByRole('button', { name: 'Энэ сар', exact: true }).click();
     const month = periodBounds(today, 'month');
-    await expect.poll(() => state.gets.at(-1)).toBe(month.from === today ? '?date=' + today : `?date=${month.from}&to=${today}`);
+    await expect(page.getByLabel('Эхлэх өдөр', { exact: true })).toHaveValue(month.from);
+    // Сарын 1-нд муж нь өнөөдөр ганцаараа — эхний ачааллын кэшээс гарах тул шинэ хүсэлт явахгүй.
+    if (month.from !== today) await expect.poll(() => state.gets.at(-1)).toBe(`?date=${month.from}&to=${today}`);
 
     // Эхлэх өдрийг дуусахаас хойш сонгоход дуусах өдөр хамт шилжинэ.
     await page.getByRole('button', { name: 'Сүүлийн 7 хоног', exact: true }).click();
@@ -462,4 +468,45 @@ test('огнооны мужаар өдрийн тайлангуудыг нэгт
     await expect(report.getByText('· 3 өдөр')).toBeVisible();
     expect(state.puts).toEqual([]);
     expect(state.errors).toEqual([]);
+});
+
+test('загварт асаасан төсөлд хугацааны тайланг нэг менежерээр шүүнэ', async ({ page }) => {
+    flags.managerFilter = true;
+    try {
+        const { state, today } = await setup(page, 'team');
+        await page.goto('/dashboard/daily-report');
+        const report = page.locator('article.daily-report');
+        await expect(report.getByText('"Элизиум Ресиденс" баг', { exact: true })).toBeVisible();
+        // «Өдөр» горимд шүүлтүүр байхгүй (тоо оруулах горим).
+        await expect(page.getByRole('combobox', { name: 'Менежерээр шүүх' })).toHaveCount(0);
+
+        await page.getByRole('button', { name: 'Хугацаа', exact: true }).click();
+        const table = report.getByRole('region', { name: 'Менежерийн үзүүлэлт' });
+        await expect(table.getByRole('rowheader')).toHaveCount(4);
+        const filter = page.getByRole('combobox', { name: 'Менежерээр шүүх' });
+        await expect(filter).toContainText('Бүх менежер');
+        await filter.click();
+        await page.getByRole('option', { name: 'М. Хонгорзул', exact: true }).click();
+        await expect(filter).toContainText('М. Хонгорзул');
+        await expect(table.getByRole('rowheader')).toHaveText(['М. Хонгорзул', 'Нийт']);
+        await expect(page.getByText(/Зөвхөн М\. Хонгорзул-ийн тоо, уулзалтыг харуулж байна/)).toBeVisible();
+        await expect(report.getByText('Менежер — Р. Чанцалдулам')).toHaveCount(0);
+        await page.screenshot({ path: 'test-results/e2e/daily-report-manager-filter.png', fullPage: true });
+
+        await page.getByRole('button', { name: 'Зураг', exact: true }).click();
+        const download = page.waitForEvent('download');
+        await page.getByRole('menuitem', { name: 'PNG татах' }).click();
+        expect((await download).suggestedFilename().normalize('NFC')).toBe(`өдрийн_тайлан_${shiftDate(today, -6)}_${today}_Хон.png`);
+
+        // Хугацаа солиход сонголт хэвээр; «Бүх менежер» багийн хүснэгтийг буцаана.
+        await page.getByRole('button', { name: 'Хурлын 7 хоног', exact: true }).click();
+        await expect(table.getByRole('rowheader')).toHaveText(['М. Хонгорзул', 'Нийт']);
+        await filter.click();
+        await page.getByRole('option', { name: 'Бүх менежер', exact: true }).click();
+        await expect(table.getByRole('rowheader')).toHaveCount(4);
+        expect(state.puts).toEqual([]);
+        expect(state.errors).toEqual([]);
+    } finally {
+        flags.managerFilter = false;
+    }
 });
