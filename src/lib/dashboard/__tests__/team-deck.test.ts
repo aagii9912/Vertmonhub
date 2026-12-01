@@ -4,12 +4,14 @@ import { describe, expect, it } from 'vitest';
 import JSZip from 'jszip';
 import PptxGenJS from 'pptxgenjs';
 import { SaxesParser } from 'saxes';
-import { buildTeamDeck, teamDeckPeriod, wholePct, type TeamDeckInput } from '../team-deck';
+import { buildTeamDeck, planBlocks, teamDeckPeriod, wholePct, type TeamDeckInput } from '../team-deck';
 import { BOTTOM, weeklyDeckFileName } from '../weekly-deck';
 import { EMPTY_REPORT_BRANDING, hasReportBranding } from '../report-branding';
 import { buildSalesActivity } from '../sales-activity';
 import { DEFAULT_DAILY_REPORT_CONFIG } from '../daily-report';
 import { activity, CASH_NUMBERS, elysiumFloorMaps, negotiations, plan, range, teamInput, weeklySales, workPlan } from './team-deck-fixture';
+import { formatMNT } from '@/lib/utils/currency';
+import type { PlanScopeCells } from '@/lib/sales/plan-performance';
 import { lineOverflows, slideTables, wordOverflows } from './table-layout';
 
 async function render(deck: TeamDeckInput) {
@@ -51,6 +53,7 @@ describe('team-format Wednesday deck (.pptx)', () => {
             '10-Р САР ЗАХИАЛГЫН ГЭРЭЭНИЙ ДЭЛГЭРЭНГҮЙ',
             'ЯРИГДАЖ БУЙ ГЭРЭЭНИЙ ДЭЛГЭРЭНГҮЙ',
             'Банкны зээлийн нөхцөл',
+            'Б1 БЛОК 10-р сарын төлөвлөгөө, гүйцэтгэл', 'Б2 БЛОК 10-р сарын төлөвлөгөө, гүйцэтгэл', 'ДУЛААН ЗОГСООЛ 10-р сарын төлөвлөгөө, гүйцэтгэл',
             '10-Р САРЫН БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ, ГҮЙЦЭТГЭЛ',
             '2026 ОНЫ БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ, ГҮЙЦЭТГЭЛ',
             'БОРЛУУЛАЛТЫН АЛБА-ТООН МЭДЭЭЛЭЛ',
@@ -64,12 +67,12 @@ describe('team-format Wednesday deck (.pptx)', () => {
         for (const [i, index] of indexes.entries()) expect(index, order[i]).toBeGreaterThanOrEqual(0);
         expect(indexes).toEqual([...indexes].sort((a, b) => a - b));
         // Загварын 12 слайд (тоон мэдээлэл 2, давхрын зураглал 2) + гараар нэмсэн 3: «Яригдаж буй гэрээ»-ний тайлбар, өдөрлөг,
-        // гарчиггүй барилгын зураг. Блок тус бүрийн карт, «нэмэлт төлөвлөгөө» слайд байхгүй.
-        expect(text).toHaveLength(15);
-        const photoOnly = text[indexes[10] + 1];
+        // гарчиггүй барилгын зураг + блокийн төлөвлөгөөтэй тул Б1, Б2, Зогсоолын 3 слайд (2026-12-01). «Нэмэлт төлөвлөгөө» слайд байхгүй.
+        expect(text).toHaveLength(18);
+        const photoOnly = text[indexes[13] + 1];
         expect(photoOnly.trim()).toMatch(/^\d*$/); // зөвхөн слайдын дугаар
-        // («Б1 БЛОК» давхрын зураглалын гарчигт хэвээр байгаа тул картын бусад гарчгаар шалгана.)
-        for (const needle of ['ДУЛААН ЗОГСООЛ', 'НИЙТ ТӨЛӨВЛӨГӨӨ', 'НЭМЭЛТ ТӨЛӨВЛӨГӨӨ']) expect(text.join(' ')).not.toContain(needle);
+        // Нийт дүнгийн карт, «нэмэлт төлөвлөгөө» слайд байхгүй (нийт нь хүснэгтэд).
+        for (const needle of ['НИЙТ ТӨЛӨВЛӨГӨӨ', 'НЭМЭЛТ ТӨЛӨВЛӨГӨӨ']) expect(text.join(' ')).not.toContain(needle);
         // Маркетингийн слайд, хуучин илтгэлийн хэсэг орохгүй.
         const all = text.join('\n');
         for (const needle of ['Маркетингийн пост', 'Энэ хурлаар шийдэх', 'Борлуулалтын тойм']) expect(all).not.toContain(needle);
@@ -164,6 +167,38 @@ describe('team-format Wednesday deck (.pptx)', () => {
         expect(month).toContain('Энэ сарын гэрээний урьдчилгаа (орсон + хүлээгдэж буй): 966,606,250₮');
         expect(month).toMatch(/Нэмэлт төлөвлөгөө: гэрээ 7,152,996,000₮ — биелэлт 48% Мөнгөн урсгалыг/);
         expect(at(text, '2026 ОНЫ БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ')).not.toContain('Мөнгөн урсгал');
+    });
+
+    it('block plan slides: one per block with a plan (contract amount and cash: plan, actual, %), none without block plans', async () => {
+        const report = plan();
+        const row = report.months[9];
+        const { text, notes } = await render(teamInput({ plan: report }));
+        for (const [block, title] of [['b1', 'Б1 БЛОК'], ['b2', 'Б2 БЛОК'], ['parking', 'ДУЛААН ЗОГСООЛ']] as const) {
+            const slide = at(text, `${title} 10-р сарын төлөвлөгөө, гүйцэтгэл`);
+            const cells = row.blocks[block];
+            const contract = cells.metrics.contract!;
+            const cash = cells.metrics.cashflow!;
+            expect(contract.plan).not.toBeNull();
+            expect(slide).toContain(`Гэрээний дүн ТӨЛӨВЛӨГӨӨ ${formatMNT(contract.plan!)} ГҮЙЦЭТГЭЛ ${contract.actual === null ? '—' : formatMNT(contract.actual)} ГҮЙЦЭТГЭЛИЙН ХУВЬ ${wholePct(contract.actual, contract.plan)}`);
+            expect(slide).toContain(`Мөнгөн урсгал ТӨЛӨВЛӨГӨӨ ${cash.plan === null ? '—' : formatMNT(cash.plan)} ГҮЙЦЭТГЭЛ ${cash.actual === null ? '—' : formatMNT(cash.actual)} ГҮЙЦЭТГЭЛИЙН ХУВЬ ${wholePct(cash.actual, cash.plan)}`);
+            expect(slide).toContain('Гэрээний тоо: төлөвлөгөө');
+            expect(slide).toContain('Энэ сарын гэрээний урьдчилгаа (орсон + хүлээгдэж буй):');
+            expect(notes[text.indexOf(slide)]).toContain('Эх сурвалж: «Төлөвлөгөөний биелэлт»');
+        }
+        // Санхүүгийн эрхгүйд мөнгөн урсгалын оронд тоо хэмжээ; мөнгөн дүн огт гарахгүй.
+        const hidden = at((await render(teamInput({ plan: plan({ cashHidden: true }) }))).text, 'Б1 БЛОК 10-р сарын төлөвлөгөө, гүйцэтгэл');
+        expect(hidden).toContain('Тоо хэмжээ ТӨЛӨВЛӨГӨӨ');
+        expect(hidden).not.toContain('Мөнгөн урсгал ТӨЛӨВЛӨГӨӨ');
+        expect(hidden).toContain('Мөнгөн урсгалыг санхүүгийн эрхтэй ажилтан харна.');
+        // Блокоор задалсан төлөвлөгөөгүй сар / төсөл (Mandala Garden): блокийн слайд нэмэгдэхгүй, хүснэгт хэвээр.
+        const months = [...report.months];
+        const noPlan = (cells: PlanScopeCells): PlanScopeCells => ({ ...cells, metrics: Object.fromEntries(Object.entries(cells.metrics).map(([key, cell]) => [key, { ...cell!, plan: null }])) });
+        months[9] = { ...row, blocks: { b1: noPlan(row.blocks.b1), b2: noPlan(row.blocks.b2), parking: noPlan(row.blocks.parking) } };
+        expect(planBlocks(months[9])).toEqual([]);
+        const plain = await render(teamInput({ plan: { ...report, months } }));
+        expect(plain.text).toHaveLength(15);
+        expect(plain.text.some(slide => slide.includes('10-р сарын төлөвлөгөө, гүйцэтгэл ·'))).toBe(false);
+        expect(plain.text.join(' ')).toContain('10-Р САРЫН БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ, ГҮЙЦЭТГЭЛ');
     });
 
     it('month plan: no stretch line without a stretch plan, and only the contract part without a stretch cash plan', async () => {

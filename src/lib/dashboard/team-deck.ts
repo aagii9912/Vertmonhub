@@ -1,7 +1,7 @@
 import type PptxGenJS from 'pptxgenjs';
 import {
     area, bodyCell, BOTTOM, C, clip, content, count, COVER, customSlide, CW, defineLayouts, dot, floorMapSlides, FONT, footerSum,
-    H, headCell, inventorySourceNote, M, managerShort, money, note, tableSlides, TOP, W, WEEKLY_DECK_LABEL, type DeckImage,
+    H, headCell, inventorySourceNote, M, managerShort, money, note, stat, tableSlides, TOP, W, WEEKLY_DECK_LABEL, type DeckImage,
 } from './weekly-deck';
 import type { ReportContractLine, WeeklySalesReport } from './weekly-sales';
 import type { WeeklySlide, WeeklySlideSection } from './weekly-slides';
@@ -13,7 +13,7 @@ import { undatedContractsHint } from './contract-dates';
 import { WEEKLY_LOWER_BOUND_MARK, weeklyMark, weeklyPlanValue } from './weekly-mark';
 import { meetingWeekRange, reportPeriodName, sameRange, weekSpanLabel } from './report-range';
 import { PRODUCT_KIND_LABEL } from '@/lib/erp/records';
-import { MONTHLY_SALES_BLOCK_LABELS, MONTHLY_SALES_BLOCKS } from '@/lib/sales/monthly';
+import { MONTHLY_SALES_BLOCK_LABELS, MONTHLY_SALES_BLOCKS, type MonthlySalesBlock } from '@/lib/sales/monthly';
 import {
     type PlanCell, type PlanMetricKey, type PlanMonthRow, type PlanPerformance, type PlanScopeCells, type PlanYearScope,
 } from '@/lib/sales/plan-performance';
@@ -23,7 +23,7 @@ import { assigneeInitialsText, workPlanProgress, type WorkPlanData } from '@/lib
 /**
  * Лхагвын хурлын БОРЛУУЛАЛТЫН АЛБАНЫ ЗАГВАРЫН илтгэл (W2, `sales-team` — «Борлуулалт (албаны загвар)»).
  * Агуулга, дараалал нь борлуулалтын албаны загварын (tailan jishee, 2026-11-13) 12 слайдтай ижил: нүүр, сарын захиалгын
- * гэрээ, яригдаж буй гэрээ, сарын ба оны төлөвлөгөө-гүйцэтгэл, тоон мэдээлэл (дуудлага; уулзалт), уулзалтын дэлгэрэнгүй,
+ * гэрээ, яригдаж буй гэрээ, (блокийн төлөвлөгөөтэй төсөлд блок тус бүрийн слайд,) сарын ба оны төлөвлөгөө-гүйцэтгэл, тоон мэдээлэл (дуудлага; уулзалт), уулзалтын дэлгэрэнгүй,
  * давхрын зураглал, бусад ажлын төлөвлөгөө, төгсгөл — хурлын хуудсанд гараар нэмсэн слайд зөвхөн нэмсэн үед; загвар нь Hub-ийнх (Arial, Hub-ийн өнгө,
  * LAYOUT_WIDE) — `weekly-deck.ts`-ийн туслахуудыг хуваалцана. Цэвэр функц: хөтөч (`weekly-deck-export.ts`) ба тест.
  *
@@ -432,8 +432,60 @@ function planNotes(ctx: Ctx, plan: TeamPlanReport, row: PlanMonthRow, cells: Pla
 }
 
 /**
- * 4. Сарын борлуулалтын төлөвлөгөө, гүйцэтгэл — багийн загварын НЭГ хүснэгт (2026-11-13: блок тус бүрийн карт, «нэмэлт
- * төлөвлөгөө» слайдын оронд): блок × үзүүлэлт (тоо хэмжээ, гэрээний дүн, санхүүгийн эрхтэйд мөнгөн урсгал) × төлөвлөгөө /
+ * 4а. Блок тус бүрийн сарын төлөвлөгөө, гүйцэтгэл (эзэмшигчийн хүсэлт 2026-12-01, Elysium-ийн 09.15–09.21-ний илтгэл шиг):
+ * Б1 блок, Б2 блок, Дулаан зогсоол тус бүр нэг слайд — зүүн талд «Гэрээний дүн», баруун талд «Мөнгөн урсгал»
+ * (санхүүгийн эрхгүйд «Тоо хэмжээ»), тус бүр ТӨЛӨВЛӨГӨӨ / ГҮЙЦЭТГЭЛ / ГҮЙЦЭТГЭЛИЙН ХУВЬ. Нийт дүн нь дараагийн хүснэгтэн
+ * слайдад. Зөвхөн тухайн сард блокоор задалсан төлөвлөгөөтэй блок (`planBlocks`) слайдтай: блокийн төлөвлөгөө оруулдаггүй
+ * төсөлд (Mandala Garden) слайд нэмэгдэхгүй. Тоо нь хүснэгтийнхтэй нэг эх сурвалж (`row.blocks`), дүрэм нь ижил.
+ */
+const BLOCK_SLIDE_TITLE: Record<MonthlySalesBlock, string> = { b1: 'Б1 БЛОК', b2: 'Б2 БЛОК', parking: 'ДУЛААН ЗОГСООЛ' };
+const BLOCK_CARD_H = 1.25;
+const BLOCK_CARD_GAP = 0.15;
+const BLOCK_COLUMN_GAP = 0.3;
+/** Тайлант сард блокоор задалсан төлөвлөгөөтэй блокууд (аль нэг үзүүлэлтэд төлөвлөгөө бий). */
+export function planBlocks(row: PlanMonthRow): MonthlySalesBlock[] {
+    return MONTHLY_SALES_BLOCKS.filter(block => Object.values(row.blocks[block].metrics).some(cell => cell?.plan != null));
+}
+function blockPlanColumn(slide: Slide, x: number, w: number, label: string, cell: PlanCell | undefined, format: (value: number) => string) {
+    slide.addText(label, { x, y: TOP - 0.05, w, h: 0.3, fontFace: FONT, fontSize: 13, bold: true, color: C.ink2, margin: 0, isTextBox: true });
+    const cards: Array<{ label: string; value: string; tone?: 'gold' }> = [
+        { label: 'ТӨЛӨВЛӨГӨӨ', value: weeklyPlanValue(cell?.plan ?? null, false, format), tone: 'gold' },
+        { label: 'ГҮЙЦЭТГЭЛ', value: weeklyPlanValue(cell?.actual ?? null, !!cell?.lowerBound, format) },
+        { label: 'ГҮЙЦЭТГЭЛИЙН ХУВЬ', value: wholePct(cell?.actual, cell?.plan, cell?.lowerBound) },
+    ];
+    cards.forEach((card, index) => stat(slide, x, TOP + 0.3 + index * (BLOCK_CARD_H + BLOCK_CARD_GAP), w, BLOCK_CARD_H, card.label, card.value, undefined, card.tone));
+}
+function blockPlanSlides(pres: PptxGenJS, ctx: Ctx) {
+    const plan = ctx.input.plan;
+    const row = plan?.months[ctx.month - 1];
+    // Төлөвлөгөө ачаалаагүй бол блокийн слайдгүй — алдааг дараагийн (нийт хүснэгтийн) слайд харуулна.
+    if (!plan || !row) return;
+    const columnW = (CW - BLOCK_COLUMN_GAP) / 2;
+    const wholeNumber = (value: number) => value.toLocaleString('en-US');
+    for (const block of planBlocks(row)) {
+        const cells = row.blocks[block];
+        const slide = content(pres, ctx.name, BLOCK_SLIDE_TITLE[block], `${ctx.month}-р сарын төлөвлөгөө, гүйцэтгэл · ${dot(ctx.monthRange.from)} – ${dot(ctx.monthRange.to)} хүртэл`);
+        const countCell = cells.metrics.contract_count;
+        blockPlanColumn(slide, M, columnW, 'Гэрээний дүн', cells.metrics.contract, value => formatMNT(value));
+        if (ctx.cashVisible) blockPlanColumn(slide, M + columnW + BLOCK_COLUMN_GAP, columnW, 'Мөнгөн урсгал', cells.metrics.cashflow, value => formatMNT(value));
+        else blockPlanColumn(slide, M + columnW + BLOCK_COLUMN_GAP, columnW, 'Тоо хэмжээ', countCell, wholeNumber);
+        const lines = [
+            ctx.cashVisible
+                ? `Гэрээний тоо: төлөвлөгөө ${weeklyPlanValue(countCell?.plan ?? null, false, wholeNumber)} · гүйцэтгэл ${weeklyPlanValue(countCell?.actual ?? null, !!countCell?.lowerBound, wholeNumber)} · ${wholePct(countCell?.actual, countCell?.plan, countCell?.lowerBound)}`
+                : CASH_HIDDEN,
+            `Энэ сарын гэрээний урьдчилгаа (орсон + хүлээгдэж буй): ${prepaymentText(cells)}`,
+        ];
+        const linesY = TOP + 0.3 + 3 * BLOCK_CARD_H + 2 * BLOCK_CARD_GAP + 0.1;
+        lines.forEach((line, index) => slide.addText(line, {
+            x: M, y: linesY + index * 0.3, w: CW, h: 0.3, fontFace: FONT, fontSize: 12, color: C.ink2, margin: 0, valign: 'middle', fit: 'shrink', isTextBox: true,
+        }));
+        note(slide, [...planNotes(ctx, plan, row, cells), 'Бүх блокийн нийт дүн дараагийн слайдын хүснэгтэд.']);
+    }
+}
+
+/**
+ * 4. Сарын борлуулалтын төлөвлөгөө, гүйцэтгэл — багийн загварын НЭГ хүснэгт (2026-11-13; блок тус бүрийн слайд 2026-12-01-нээс
+ * үүний өмнө дахин гарна — `blockPlanSlides`; «нэмэлт төлөвлөгөө» тусдаа слайдгүй): блок × үзүүлэлт (тоо хэмжээ, гэрээний дүн, санхүүгийн эрхтэйд мөнгөн урсгал) × төлөвлөгөө /
  * гүйцэтгэл / хувь, хувийн нүд өнгөн дүүргэлттэй. Доор нь сарын урьдчилгааны мэдээлэл (W6) ба нэмэлт төлөвлөгөө (W8) нэг
  * нэг мөрөөр; эх сурвалж, «+»-ийн шалтгаан тэмдэглэлд блокоор.
  */
@@ -501,7 +553,7 @@ function monthPlanSlide(pres: PptxGenJS, ctx: Ctx) {
 
     note(slide, [
         ...planNotes(ctx, plan, row, row.total),
-        // Блок бүрийн эх сурвалж, «+»-ийн шалтгаан (өмнө нь блок тус бүрийн слайдын тэмдэглэлд байсан).
+        // Блок бүрийн эх сурвалж, «+»-ийн шалтгаан (блокийн слайдгүй төсөлд энд л байна).
         ...MONTHLY_SALES_BLOCKS.map(block => {
             const cells = row.blocks[block];
             const blockCash = cells.metrics.cashflow;
@@ -893,6 +945,7 @@ export function buildTeamDeck(pres: PptxGenJS, input: TeamDeckInput): PptxGenJS 
     coverSlide(pres, ctx);                                                       // 1
     monthContractSlides(pres, ctx);                                              // 2
     negotiationSlides(pres, ctx);                                                // 3
+    blockPlanSlides(pres, ctx);                                                  // блокийн төлөвлөгөөтэй төсөлд: Б1, Б2, Зогсоол
     monthPlanSlide(pres, ctx);                                                   // 4
     yearTableSlide(pres, ctx);                                                   // 5
     activitySlides(pres, ctx);                                                   // 6 (дуудлага), 7 (уулзалт)
