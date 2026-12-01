@@ -56,14 +56,13 @@ describe('buildWeeklySales', () => {
             previousSales: null, crmContracts: null, inventory: null, monthTarget: 400,
         });
         expect(report.week).toMatchObject({ count: 1, total: 100, lines: [expect.objectContaining({ key: 'A|1', kindLabel: 'Орон сууц' })] });
-        expect(report.month).toMatchObject({ count: 3, total: 150, missingTotals: 1, barter: 1, target: 400, attainmentPct: 38 });
-        expect(report.month.byWeek).toEqual(expect.arrayContaining([
-            expect.objectContaining({ kind: 'residential', weeks: [0, 1, 1, 0, 0], count: 2 }),
-            expect.objectContaining({ kind: 'parking', weeks: [1, 0, 0, 0, 0], count: 1 }),
-        ]));
+        // Бартер гэрээ (B|1) жагсаалт, тоо, дүнд орохгүй — зөвхөн «бартер 1» гэж мэдээлнэ.
+        expect(report.month).toMatchObject({ count: 2, total: 100, missingTotals: 1, barter: 1, target: 400, attainmentPct: 25 });
+        expect(report.month.lines.map(line => line.key)).not.toContain('B|1');
+        expect(report.month.byWeek).toEqual([expect.objectContaining({ kind: 'residential', weeks: [0, 1, 1, 0, 0], count: 2 })]);
         expect(report.previousWeek).toMatchObject({ from: '2026-09-09', to: '2026-09-15', count: 1 });
         expect(report.cash).toBeNull();
-        expect(report.notes).toEqual(expect.arrayContaining([expect.stringContaining('1 гэрээний огноо хоосон'), expect.stringContaining('өмнөх долоо хоногийн ERP')]));
+        expect(report.notes).toEqual(expect.arrayContaining([expect.stringContaining('1 бартер гэрээг'), expect.stringContaining('1 гэрээний огноо хоосон'), expect.stringContaining('өмнөх долоо хоногийн ERP')]));
         expect(report.sources.contracts).toBe('erp');
     });
 

@@ -9,12 +9,13 @@ import { formatMNT, formatMNTShort } from '@/lib/utils/currency';
 import { formatShortDate, formatTime, ubDateStr } from '@/lib/utils/date';
 import { usePageTitle } from '@/lib/navigation/pageTitle';
 import {
-    useContract, useContractTransfers, usePayments, useAddPayment, useUpdatePayment, useSetContractOrderDate, useContractManagerOptions, useSetContractManager,
+    useContract, useContractTransfers, usePayments, useAddPayment, useUpdatePayment, useSetContractOrderDate, useContractManagerOptions, useSetContractManager, useSetContractBarter,
     type ContractRow, type PaymentRow,
 } from '@/hooks/useContracts';
 import { useDashboardMode } from '@/hooks/useDashboardMode';
 import { CONTRACT_STATUS_META, CONTRACT_TRANSFER_KIND_META, PAYMENT_STATUS_META, PAYMENT_METHOD_LABEL } from '@/lib/contracts/labels';
 import { isTransferableContract, latestTransferDate, summarizeContractTransfers } from '@/lib/contracts/transfer';
+import { isBarterChannel } from '@/lib/contracts/barter';
 import { HUB_STATUS_LABEL, contractUnitNumber } from '@/lib/contracts/list-format';
 import { useAuth } from '@/contexts/AuthContext';
 import { ContractTransferDialog } from '@/components/contracts/ContractTransferDialog';
@@ -144,7 +145,7 @@ export function ContractDetail({ id }: { id: string }) {
                         <F label="Урьдчилгаа төлсөн"><span className="num">{c.prepayment_paid === null || c.prepayment_paid === undefined ? '—' : formatMNT(c.prepayment_paid)}</span></F>
                         <F label="Захиалгын нөхцөл">{c.payment_condition || <span className="text-muted-foreground">—</span>}</F>
                         <F label="Төлбөр хоцролт"><OverdueAmount contract={c} /></F>
-                        {c.sales_channel && <F label="Суваг">{c.sales_channel}</F>}
+                        <F label="Суваг" wrap><BarterField contract={c} canEdit={canEditManager} /></F>
                     </Panel>
 
                     <Panel title="Төлбөрийн график" sub={payments.length ? `${payments.length} төлөлт` : undefined}>
@@ -365,6 +366,35 @@ function OrderDateField({ contract: c, canWrite }: { contract: ContractRow; canW
                 {setOrderDate.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />} Хадгалах
             </button>
             <button type="button" onClick={() => setEditing(false)} aria-label="Огноо оруулахыг болих" className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-surface-2 focus-ring"><X className="h-3.5 w-3.5" /></button>
+        </span>
+    );
+}
+
+/**
+ * «Суваг»: хязгааргүй, бичих эрхтэй хэрэглэгч гэрээг «Бартер» гэж тэмдэглэнэ / тэмдгийг авна (HUB жагсаалтад суваг ирдэггүй).
+ * Бартер гэрээ Лхагвын тайлан, төлөвлөгөөний биелэлтэд орохгүй (`lib/contracts/barter.ts`); сервер аудитад бичнэ.
+ */
+function BarterField({ contract: c, canEdit }: { contract: ContractRow; canEdit: boolean }) {
+    const setBarter = useSetContractBarter(c.id);
+    const barter = isBarterChannel(c.sales_channel);
+    const current = c.sales_channel ? <span>{c.sales_channel}</span> : <span className="text-muted-foreground">—</span>;
+    if (!canEdit) return current;
+    const toggle = async () => {
+        const ok = await confirmToast(barter
+            ? { title: 'Бартер тэмдгийг авах уу?', description: 'Гэрээ Лхагвын тайлан, сарын гүйцэтгэл, төлөвлөгөөний биелэлтэд борлуулалтаар орно. Өөрчлөлт түүхэнд бичигдэнэ.', confirmLabel: 'Тэмдэг авах', cancelLabel: 'Болих' }
+            : { title: 'Бартер гэрээ гэж тэмдэглэх үү?', description: 'Гэрээ Лхагвын тайлангийн гэрээний жагсаалт, сарын гүйцэтгэл, төлөвлөгөөний биелэлтэд орохгүй; давхрын зураглалд «Бартер» гэж харагдана. Өөрчлөлт түүхэнд бичигдэнэ.', confirmLabel: 'Тэмдэглэх', cancelLabel: 'Болих' });
+        if (!ok) return;
+        setBarter.mutate(!barter, {
+            onSuccess: () => toast.success(barter ? 'Бартер тэмдэг авагдлаа' : 'Бартер гэрээ гэж тэмдэглэлээ'),
+            onError: (e) => toast.error(e instanceof Error ? e.message : 'Хадгалж чадсангүй'),
+        });
+    };
+    return (
+        <span className="inline-flex flex-wrap items-center gap-1.5">
+            {current}
+            <GhostButton onClick={() => void toggle()} disabled={setBarter.isPending} className="text-brand-strong hover:bg-brand-soft">
+                {setBarter.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ArrowLeftRight className="h-3.5 w-3.5" />} {barter ? 'Бартер биш' : 'Бартер гэрээ'}
+            </GhostButton>
         </span>
     );
 }

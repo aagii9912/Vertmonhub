@@ -21,6 +21,7 @@ import { contractPlanScope, countsTowardPlan } from '@/lib/sales/plan-performanc
 import type { ReportInventorySourceKind } from '@/lib/inventory/report-inventory';
 import { knownPeriodAmount, undatedContractsHint } from './contract-dates';
 import { previousReportRange } from './report-range';
+import { isBarterChannel } from '@/lib/contracts/barter';
 
 const DAY = 86_400_000;
 const shift = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10);
@@ -113,14 +114,15 @@ export function saleToLine(sale: ErpSale): ContractLine {
     };
 }
 
-function summarize(lines: ContractLine[]) {
+/** `barter` — тухайн хугацааны бартер гэрээний тоо (мөр, тоо, дүнд ОРООГҮЙ — зөвхөн мэдээлэл). */
+function summarize(lines: ContractLine[], barter = 0) {
     const byKind = new Map<ProductKind, ContractLine[]>();
     for (const line of lines) byKind.set(line.kind, [...(byKind.get(line.kind) ?? []), line]);
     return {
         count: lines.length,
         total: sum(lines.map(line => line.total)),
         missingTotals: missing(lines.map(line => line.total)),
-        barter: lines.filter(line => /бартер/i.test(line.channel ?? '')).length,
+        barter,
         byKind: [...byKind].map(([kind, rows]) => ({
             kind, label: PRODUCT_KIND_LABEL[kind], count: rows.length, total: sum(rows.map(row => row.total)),
             advance: knownSum(rows.map(row => row.advance)), paid: knownSum(rows.map(row => row.paid)),
@@ -149,9 +151,15 @@ export function buildWeeklySales(input: WeeklySalesInput) {
         const unit = line.unit && (line.rooms == null || line.floor == null) ? units.get(`${line.kind}|${line.unit.split(',')[0].trim()}`) : undefined;
         return { ...line, rooms: line.rooms ?? unit?.rooms ?? null, floor: line.floor ?? unit?.floor ?? null, referral: line.referral ?? null };
     };
-    const allLines = (input.sales
+    const liveLines = input.sales
         ? input.sales.rows.filter(sale => sale.status !== 'cancelled').map(saleToLine)
-        : input.crmContracts ?? []).map(enrich);
+        : input.crmContracts ?? [];
+    // Бартер гэрээ борлуулалтын багийн гэрээ биш — жагсаалт, тоо, дүнд орохгүй (`lib/contracts/barter.ts`).
+    const allLines = liveLines.filter(line => !isBarterChannel(line.channel)).map(enrich);
+    const barterLines = liveLines.filter(line => isBarterChannel(line.channel));
+    const barterWithin = (from: string, to: string) => barterLines.filter(line => within(line.date, from, to)).length;
+    const barterInMonth = barterWithin(`${range.to.slice(0, 7)}-01`, range.to);
+    if (barterInMonth) notes.push(`Энэ сарын ${barterInMonth} бартер гэрээг борлуулалтын гүйцэтгэлд тооцоогүй.`);
     if (!input.sales) notes.push(input.crmContracts ? 'ERP гэрээний экспорт оруулаагүй тул CRM-ийн гэрээг ашиглав.' : 'Гэрээний мэдээлэл алга.');
     const byDate = (a: ContractLine, b: ContractLine) => (a.date ?? '').localeCompare(b.date ?? '') || a.key.localeCompare(b.key);
     const weekLines = allLines.filter(line => within(line.date, range.from, range.to)).sort(byDate);
@@ -265,8 +273,8 @@ export function buildWeeklySales(input: WeeklySalesInput) {
     if (!inventory) notes.push('Байрны үлдэгдлийн мэдээлэл алга (ERP бүтээгдэхүүний экспорт эсвэл байрны бүртгэл).');
     if (input.inventory?.unmatchedContracts) notes.push(`${input.inventory.unmatchedContracts} амьд гэрээний байр байрны бүртгэлд олдоогүй тул үлдэгдэлд тооцогдоогүй.`);
 
-    const week = summarize(weekLines);
-    const monthSummary = summarize(monthLines);
+    const week = summarize(weekLines, barterWithin(range.from, range.to));
+    const monthSummary = summarize(monthLines, barterInMonth);
     const planLines = monthLines.filter(inPlan);
     const planTotal = sum(planLines.map(line => line.total));
     const previousWeekLines = allLines.filter(line => within(line.date, previousWeek.from, previousWeek.to));

@@ -367,12 +367,12 @@ describe('team-format Wednesday deck (.pptx)', () => {
     it('meetings: interest by area band per week, the referral and both payment-term tables', async () => {
         const { text, notes } = await render(teamInput());
         const meetings = at(text, 'НИЙТ УУЛЗАЛТЫН ДЭЛГЭРЭНГҮЙ');
-        expect(meetings).toContain('Уулзалт Үйлчилгээ 51–64 м² 80 м² 81/85 м² 89 м² 102/138 м² Сонголтгүй Нийт');
+        expect(meetings).toContain('Шинэ уулзалт Үйлчилгээ 51–64 м² 80 м² 81/85 м² 89 м² 102/138 м² Сонголтгүй Нийт');
         // Бүртгэл эхлэхээс өмнөх 7 хоног тодорхойгүй (9-р слайдтай нэг дүрэм) — мөр бүхэлдээ «—», 0 биш.
         expect(meetings).toContain('09/23–09/29 — — — — — — — —');
         // Тоогүй бүлэг хоосон нүд: 51–64 = 2, 89 = 6, сонголтгүй 1, нийт 9.
         expect(meetings).toContain('10/14–10/20 2 6 1 9');
-        expect(meetings).toContain('Сэжим (хаанаас ирсэн) — шинэ уулзалт Сэжим Уулзалт Ойрхон амьдардаг 5 Сошиал медиа 3 Мандала Гарден ОС 2 Тодорхойгүй 2 Нийт 12');
+        expect(meetings).toContain('Сэжим (хаанаас ирсэн) Сэжим Уулзалт Ойрхон амьдардаг 5 Сошиал медиа 3 Мандала Гарден ОС 2 Тодорхойгүй 2 Нийт 12');
         expect(meetings).toContain('Урьдчилгаа төлбөрийн нөхцөл Нөхцөл Уулзалт Бэлэн 5 Бартер 1 Урьдчилгаа хуваах 1 Тодорхойгүй 2 Нийт 9');
         expect(meetings).toContain('Үлдэгдэл төлбөрийн нөхцөл Нөхцөл Уулзалт Ипотек 1 Энгийн зээл 5 Хувь лизинг 1 Бэлэн 0 Тодорхойгүй 2 Нийт 9');
         const note = notes[text.indexOf(meetings)];

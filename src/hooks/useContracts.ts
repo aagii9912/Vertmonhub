@@ -1,5 +1,6 @@
 'use client';
 
+import { BARTER_CHANNEL } from '@/lib/contracts/barter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { dashboardFetch, dashboardJson, dashboardMutate } from '@/lib/api/dashboardFetch';
@@ -151,6 +152,17 @@ export function useSetContractManager(contractId: string) {
     const qc = useQueryClient();
     return useMutation({
         mutationFn: (name: string) => dashboardMutate<{ contract: ContractRow }>(`/api/dashboard/contracts/${contractId}`, 'PATCH', { sales_manager: name }),
+        onSettled: () => {
+            for (const key of CONTRACT_DATE_READERS) void qc.invalidateQueries({ queryKey: [key] });
+        },
+    });
+}
+
+/** «Бартер гэрээ» тэмдэг (PATCH `sales_channel`: «Бартер» / null; хязгааргүй хэрэглэгч, сервер аудит бичнэ). */
+export function useSetContractBarter(contractId: string) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: (barter: boolean) => dashboardMutate<{ contract: ContractRow }>(`/api/dashboard/contracts/${contractId}`, 'PATCH', { sales_channel: barter ? BARTER_CHANNEL : null }),
         onSettled: () => {
             for (const key of CONTRACT_DATE_READERS) void qc.invalidateQueries({ queryKey: [key] });
         },

@@ -52,7 +52,7 @@ const base = () => ({
         { id: 'v4', shop_id: 's', scheduled_at: '2026-10-15T05:00:00Z', status: 'no_show', meeting_type: 'new_customer', deleted_at: null, interests: interest('Б2', 'A', 57.87) },
         { id: 'v5', shop_id: 's', scheduled_at: '2026-10-15T06:00:00Z', status: 'completed', meeting_type: 'new_customer', deleted_at: '2026-10-16T00:00:00Z', interests: [] },
         // УБ 10-13 23:30 → өмнөх 7 хоног.
-        { id: 'v6', shop_id: 's', scheduled_at: '2026-10-13T15:30:00Z', status: 'completed', meeting_type: 'repeat_customer', deleted_at: null, interests: interest('Б2', 'A', 57.87) },
+        { id: 'v6', shop_id: 's', scheduled_at: '2026-10-13T15:30:00Z', status: 'completed', meeting_type: 'new_customer', deleted_at: null, interests: interest('Б2', 'A', 57.87) },
         { id: 'vx', shop_id: 'x', scheduled_at: '2026-10-15T03:00:00Z', status: 'completed', meeting_type: 'new_customer', deleted_at: null, interests: [] },
     ],
     property_units: [

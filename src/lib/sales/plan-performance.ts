@@ -75,6 +75,8 @@ export interface PlanContract extends PlanBucketSource {
     /** Захиалгын огноо — зөвхөн HUB «Нийт төлсөн дүн»-ийн тулгалтад (cohort-ын сар = contract_date). */
     order_date?: string | null;
     contract_status: string | null;
+    /** Зөвхөн ачаалагчид: бартер гэрээг хасахад (`lib/contracts/barter.ts`). */
+    sales_channel?: string | null;
     total_price: number | string | null;
     prepayment_due?: number | string | null;
     paid_amount?: number | string | null;

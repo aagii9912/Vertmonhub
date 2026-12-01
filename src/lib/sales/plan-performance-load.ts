@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { CASH_RECEIPT_METHODS, summarizeCashTransactions, type OperationsTransaction } from '@/lib/dashboard/operations-report';
 import { fetchAllRows } from '@/lib/utils/pagination';
+import { isBarterChannel } from '@/lib/contracts/barter';
 import { ubDateStr, ubParts } from '@/lib/utils/date';
 import { SalesYearSchema } from './monthly';
 import { getTeamMonthlySales } from './targets';
@@ -9,7 +10,7 @@ import { isMissingContractListSchema, readLatestContractListImport } from '@/lib
 import { hasHubPaidTotals, hubPaidByContract, storedHubPaidRows } from '@/lib/contracts/list-import';
 
 // order_date: HUB «Нийт төлсөн дүн»-г импортын огноогоор (order_date ?? contract_date) тулгахад.
-const CONTRACT_COLUMNS = 'id, contract_date, order_date, contract_status, product_type, block_name, unit_label, total_price, prepayment_due, paid_amount';
+const CONTRACT_COLUMNS = 'id, contract_date, order_date, contract_status, product_type, block_name, unit_label, total_price, prepayment_due, paid_amount, sales_channel';
 const OVERDUE_COLUMNS = ', overdue_amount, overdue_as_of';
 type DbError = { code?: string; message: string } | null;
 const missingColumn = (error: DbError, column: string) => !!error && ['42703', 'PGRST204'].includes(error.code ?? '') && error.message.includes(column);
@@ -94,7 +95,7 @@ export async function loadPlanPerformance(db: SupabaseClient, options: {
         const row = data as { report_date: string | null; rows: unknown } | null;
         return row?.report_date ? { asOf: String(row.report_date).slice(0, 10), rows: row.rows } : null;
     };
-    const [months, planRows, contracts, latestImportDate, transactions, ledgerSince, hubFile] = await Promise.all([
+    const [months, planRows, allContracts, latestImportDate, transactions, ledgerSince, hubFile] = await Promise.all([
         getTeamMonthlySales(db, options.shopId, year),
         fetchAllRows<{ year: number }>((from, to) => db.from('team_sales_targets').select('year')
             .eq('shop_id', options.shopId).order('year').order('month').range(from, to)),
@@ -107,6 +108,8 @@ export async function loadPlanPerformance(db: SupabaseClient, options: {
         options.canReadFinance ? ledgerStart() : Promise.resolve(null),
         options.canReadFinance ? hubImport() : Promise.resolve(null),
     ]);
+    // Бартер гэрээ борлуулалтын гүйцэтгэлд орохгүй (`lib/contracts/barter.ts`): тоо, дүн, огноогүйн «+», орсон мөнгө бүгдэд.
+    const contracts = allContracts.filter(contract => !isBarterChannel(contract.sales_channel));
     const hubRows = hubFile ? storedHubPaidRows(hubFile.rows) : [];
     const hubPaid = hubFile && hasHubPaidTotals(hubRows) ? { asOf: hubFile.asOf, paid: hubPaidByContract(hubRows, contracts, hubFile.asOf) } : null;
     // Тайлант өдрөөс хойш эхэлсэн дэвтэр тэр өдөр байгаагүй — «бүртгэлгүй» (0 биш).

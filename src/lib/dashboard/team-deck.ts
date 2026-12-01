@@ -656,7 +656,7 @@ function meetingSlide(pres: PptxGenJS, ctx: Ctx) {
     const report = ctx.input.meetings;
     if (!report) return unavailable(content(pres, ctx.name, title), ctx, 'meetings', TOP - 0.2);
     const period = reportPeriodName(report.range);
-    const slide = content(pres, ctx.name, title, `Сонирхож буй байр м²-ээр, 7 хоногоор · сэжим ба төлбөрийн нөхцөл — тайлант ${period.name} (${dot(report.range.from)} – ${dot(report.range.to)})`);
+    const slide = content(pres, ctx.name, title, `Шинэ уулзалт: сонирхож буй байр м²-ээр, 7 хоногоор · сэжим ба төлбөрийн нөхцөл — тайлант ${period.name} (${dot(report.range.from)} – ${dot(report.range.to)})`);
 
     // Дээд хүснэгт: мөр = 7 хоног, багана = м²-ийн бүлэг (блок хамаарахгүй). Тоогүй нүд хоосон; бүртгэлгүй 7 хоног «—».
     const anyWithout = report.weeks.some(week => week.withoutInterest > 0);
@@ -675,32 +675,32 @@ function meetingSlide(pres: PptxGenJS, ctx: Ctx) {
         ];
     });
     slide.addTable([
-        [headCell('Уулзалт'), ...columns.map(column => headCell(column.label, 'center')), headCell('Нийт', 'center')],
+        [headCell('Шинэ уулзалт'), ...columns.map(column => headCell(column.label, 'center')), headCell('Нийт', 'center')],
         ...weekRows,
     ], {
         x: M, y: TOP - 0.05, w: CW, colW: [labelW, ...columns.map(() => bandW), totalW], rowH: [0.34, ...weekRows.map(() => MEETING_ROW_H)], fontFace: FONT, fontSize: 11,
         border: { type: 'solid', pt: 0.5, color: C.line }, valign: 'middle', margin: [0.02, 0.08, 0.02, 0.08], autoPage: false,
     });
 
-    // Доод гурван хүснэгт: сэжим (шинэ уулзалт), урьдчилгаа ба үлдэгдэл төлбөрийн нөхцөл (бүх болсон уулзалт).
+    // Доод гурван хүснэгт: сэжим (шинэ уулзалт), урьдчилгаа ба үлдэгдэл төлбөрийн нөхцөл (бүгд шинэ уулзалтаар).
     const y = TOP - 0.05 + 0.34 + report.weeks.length * MEETING_ROW_H + 0.35;
     const gap = 0.3;
     const w = (CW - gap * 2) / 3;
     const referral = report.referral;
     const shown = referral.rows.slice(0, 7);
     const rest = referral.rows.slice(7).reduce((sum, row) => sum + row.count, 0);
-    countTable(slide, { x: M, y, w }, 'Сэжим (хаанаас ирсэн) — шинэ уулзалт', ['Сэжим', 'Уулзалт'],
+    countTable(slide, { x: M, y, w }, 'Сэжим (хаанаас ирсэн)', ['Сэжим', 'Уулзалт'],
         [...shown, ...(rest ? [{ label: 'Бусад', count: rest }] : [])], referral.unknown, referral.total);
     const terms = report.paymentTerms;
     countTable(slide, { x: M + w + gap, y, w }, 'Урьдчилгаа төлбөрийн нөхцөл', ['Нөхцөл', 'Уулзалт'], terms.advance.rows, terms.advance.unknown, terms.total);
     countTable(slide, { x: M + (w + gap) * 2, y, w }, 'Үлдэгдэл төлбөрийн нөхцөл', ['Нөхцөл', 'Уулзалт'], terms.remainder.rows, terms.remainder.unknown, terms.total);
 
     note(slide, [
-        `Эх сурвалж: CRM-ийн болсон уулзалт (ирээгүй, цуцалсан биш); 7 хоног = ${weekSpanLabel(report.range.to)}, тайлант өдрөөр дуусна (сарын хилээр тасалдаггүй).`,
-        `м²-ийн хүснэгт: уулзалтын эхний сонирхсон байр, блок хамаарахгүй — орон сууц талбайгаараа (${MEETING_AREA_BANDS.map(band => band.label).join(', ')}), бусад төрөл ангиллаараа. Уулзалт бүр нэг баганад; «Нийт» = тухайн 7 хоногийн уулзалт.`,
-        anyWithout ? `«${NO_INTEREST}» — сонирхсон байр бүртгээгүй уулзалт.` : null,
+        `Эх сурвалж: CRM-ийн болсон ШИНЭ харилцагчтай уулзалт (ирээгүй, цуцалсан биш; давтан уулзалт, захиалагчийн уулзалт энэ слайдад орохгүй — тоо нь идэвхжлийн слайдад); 7 хоног = ${weekSpanLabel(report.range.to)}, тайлант өдрөөр дуусна (сарын хилээр тасалдаггүй).`,
+        `м²-ийн хүснэгт: уулзалтын эхний сонирхсон байр, блок хамаарахгүй — орон сууц талбайгаараа (${MEETING_AREA_BANDS.map(band => band.label).join(', ')}), бусад төрөл ангиллаараа. Уулзалт бүр нэг баганад; «Нийт» = тухайн 7 хоногийн шинэ уулзалт.`,
+        anyWithout ? `«${NO_INTEREST}» — сонирхсон байр бүртгээгүй шинэ уулзалт.` : null,
         `«Сэжим» — тайлант ${period.of} (${dot(report.range.from)} – ${dot(report.range.to)}) шинэ харилцагчтай уулзалт хаанаас ирснээр; «Нийт» = шинэ уулзалтын тоо.`,
-        `Төлбөрийн нөхцөл — тайлант ${period.of} бүх болсон уулзалт (шинэ, давтан, худалдан авагч); уулзалт бүрт төрөл тус бүрээс нэг сонголт. «Тодорхойгүй» = сонгоогүй (0 биш). Сонирхол — мөнгө биш.`,
+        `Төлбөрийн нөхцөл — тайлант ${period.of} болсон шинэ уулзалт; уулзалт бүрт төрөл тус бүрээс нэг сонголт. «Тодорхойгүй» = сонгоогүй (0 биш). Сонирхол — мөнгө биш.`,
         referral.available ? null : '«Сэжим (хаанаас ирсэн)» жагсаалт/талбар хараахан бэлэн биш (шинэчлэл суулгаагүй) — шинэ уулзалт бүгд «Тодорхойгүй».',
         ...report.notes,
     ]);

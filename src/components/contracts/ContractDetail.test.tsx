@@ -32,6 +32,7 @@ vi.mock('@/hooks/useContracts', async (importOriginal) => ({
     useSetContractOrderDate: () => ({ mutate: mocks.setOrderDate, isPending: false }),
     useContractManagerOptions: () => ({ data: mocks.managerOptions, isLoading: false, isError: false }),
     useSetContractManager: () => ({ mutate: mocks.setManager, isPending: false }),
+    useSetContractBarter: () => ({ mutate: () => undefined, isPending: false }),
 }));
 vi.mock('@/hooks/useDashboardMode', () => ({ useDashboardMode: () => ({ data: mocks.mode }) }));
 vi.mock('@/hooks/useReferralSources', () => ({

@@ -1,9 +1,12 @@
 /**
  * Лхагвын илтгэлийн «НИЙТ УУЛЗАЛТЫН ДЭЛГЭРЭНГҮЙ» (багийн загварын 10-р слайд). Client-safe, pure:
  * сервер `meeting-details-load.ts`.
+ *  • ЗӨВХӨН ШИНЭ (`new_customer`) уулзалт (багийн хүсэлт 2026-12-01): давтан уулзалт, захиалагчийн уулзалтын сонирхол,
+ *    нөхцөлийг менежерүүд нарийн бөглөдөггүй — тэр мэдээлэл анх шинэ уулзалтаар ирэхэд бүртгэгдсэн. Доорх бүх хүснэгт
+ *    (м²-ийн бүлэг, загвар, сэжим, төлбөрийн нөхцөл) шинэ уулзалтаар; нийт уулзалтын тоо идэвхжлийн слайдад.
  *  • Сонирхсон загвар 7 хоногоор: тайлант хугацааны сүүлийн өдрөөр (range.to) дуусах сүүлийн 4 бүтэн 7 хоног (анхдагч
  *    хугацаанд Лхагва→Мягмар; сарын хилээр тасалдаггүй), `completed`
- *    (ирээгүй, цуцалсан биш), устгаагүй бүх төрлийн уулзалт, уулзалтын ЭХНИЙ сонирхлын блок + загвараар
+ *    (ирээгүй, цуцалсан биш), устгаагүй шинэ уулзалт, уулзалтын ЭХНИЙ сонирхлын блок + загвараар
  *    (`pricingKey`-ээр: «Б1»/«B1», «E7»/«e7» нэг загвар; нэр нь байрны бүртгэлийнх, эс бөгөөс эхэлж бичигдсэн нь).
  *    Өрөө = байрны бүртгэлийн блок + загвар (нэг утгатай бол), талбай = 4 долоо хоногийн хамгийн олон
  *    давтагдсан `area_sqm` — загварын нэр (`label`) долоо хоног бүрт ижил. Сонирхолгүй уулзалт тусдаа
@@ -13,7 +16,7 @@
  *  • м²-ийн бүлэг (борлуулалтын багийн хүснэгт, 2026-11-12): ижил 4 долоо хоног, уулзалтын ЭХНИЙ сонирхол, БЛОК
  *    ХАМААРАХГҮЙ — орон сууц талбайгаараа (`MEETING_AREA_BANDS`), бусад төрөл (Үйлчилгээ, Зогсоол, Агуулах) байрны
  *    бүртгэлийн ангиллаараа. Уулзалт бүр нэг бүлэгт (эсвэл «Сонголтгүй») — мөрийн нийлбэр = уулзалтын тоо.
- *  • Төлбөрийн нөхцөл: тайлант хугацааны БҮХ төрлийн болсон уулзалт урьдчилгаа / үлдэгдэл төлбөрийн нөхцөлөөр
+ *  • Төлбөрийн нөхцөл: тайлант хугацааны болсон ШИНЭ уулзалт урьдчилгаа / үлдэгдэл төлбөрийн нөхцөлөөр
  *    (`lib/viewings/payment-terms.ts`-ийн дарааллаар); сонгоогүй бол «Тодорхойгүй», 0 гэж хасахгүй.
  */
 import { periodCoverage, type PeriodCoverage } from './data-since';
@@ -60,7 +63,7 @@ export interface MeetingDetailsReport {
     referral: { rows: Array<{ label: string; count: number }>; unknown: number; total: number; /** Сэжмийн талбар DB-д бий эсэх. */ available: boolean };
     /** м²-ийн бүлгийн баганууд (дарааллаар): «Үйлчилгээ», орон сууцны бүлгүүд, тоотой бол Зогсоол / Агуулах / Бусад. */
     bands: MeetingBand[];
-    /** Тайлант хугацааны болсон уулзалт (бүх төрөл) төлбөрийн нөхцөлөөр; `available: false` = талбар DB-д алга. */
+    /** Тайлант хугацааны болсон шинэ уулзалт төлбөрийн нөхцөлөөр; `available: false` = талбар DB-д алга. */
     paymentTerms: { advance: MeetingTermCount; remainder: MeetingTermCount; total: number; available: boolean };
     notes: string[];
 }
@@ -183,8 +186,10 @@ export function buildMeetingDetails(input: MeetingDetailsInput): MeetingDetailsR
     const registerNames = registerModelNames(input.units);
     const notes: string[] = [];
 
+    // Зөвхөн шинэ харилцагчтай уулзалт (толгойн тайлбар).
+    const newMeetings = input.meetings.filter(meeting => meeting.type === 'new_customer');
     const windowWeeks = meetingDetailWeeks(range.to);
-    const inWindow = input.meetings.filter(meeting => meeting.day >= windowWeeks[0].from && meeting.day <= windowWeeks[windowWeeks.length - 1].to);
+    const inWindow = newMeetings.filter(meeting => meeting.day >= windowWeeks[0].from && meeting.day <= windowWeeks[windowWeeks.length - 1].to);
     // Загварын нэр 4 долоо хоногт нэг (слайдын тайлбар, график бүрт ижил): долоо хоног бүр өөрийн талбайгаар нэрлэвэл
     // нэг загвар (нэг өнгө) хоёр нэртэй болно.
     const models = new Map<string, { block: string; model: string; areas: Map<number, number> }>();
@@ -225,10 +230,10 @@ export function buildMeetingDetails(input: MeetingDetailsInput): MeetingDetailsR
         notes.push(`Уулзалтын бүртгэл ${input.meetingsSince}-нээс эхэлсэн — түүнээс өмнөх 7 хоног тодорхойгүй, тэр өдрийг агуулсан 7 хоногийн тоо доод хязгаар («N+»).`);
     }
     const missing = weeks.reduce((sum, week) => sum + week.withoutInterest, 0);
-    if (missing) notes.push(`${missing} уулзалтад сонирхсон загвар бүртгэгдээгүй («Сонголтгүй»).`);
+    if (missing) notes.push(`${missing} шинэ уулзалтад сонирхсон загвар бүртгэгдээгүй («Сонголтгүй»).`);
 
     // Сэжим: тайлант хугацааны шинэ уулзалт.
-    const fresh = input.meetings.filter(meeting => meeting.type === 'new_customer' && meeting.day >= range.from && meeting.day <= range.to);
+    const fresh = newMeetings.filter(meeting => meeting.day >= range.from && meeting.day <= range.to);
     const counts = new Map<string, number>();
     let unknown = 0;
     for (const meeting of fresh) {
@@ -250,14 +255,14 @@ export function buildMeetingDetails(input: MeetingDetailsInput): MeetingDetailsR
         ...(used.has(MEETING_BAND_OTHER) ? [{ key: MEETING_BAND_OTHER, label: 'Бусад' }] : []),
     ];
 
-    // Төлбөрийн нөхцөл: тайлант хугацааны болсон уулзалт, бүх төрөл.
-    const held = input.meetings.filter(meeting => meeting.day >= range.from && meeting.day <= range.to);
+    // Төлбөрийн нөхцөл: тайлант хугацааны болсон шинэ уулзалт.
+    const held = newMeetings.filter(meeting => meeting.day >= range.from && meeting.day <= range.to);
     const termsAvailable = input.paymentTermsAvailable ?? false;
     const advance = termCount('advance', held.map(meeting => termsAvailable ? meeting.advanceTerm : null));
     const remainder = termCount('remainder', held.map(meeting => termsAvailable ? meeting.remainderTerm : null));
     if (!termsAvailable) notes.push('Төлбөрийн нөхцөлийн талбар хараахан нэмэгдээгүй тул уулзалт бүгд «Тодорхойгүй».');
     else if (held.length && (advance.unknown || remainder.unknown)) {
-        notes.push(`Тайлант ${reportPeriodName(range).of} ${held.length} уулзалтаас урьдчилгааны нөхцөл сонгоогүй ${advance.unknown}, үлдэгдлийн нөхцөл сонгоогүй ${remainder.unknown}.`);
+        notes.push(`Тайлант ${reportPeriodName(range).of} ${held.length} шинэ уулзалтаас урьдчилгааны нөхцөл сонгоогүй ${advance.unknown}, үлдэгдлийн нөхцөл сонгоогүй ${remainder.unknown}.`);
     }
 
     return {

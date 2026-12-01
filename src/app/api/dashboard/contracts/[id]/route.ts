@@ -96,6 +96,9 @@ export const PATCH = withRoute<{ id: string }>({ module: 'contracts', access: 'w
         if ('sales_manager' in updateData) {
             return NextResponse.json({ error: 'Гэрээний менежерийг зөвхөн админ солино' }, { status: 403 });
         }
+        if ('sales_channel' in updateData) {
+            return NextResponse.json({ error: 'Гэрээний сувгийг (бартер) зөвхөн админ солино' }, { status: 403 });
+        }
         if (!scope.managerName) {
             return NextResponse.json({ error: 'Зөвхөн өөрийн борлуулсан гэрээг засах боломжтой' }, { status: 403 });
         }

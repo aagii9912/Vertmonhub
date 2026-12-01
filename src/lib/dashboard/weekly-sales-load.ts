@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { isBarterChannel } from '@/lib/contracts/barter';
 import { erpNumber, parseErpSale, PRODUCT_KIND_LABEL, productKind, type ProductKind } from '@/lib/erp/records';
 import { listErpSnapshots, loadErpDatasets, snapshotRecords } from '@/lib/erp/snapshots';
 import { loadReportInventory } from '@/lib/inventory/report-inventory';
@@ -65,10 +66,10 @@ export async function loadWeeklySales(db: SupabaseClient, options: { shopId: str
     if (!sales) {
         // Огноогүй гэрээ (ERP байрны экспортоос үүссэн) хугацааны асуулгад орохгүй — тусад нь авч, тайланд «тодорхойгүй» гэнэ;
         // төрөл, блокоор нь төлөвлөгөөнд хамаарахыг ялгана.
-        const undatedRows = await fetchAllRows<{ id: string; product_type: string | null; block_name: string | null }>((from, to) => db.from('property_contracts')
-            .select('id, product_type, block_name')
+        const undatedRows = await fetchAllRows<{ id: string; product_type: string | null; block_name: string | null; sales_channel: string | null }>((from, to) => db.from('property_contracts')
+            .select('id, product_type, block_name, sales_channel')
             .eq('shop_id', shopId).is('deleted_at', null).is('contract_date', null).or('contract_status.is.null,contract_status.neq.cancelled')
-            .order('id').range(from, to));
+            .order('id').range(from, to)).then(rows => rows.filter(row => !isBarterChannel(row.sales_channel)));
         crmUndated = undatedRows.length;
         crmUndatedLines = undatedRows.map(row => ({ kind: crmKind(row.product_type), block: row.block_name }));
         const earliest = [`${month}-01`, previous.from].sort()[0];

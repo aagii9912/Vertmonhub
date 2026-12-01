@@ -5,6 +5,7 @@ import { inventoryStatusOf } from '@/lib/admin/import/units';
 import { NOT_CANCELLED_CONTRACT, readLatestContractListImport } from '@/lib/contracts/live';
 import type { InventoryStatus } from '@/lib/inventory/labels';
 import { fetchAllRows } from '@/lib/utils/pagination';
+import { isBarterChannel } from '@/lib/contracts/barter';
 
 /**
  * Тайлангийн байрны үлдэгдэл — Лхагвын тайлан (давхрын зураглал, блокийн үлдэгдэл) ба AI `list_properties`-ийн нэг дүрэм.
@@ -46,7 +47,7 @@ const INVENTORY_STATUSES = new Set<string>(['available', 'reserved', 'ordered', 
 const KINDS = new Set<string>(['residential', 'parking', 'industry', 'commercial']);
 const unitKind = (category: string | null): ProductKind => category && KINDS.has(category) ? category as ProductKind : 'other';
 const number = (value: number | string | null) => value === null || value === '' ? null : erpNumber(String(value));
-const isBarter = (channel: string | null | undefined) => /бартер/i.test(channel ?? '');
+const isBarter = isBarterChannel;
 const unitStatus = (unit: UnitRow) => (unit.status && INVENTORY_STATUSES.has(unit.status) ? unit.status : inventoryStatusOf(unit.raw_status)) as InventoryStatus | null;
 /** Гэрээний байрны түлхүүр (`property_units_with_buyer`-тэй ижил: unit_label-ийн таслалаас өмнөх хэсэг). */
 export const contractUnitKey = (productType: string | null, unitLabel: string | null) =>

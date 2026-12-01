@@ -45,7 +45,7 @@ describe('interest helpers', () => {
 });
 
 describe('buildMeetingDetails', () => {
-    it('groups each week by the first interest model and counts meetings without one separately', () => {
+    it('counts only new-customer meetings: groups each week by the first interest model, meetings without one separately', () => {
         const report = buildMeetingDetails({
             meetingDate: '2026-10-21', units, referrals: none,
             meetings: [
@@ -59,13 +59,14 @@ describe('buildMeetingDetails', () => {
             ],
         });
         expect(report.range).toEqual({ from: '2026-10-14', to: '2026-10-20' });
-        expect(report.weeks.map(week => week.total)).toEqual([0, 0, 1, 5]);
+        // Давтан (b), захиалагч (c), төрөлгүй (d) уулзалт орохгүй (багийн хүсэлт 2026-12-01).
+        expect(report.weeks.map(week => week.total)).toEqual([0, 0, 1, 2]);
         expect(report.weeks[3]).toMatchObject({
             withoutInterest: 1,
-            byModel: [{ key: 'B1|E7', label: 'Б1 E7 · 89.73 м² · 3 өрөө', count: 3 }, { key: 'B2|A', label: 'Б2 A · 57.87 м² · 2 өрөө', count: 1 }],
+            byModel: [{ key: 'B1|E7', label: 'Б1 E7 · 89.73 м² · 3 өрөө', count: 1 }],
         });
         expect(report.weeks[2].byModel).toEqual([{ key: 'B2|X', label: 'Б2 X · 60 м²', count: 1 }]);
-        expect(report.notes).toEqual(['1 уулзалтад сонирхсон загвар бүртгэгдээгүй («Сонголтгүй»).',
+        expect(report.notes).toEqual(['1 шинэ уулзалтад сонирхсон загвар бүртгэгдээгүй («Сонголтгүй»).',
             '«Сэжим» — уулзалтад сонгосон сэжим, сонгоогүй бол уулзалтын «Тэмдэглэл»-д бичсэн үгээр (Facebook, ойрхон амьдардаг, танил …); таних үггүй тэмдэглэл «Бусад»-д.',
             '2 шинэ уулзалтад сэжим сонгоогүй, тэмдэглэл ч хоосон («Тодорхойгүй»).',
             'Төлбөрийн нөхцөлийн талбар хараахан нэмэгдээгүй тул уулзалт бүгд «Тодорхойгүй».']);
@@ -79,8 +80,8 @@ describe('buildMeetingDetails', () => {
                 meeting('a', '2026-10-14', 'new_customer', interest('B1', 'e7', 89.73)),
                 meeting('b', '2026-10-15', 'new_customer', interest('Б1', 'E7', 89.73)),
                 // Бүртгэлд байхгүй загвар: эхэлж бичигдсэн нэрээр.
-                meeting('c', '2026-10-16', 'repeat_customer', interest('Б3', 'Е2', 70)),
-                meeting('d', '2026-10-17', 'repeat_customer', interest('b3', 'e2', 70)),
+                meeting('c', '2026-10-16', 'new_customer', interest('Б3', 'Е2', 70)),
+                meeting('d', '2026-10-17', 'new_customer', interest('b3', 'e2', 70)),
             ],
         });
         expect(report.weeks[3].byModel).toEqual([
@@ -96,7 +97,7 @@ describe('buildMeetingDetails', () => {
             meetings: [
                 meeting('a', '2026-10-08', 'new_customer', interest('Б1', 'E5', 79.91)),
                 meeting('b', '2026-10-09', 'new_customer', interest('Б1', 'E5', 79.91)),
-                meeting('c', '2026-10-15', 'repeat_customer', interest('Б1', 'E5', 78.87)),
+                meeting('c', '2026-10-15', 'new_customer', interest('Б1', 'E5', 78.87)),
                 // Бүртгэлгүй загвар: долоо хоног бүр өөр бичсэн ч эхэлж бичигдсэн нэрээр.
                 meeting('d', '2026-10-01', 'new_customer', interest('Б3', 'Е2', 70)),
                 meeting('e', '2026-10-16', 'new_customer', interest('b3', 'e2', 72)),
@@ -147,10 +148,10 @@ describe('buildMeetingDetails', () => {
             meetings: [
                 meeting('a', '2026-10-14', 'new_customer', interest('Б1', 'E6', 51.17)), meeting('b', '2026-10-14', 'new_customer', interest('Б2', 'A', 57.87)),
                 // Б1 E5 (80.32) ба Б2 C (80.35) — нэг төрлийн байр «80 м²»; Б1 E3 (80.53–85.19) — «81/85 м²».
-                meeting('c', '2026-10-15', 'new_customer', interest('Б1', 'E5', 80.32)), meeting('d', '2026-10-15', 'repeat_customer', interest('Б2', 'C', 80.35)),
+                meeting('c', '2026-10-15', 'new_customer', interest('Б1', 'E5', 80.32)), meeting('d', '2026-10-15', 'new_customer', interest('Б2', 'C', 80.35)),
                 meeting('e', '2026-10-16', 'new_customer', interest('Б1', 'E3', 80.53)), meeting('f', '2026-10-16', 'new_customer', interest('Б1', 'E3', 85.19)),
                 meeting('g', '2026-10-17', 'new_customer', interest('Б2', 'E', 88.79)),
-                meeting('h', '2026-10-17', 'new_customer', interest('Б2', 'B', 100.05)), meeting('i', '2026-10-18', 'existing_buyer', interest('Б1', 'E4', 139.08)),
+                meeting('h', '2026-10-17', 'new_customer', interest('Б2', 'B', 100.05)), meeting('i', '2026-10-18', 'new_customer', interest('Б1', 'E4', 139.08)),
                 // Орон сууц биш: талбайгаар биш ангиллаар.
                 meeting('j', '2026-10-18', 'new_customer', interest('Б1', 'G01', 84)), meeting('k', '2026-10-19', 'new_customer', interest('Б1', 'A-1', 12.5)),
                 meeting('l', '2026-10-19', 'new_customer', []),
@@ -172,13 +173,13 @@ describe('buildMeetingDetails', () => {
         expect(report.weeks[3].byBand).toEqual({ a89: 1 });
     });
 
-    it('counts this week\'s held meetings of every type by advance and remainder term; unset stays unknown', () => {
+    it('counts this week\'s held new meetings by advance and remainder term; unset stays unknown', () => {
         const held = (id: string, day: string, type: string, advanceTerm: string | null, remainderTerm: string | null): MeetingDetailRow => ({ ...meeting(id, day, type), advanceTerm, remainderTerm });
         const meetings = [
-            held('a', '2026-10-14', 'new_customer', 'cash', 'bank_loan'), held('b', '2026-10-15', 'repeat_customer', 'cash', 'mortgage'),
-            held('c', '2026-10-16', 'existing_buyer', 'barter', null), held('d', '2026-10-17', 'new_customer', null, 'old_code'),
-            // Өмнөх 7 хоног — тоологдохгүй.
-            held('e', '2026-10-10', 'new_customer', 'split', 'leasing'),
+            held('a', '2026-10-14', 'new_customer', 'cash', 'bank_loan'), held('b', '2026-10-15', 'new_customer', 'cash', 'mortgage'),
+            held('c', '2026-10-16', 'new_customer', 'barter', null), held('d', '2026-10-17', 'new_customer', null, 'old_code'),
+            // Өмнөх 7 хоног, давтан уулзалт, захиалагчийн уулзалт — тоологдохгүй.
+            held('e', '2026-10-10', 'new_customer', 'split', 'leasing'), held('r', '2026-10-15', 'repeat_customer', 'split', 'leasing'), held('x', '2026-10-16', 'existing_buyer', 'split', 'cash'),
         ];
         const report = buildMeetingDetails({ meetingDate: '2026-10-21', units, meetings, referrals: none, paymentTermsAvailable: true });
         expect(report.paymentTerms).toEqual({
@@ -187,7 +188,7 @@ describe('buildMeetingDetails', () => {
             remainder: { rows: [{ label: 'Ипотек', count: 1 }, { label: 'Энгийн зээл', count: 1 }, { label: 'Хувь лизинг', count: 0 }, { label: 'Бэлэн', count: 0 }, { label: 'old_code', count: 1 }], unknown: 1 },
             total: 4, available: true,
         });
-        expect(report.notes).toContain('Тайлант 7 хоногийн 4 уулзалтаас урьдчилгааны нөхцөл сонгоогүй 1, үлдэгдлийн нөхцөл сонгоогүй 1.');
+        expect(report.notes).toContain('Тайлант 7 хоногийн 4 шинэ уулзалтаас урьдчилгааны нөхцөл сонгоогүй 1, үлдэгдлийн нөхцөл сонгоогүй 1.');
 
         // Талбар DB-д алга: бүгд «Тодорхойгүй», 0 гэж хасахгүй.
         const missing = buildMeetingDetails({ meetingDate: '2026-10-21', units, meetings, referrals: none });
@@ -198,22 +199,22 @@ describe('buildMeetingDetails', () => {
     it('a chosen period: weeks end on its last day, referral and payment terms cover the whole period', () => {
         const held = (id: string, day: string, type: string, advanceTerm: string | null): MeetingDetailRow => ({ ...meeting(id, day, type), advanceTerm, remainderTerm: null });
         const meetings = [
-            held('a', '2026-10-31', 'new_customer', 'cash'), held('b', '2026-11-05', 'repeat_customer', 'barter'),
+            held('a', '2026-10-31', 'new_customer', 'cash'), held('b', '2026-11-05', 'new_customer', 'barter'),
             held('c', '2026-11-16', 'new_customer', null),
             // Хугацаанаас гадуур (өмнөх ба хурлын өмнөх Мягмар) — тоологдохгүй.
             held('d', '2026-10-30', 'new_customer', 'cash'), held('e', '2026-11-17', 'new_customer', 'cash'),
         ];
-        const byViewing = new Map<string, string | null>([['a', 'Facebook'], ['c', 'Танил'], ['d', 'Facebook'], ['e', 'Facebook']]);
+        const byViewing = new Map<string, string | null>([['a', 'Facebook'], ['b', 'Facebook'], ['c', 'Танил'], ['d', 'Facebook'], ['e', 'Facebook']]);
         const report = buildMeetingDetails({
             meetingDate: '2026-11-18', range: { from: '2026-10-31', to: '2026-11-16' }, units, meetings,
             referrals: { available: true, byViewing }, paymentTermsAvailable: true,
         });
         expect(report.range).toEqual({ from: '2026-10-31', to: '2026-11-16' });
         expect(report.weeks.map(week => [week.label, week.total])).toEqual([['10/20–10/26', 0], ['10/27–11/02', 2], ['11/03–11/09', 1], ['11/10–11/16', 1]]);
-        expect(report.referral).toMatchObject({ unknown: 0, total: 2 });
+        expect(report.referral).toMatchObject({ unknown: 0, total: 3 });
         expect(report.referral.rows).toHaveLength(2);
-        expect(report.referral.rows).toEqual(expect.arrayContaining([{ label: 'Facebook', count: 1 }, { label: 'Танил', count: 1 }]));
+        expect(report.referral.rows).toEqual(expect.arrayContaining([{ label: 'Facebook', count: 2 }, { label: 'Танил', count: 1 }]));
         expect(report.paymentTerms).toMatchObject({ total: 3, advance: { rows: [{ label: 'Бэлэн', count: 1 }, { label: 'Бартер', count: 1 }, { label: 'Урьдчилгаа хуваах', count: 0 }], unknown: 1 } });
-        expect(report.notes).toContain('Тайлант хугацааны 3 уулзалтаас урьдчилгааны нөхцөл сонгоогүй 1, үлдэгдлийн нөхцөл сонгоогүй 3.');
+        expect(report.notes).toContain('Тайлант хугацааны 3 шинэ уулзалтаас урьдчилгааны нөхцөл сонгоогүй 1, үлдэгдлийн нөхцөл сонгоогүй 3.');
     });
 });
