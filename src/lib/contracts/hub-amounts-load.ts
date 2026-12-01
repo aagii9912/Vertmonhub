@@ -1,11 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { fetchAllRows } from '@/lib/utils/pagination';
-import { hubRowsByContract, storedHubPaidRows, type HubPaidContract } from './list-import';
+import { latestHubRowsByContract, type HubPaidContract, type StoredHubFile } from './list-import';
 import { isMissingContractListSchema } from './live';
 
-/** Гэрээний жагсаалтын «Бэлэн төлөлт», «Бартер»: сүүлийн HUB файлын дүн гэрээгээр (null = файлд хоосон). */
+/** Гэрээний жагсаалтын «Бэлэн төлөлт», «Бартер»: гэрээ бүрийн хамгийн сүүлд ирсэн HUB файлын дүн (null = файлд хоосон). */
 export interface HubListAmounts {
-    /** Файлын огноо (`contract_list_imports.report_date`). */
+    /** Хамгийн шинэ дүнтэй файлын огноо (`contract_list_imports.report_date`). */
     asOf: string;
     byContract: Map<string, { cash: number | null; barter: number | null }>;
 }
@@ -16,23 +16,31 @@ export interface HubListAmounts {
  * дэлгэцэд л харагдана. Импортгүй төсөл, эсвэл файлд аль ч багана байхгүй бол null. Уншилтын алдаа шидэгдэнэ.
  */
 export async function loadHubListAmounts(db: SupabaseClient, shopId: string): Promise<HubListAmounts | null> {
-    const { data, error } = await db.from('contract_list_imports').select('report_date, rows')
-        .eq('shop_id', shopId).order('report_date', { ascending: false }).order('created_at', { ascending: false }).limit(1).maybeSingle();
-    if (error) {
-        if (isMissingContractListSchema(error)) return null;
-        throw new Error(error.message);
-    }
-    const file = data as { report_date: string | null; rows: unknown } | null;
-    if (!file?.report_date) return null;
-    const rows = storedHubPaidRows(file.rows);
-    if (!rows.some(row => row.paidTotal !== null || (row.barterTotal ?? null) !== null)) return null;
-    const asOf = String(file.report_date).slice(0, 10);
+    const files = await loadStoredHubFiles(db, shopId);
+    if (!files.length) return null;
     const contracts = await fetchAllRows<HubPaidContract>((from, to) => db.from('property_contracts')
         .select('id, product_type, unit_label, contract_status, contract_date, order_date')
         .eq('shop_id', shopId).is('deleted_at', null).order('id').range(from, to));
-    const byContract = new Map([...hubRowsByContract(rows, contracts, asOf)]
-        .map(([id, row]) => [id, { cash: row.paidTotal, barter: row.barterTotal ?? null }]));
-    return { asOf, byContract };
+    const latest = latestHubRowsByContract(files, contracts, row => row.paidTotal !== null || (row.barterTotal ?? null) !== null);
+    if (!latest) return null;
+    return { asOf: latest.asOf, byContract: new Map([...latest.byContract].map(([id, row]) => [id, { cash: row.paidTotal, barter: row.barterTotal ?? null }])) };
+}
+
+/** Нэг дор унших импортын дээд тоо (долоо хоногт 1–2 файл: жил гаруй). */
+const HUB_FILE_LIMIT = 120;
+/**
+ * Хадгалсан HUB импортууд шинээс хуучин руу (`through` = файлын огнооны дээд хязгаар). Хүснэгт алга бол хоосон; бусад алдаа шидэгдэнэ.
+ */
+export async function loadStoredHubFiles(db: SupabaseClient, shopId: string, through?: string): Promise<StoredHubFile[]> {
+    let query = db.from('contract_list_imports').select('report_date, rows').eq('shop_id', shopId);
+    if (through) query = query.lte('report_date', through);
+    const { data, error } = await query.order('report_date', { ascending: false }).order('created_at', { ascending: false }).limit(HUB_FILE_LIMIT);
+    if (error) {
+        if (isMissingContractListSchema(error)) return [];
+        throw new Error(error.message);
+    }
+    return ((data ?? []) as Array<{ report_date: string | null; rows: unknown }>)
+        .flatMap(row => row.report_date ? [{ asOf: String(row.report_date).slice(0, 10), rows: row.rows }] : []);
 }
 
 /** Гэрээнүүдийн нийлбэр: мэдэгдэх дүнгийн нийлбэр ба дүн нь мэдэгдэх гэрээний тоо (хоосныг 0 гэж нэмэхгүй). */

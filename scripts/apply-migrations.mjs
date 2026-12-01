@@ -29,6 +29,8 @@ const [from, to] = args.filter((arg) => /^\d{14}$/.test(arg));
 
 // Энэ хувилбаруудын оруулсны дараах шалгалт (объект бий эсэх). Бусад хувилбарт шалгалтгүй.
 const VERIFY = {
+    '20261201120000': `SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'projects'
+        AND column_name = 'barter_excluded_from_sales' AND data_type = 'boolean' AND is_nullable = 'NO' AND column_default = 'false') AS ok`,
     '20261127150000': `SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'projects'
         AND column_name = 'model_with_area' AND data_type = 'boolean' AND is_nullable = 'NO' AND column_default = 'false') AS ok`,
     '20261127140000': `SELECT EXISTS (SELECT 1 FROM pg_class WHERE oid = to_regclass('public.project_unit_price_lists') AND relrowsecurity)

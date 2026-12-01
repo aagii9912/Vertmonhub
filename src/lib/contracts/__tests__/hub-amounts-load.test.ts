@@ -15,7 +15,7 @@ function fakeDb(tables: { contract_list_imports?: Row[]; property_contracts?: Ro
             is: (key: string, value: null) => { filters.push(row => (row[key] ?? null) === value); return query; },
             maybeSingle: async () => error && table === 'contract_list_imports' ? { data: null, error }
                 : { data: [...rows()].sort((a, b) => String(b.report_date).localeCompare(String(a.report_date)) || String(b.created_at).localeCompare(String(a.created_at)))[0] ?? null, error: null },
-            then: (resolve: (value: unknown) => unknown) => Promise.resolve({ data: rows(), error: null }).then(resolve),
+            then: (resolve: (value: unknown) => unknown) => Promise.resolve(error && table === 'contract_list_imports' ? { data: null, error } : { data: rows(), error: null }).then(resolve),
         };
         return query;
     } } as unknown as SupabaseClient;

@@ -85,6 +85,8 @@ export interface WeeklySalesInput {
     previousSales: { info: SnapshotInfo; rows: ErpSale[] } | null;
     /** ERP-гүй үед CRM-ийн гэрээ. */
     crmContracts: ContractLine[] | null;
+    /** Төсөл бартер гэрээг борлуулалтад тооцдоггүй (`projectExcludesBarter`). */
+    excludeBarter?: boolean;
     /** CRM-ийн огноогүй (хугацааны асуулгад ороогүй) идэвхтэй гэрээний тоо. */
     crmUndated?: number;
     /** Тэдгээрийн бүтээгдэхүүн, блок — төлөвлөгөөнд хамаарах огноогүй гэрээг тоолоход (Агуулах г.м. хувийг «+» болгохгүй). */
@@ -114,7 +116,7 @@ export function saleToLine(sale: ErpSale): ContractLine {
     };
 }
 
-/** `barter` — тухайн хугацааны бартер гэрээний тоо (мөр, тоо, дүнд ОРООГҮЙ — зөвхөн мэдээлэл). */
+/** `barter` — тухайн хугацааны бартер гэрээний тоо (мэдээлэл; төсөл бартерыг хасдаг бол мөр, тоо, дүнд ороогүй). */
 function summarize(lines: ContractLine[], barter = 0) {
     const byKind = new Map<ProductKind, ContractLine[]>();
     for (const line of lines) byKind.set(line.kind, [...(byKind.get(line.kind) ?? []), line]);
@@ -154,9 +156,10 @@ export function buildWeeklySales(input: WeeklySalesInput) {
     const liveLines = input.sales
         ? input.sales.rows.filter(sale => sale.status !== 'cancelled').map(saleToLine)
         : input.crmContracts ?? [];
-    // Бартер гэрээ борлуулалтын багийн гэрээ биш — жагсаалт, тоо, дүнд орохгүй (`lib/contracts/barter.ts`).
-    const allLines = liveLines.filter(line => !isBarterChannel(line.channel)).map(enrich);
-    const barterLines = liveLines.filter(line => isBarterChannel(line.channel));
+    // Төслийн тохиргоо асаалттай бол бартер гэрээ жагсаалт, тоо, дүнд орохгүй (`lib/contracts/barter.ts`).
+    const countBarter = (lines: ContractLine[]) => lines.filter(line => isBarterChannel(line.channel)).length;
+    const barterLines = input.excludeBarter ? liveLines.filter(line => isBarterChannel(line.channel)) : [];
+    const allLines = liveLines.filter(line => !barterLines.includes(line)).map(enrich);
     const barterWithin = (from: string, to: string) => barterLines.filter(line => within(line.date, from, to)).length;
     const barterInMonth = barterWithin(`${range.to.slice(0, 7)}-01`, range.to);
     if (barterInMonth) notes.push(`Энэ сарын ${barterInMonth} бартер гэрээг борлуулалтын гүйцэтгэлд тооцоогүй.`);
@@ -273,8 +276,8 @@ export function buildWeeklySales(input: WeeklySalesInput) {
     if (!inventory) notes.push('Байрны үлдэгдлийн мэдээлэл алга (ERP бүтээгдэхүүний экспорт эсвэл байрны бүртгэл).');
     if (input.inventory?.unmatchedContracts) notes.push(`${input.inventory.unmatchedContracts} амьд гэрээний байр байрны бүртгэлд олдоогүй тул үлдэгдэлд тооцогдоогүй.`);
 
-    const week = summarize(weekLines, barterWithin(range.from, range.to));
-    const monthSummary = summarize(monthLines, barterInMonth);
+    const week = summarize(weekLines, input.excludeBarter ? barterWithin(range.from, range.to) : countBarter(weekLines));
+    const monthSummary = summarize(monthLines, input.excludeBarter ? barterInMonth : countBarter(monthLines));
     const planLines = monthLines.filter(inPlan);
     const planTotal = sum(planLines.map(line => line.total));
     const previousWeekLines = allLines.filter(line => within(line.date, previousWeek.from, previousWeek.to));

@@ -65,6 +65,8 @@ export const DailyReportConfigSchema = z.object({
         name: z.string().trim().min(1).max(120),
         short: z.string().trim().min(1, 'Товчлол хоосон байна').max(6, 'Товчлол 6 тэмдэгтээс ихгүй'),
     }).strict()).max(DAILY_LIMITS.managers).nullish().transform(value => value ?? null),
+    /** Хугацааны нэгтгэлийг нэг менежерээр шүүх сонголт (төсөл бүрийн тохиргоо; анхдагч: унтраалттай). */
+    managerFilter: z.boolean().optional(),
 }).strict().superRefine((config, ctx) => {
     const duplicate = (values: string[]) => values.find((value, index) => values.indexOf(value) !== index);
     if (duplicate(config.lines.map(line => line.key))) ctx.addIssue({ code: 'custom', message: 'Шугамын түлхүүр давхардсан байна' });
@@ -554,6 +556,45 @@ export function buildDailyReport(input: BuildDailyReportInput): DailyReport {
         generalNote: (input.notes.general ?? '').trim().slice(0, ranged ? DAILY_LIMITS.generalNote * 4 : DAILY_LIMITS.generalNote),
         completed: ranged ? null : input.completed,
         completedDays: ranged ? input.completedDays ?? 0 : null,
+    };
+}
+
+/**
+ * Бэлэн тайланг нэг менежерээр нарийсгана (дэлгэц, хуулсан текст, зураг, хэвлэх): зөвхөн түүний мөр, уулзалт,
+ * нийт дүн нь түүний дүн. Багийн тэмдэглэл, баталгаажуулалт хэвээр. Тайланд байхгүй нэр бол тайланг өөрчлөхгүй.
+ */
+export function filterDailyReportManager(report: DailyReport, name: string): DailyReport {
+    const manager = report.managers.find(item => item.name === name);
+    if (!manager) return report;
+    const narrow = <T extends DailyGridSection>(section: T): T => {
+        const rows = section.rows.map(row => {
+            const value = row.values[name] ?? null;
+            const pick = <V,>(map: Record<string, V> | undefined) => (map && name in map ? { [name]: map[name] } : undefined);
+            const authors = pick(row.authors), derived = pick(row.derived);
+            return { key: row.key, label: row.label, values: { [name]: value }, ...(authors ? { authors } : {}), ...(derived ? { derived } : {}), total: value ?? 0 };
+        });
+        const total = rows.reduce((sum, row) => sum + row.total, 0);
+        return { ...section, rows, total, byManager: { [name]: total } };
+    };
+    const meetings = narrow(report.meetings);
+    const pendingItems = report.meetings.pendingItems.filter(item => item.manager === name);
+    return {
+        ...report,
+        managers: [manager],
+        lines: report.lines.map(narrow),
+        chats: narrow(report.chats),
+        meetings: {
+            ...meetings,
+            groups: report.meetings.groups.map(group => {
+                const items = group.items.filter(item => item.managerName === name);
+                return { ...group, items, count: items.length };
+            }),
+            pending: pendingItems.length,
+            pendingItems,
+        },
+        leads: report.leads && narrow(report.leads),
+        filled: report.filled.filter(item => item === name),
+        missing: report.missing.filter(item => item === name),
     };
 }
 

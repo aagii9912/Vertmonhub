@@ -1115,6 +1115,34 @@ export function hubPaidByContract(rows: readonly HubPaidRow[], contracts: readon
     return new Map([...hubRowsByContract(rows, contracts, asOf)].map(([id, row]) => [id, row.paidTotal]));
 }
 
+export interface StoredHubFile { /** Файлын огноо. */ asOf: string; rows: unknown }
+/**
+ * Хэд хэдэн импортоос гэрээ бүрийн ХАМГИЙН СҮҮЛД ирсэн дүн (эзэмшигчийн хүсэлт 2026-12-01): баг бүтэн жагсаалтын хооронд
+ * зөвхөн шинэ гэрээтэй хэсэгчилсэн файл оруулдаг тул сүүлийн файл дангаараа өмнөх гэрээнүүдийн төлөлтийг «мартдаг» байсан.
+ * Байр (`төрөл|код`) бүрийн мөрийг тухайн байрыг дурдсан хамгийн шинэ, дүнтэй (`carries`) файлаас авч, файл бүрийг ӨӨРИЙН
+ * огноогоор тулгана (`hubRowsByContract`-ын `asOf` дүрэм хэвээр). Дүнгийн баганагүй файл юу ч хэлэхгүй — алгасна.
+ * `asOf` = хувь нэмэр оруулсан хамгийн шинэ файл, `oldest` = хамгийн хуучин нь. Дүнтэй файл алга бол null.
+ */
+export function latestHubRowsByContract(
+    files: readonly StoredHubFile[], contracts: readonly HubPaidContract[], carries: (row: HubPaidRow) => boolean,
+): { asOf: string; oldest: string; byContract: Map<string, HubPaidRow> } | null {
+    const seen = new Set<string>();
+    const byContract = new Map<string, HubPaidRow>();
+    let asOf: string | null = null;
+    let oldest: string | null = null;
+    for (const file of [...files].sort((a, b) => b.asOf.localeCompare(a.asOf))) {
+        const rows = storedHubPaidRows(file.rows);
+        if (!rows.some(carries)) continue;
+        const fresh = rows.filter(row => { const key = unitKeyOf(row.productType, row.unitLabel); return !!key && !seen.has(key); });
+        for (const row of rows) { const key = unitKeyOf(row.productType, row.unitLabel); if (key) seen.add(key); }
+        if (!fresh.length) continue;
+        for (const [id, row] of hubRowsByContract(fresh, contracts, file.asOf)) if (!byContract.has(id)) byContract.set(id, row);
+        asOf ??= file.asOf;
+        oldest = file.asOf;
+    }
+    return asOf && oldest ? { asOf, oldest, byContract } : null;
+}
+
 /**
  * `hubPaidByContract`-ын тулгалт, бүтэн мөрөөр: гэрээ → түүнтэй хосолсон файлын амьд мөр (бэлэн төлөлт, бартер).
  * Гэрээний жагсаалтын «Бэлэн төлөлт», «Бартер» багана үүгээр — гэрээнд хэзээ ч бичигдэхгүй.

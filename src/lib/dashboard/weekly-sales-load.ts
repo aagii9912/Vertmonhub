@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { isBarterChannel } from '@/lib/contracts/barter';
+import { isBarterChannel, projectExcludesBarter } from '@/lib/contracts/barter';
 import { erpNumber, parseErpSale, PRODUCT_KIND_LABEL, productKind, type ProductKind } from '@/lib/erp/records';
 import { listErpSnapshots, loadErpDatasets, snapshotRecords } from '@/lib/erp/snapshots';
 import { loadReportInventory } from '@/lib/inventory/report-inventory';
@@ -60,6 +60,7 @@ export async function loadWeeklySales(db: SupabaseClient, options: { shopId: str
     const previousSales = snapshotRecords(previousMeta, datasets, parseErpSale);
 
     // ERP гэрээ алга бол CRM-ийн гэрээ (сар болон өмнөх долоо хоногийг хамруулна).
+    const excludeBarter = await projectExcludesBarter(db, shopId);
     let crmContracts: ContractLine[] | null = null;
     let crmUndated = 0;
     let crmUndatedLines: Array<{ kind: ProductKind; block: string | null }> = [];
@@ -69,7 +70,7 @@ export async function loadWeeklySales(db: SupabaseClient, options: { shopId: str
         const undatedRows = await fetchAllRows<{ id: string; product_type: string | null; block_name: string | null; sales_channel: string | null }>((from, to) => db.from('property_contracts')
             .select('id, product_type, block_name, sales_channel')
             .eq('shop_id', shopId).is('deleted_at', null).is('contract_date', null).or('contract_status.is.null,contract_status.neq.cancelled')
-            .order('id').range(from, to)).then(rows => rows.filter(row => !isBarterChannel(row.sales_channel)));
+            .order('id').range(from, to)).then(rows => rows.filter(row => !excludeBarter || !isBarterChannel(row.sales_channel)));
         crmUndated = undatedRows.length;
         crmUndatedLines = undatedRows.map(row => ({ kind: crmKind(row.product_type), block: row.block_name }));
         const earliest = [`${month}-01`, previous.from].sort()[0];
@@ -104,7 +105,7 @@ export async function loadWeeklySales(db: SupabaseClient, options: { shopId: str
     if (targetError) throw targetError;
 
     const report = buildWeeklySales({
-        range, sales, previousSales, crmContracts, crmUndated, crmUndatedLines,
+        range, sales, previousSales, crmContracts, crmUndated, crmUndatedLines, excludeBarter,
         inventory: inventory ? { info: inventory.info, rows: inventory.rows, unmatchedContracts: inventory.unmatchedContracts } : null,
         monthTarget: target?.target_amount ? money(target.target_amount) : null,
         monthBlockPlanned: hasBlockPlan(target?.block_amounts),

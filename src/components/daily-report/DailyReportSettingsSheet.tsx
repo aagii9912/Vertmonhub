@@ -156,6 +156,17 @@ export function DailyReportSettingsSheet({ open, onOpenChange, config, roster, s
                             </ul>
                         )}
                     </fieldset>
+
+                    <fieldset className="space-y-2">
+                        <legend className="text-sm font-medium">Хугацааны тайлан</legend>
+                        <label className="flex items-start gap-2 text-[13px]">
+                            <Checkbox className="mt-0.5" checked={draft.managerFilter === true} onCheckedChange={checked => update({ managerFilter: checked === true })} />
+                            <span>
+                                Менежерээр шүүх
+                                <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">«Хугацаа» горимд нэг менежерийг сонгож зөвхөн түүний тоо, уулзалтыг харна. Зөвхөн энэ төсөлд үйлчилнэ.</span>
+                            </span>
+                        </label>
+                    </fieldset>
                 </div>
                 <SheetFooter>
                     <Button variant="secondary" onClick={() => onOpenChange(false)}>Болих</Button>

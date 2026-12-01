@@ -53,7 +53,7 @@ describe('buildWeeklySales', () => {
                 sale('E|1', { orderDate: '2026-08-30' }),
                 sale('F|1', { orderDate: null }),
             ] },
-            previousSales: null, crmContracts: null, inventory: null, monthTarget: 400,
+            previousSales: null, crmContracts: null, inventory: null, monthTarget: 400, excludeBarter: true,
         });
         expect(report.week).toMatchObject({ count: 1, total: 100, lines: [expect.objectContaining({ key: 'A|1', kindLabel: 'Орон сууц' })] });
         // Бартер гэрээ (B|1) жагсаалт, тоо, дүнд орохгүй — зөвхөн «бартер 1» гэж мэдээлнэ.

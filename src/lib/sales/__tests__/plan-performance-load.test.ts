@@ -61,16 +61,20 @@ describe('plan performance loading', () => {
         for (const call of calls.filter(call => call.table === 'property_contracts')) expect(call.filters).toContainEqual(['is:deleted_at', null]);
     });
 
-    it('leaves barter contracts out of the plan figures (count, amount and the undated lower bound)', async () => {
-        const { db } = database({
+    it('leaves barter contracts out of the plan figures only where the project switch is on', async () => {
+        const tables = {
             property_contracts: [
                 contract({ id: 'own', sales_channel: 'Пропертис' }), contract({ id: 'plain', sales_channel: null }),
                 contract({ id: 'barter', total_price: 900, sales_channel: 'Бартер' }), contract({ id: 'barter-undated', contract_date: null, sales_channel: 'бартер' }),
             ],
             team_sales_targets: [{ year: 2026, month: 9, revision: 1, target_amount: 400, block_amounts: {} }],
-        });
+        };
+        const { db } = database({ ...tables, projects: [{ id: 'p1', barter_excluded_from_sales: true }] });
         const report = await loadPlanPerformance(db, options);
         expect(report.months[8].total.metrics.contract).toMatchObject({ plan: 400, actual: 200, pct: 50 });
+        // Тохиргоо унтраалттай төсөл (Mandala Garden): бартер гэрээ ч борлуулалтад тоологдоно.
+        const off = await loadPlanPerformance(database({ ...tables, projects: [{ id: 'p1', barter_excluded_from_sales: false }] }).db, options);
+        expect(off.months[8].total.metrics.contract).toMatchObject({ actual: 1_100 });
     });
 
     it('cuts the report off at the report date: later contracts and receipts are out, the month is in progress, undated stay a lower bound', async () => {

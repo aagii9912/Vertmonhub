@@ -18,13 +18,15 @@ import { ubDateStr } from '@/lib/utils/date';
 import { downloadElementImage, type ImageFormat } from '@/lib/utils/element-image';
 import { cn } from '@/lib/utils';
 import {
-    DAILY_COUNT_MAX, DAILY_RANGE_MAX_DAYS, DailyReportDateSchema, dailyMetricLabel, dailyNoteLabel, formalManagerName, formatDailyReportText, NEW_LEADS_SECTION_ENABLED,
+    DAILY_COUNT_MAX, DAILY_RANGE_MAX_DAYS, DailyReportDateSchema, dailyMetricLabel, dailyNoteLabel, filterDailyReportManager, formalManagerName, formatDailyReportText,
+    NEW_LEADS_SECTION_ENABLED, UNASSIGNED,
     type DailyMeetingItem, type DailyPendingMeeting, type DailyReport, type DailyReportConflict, type DailyReportNotes,
 } from '@/lib/dashboard/daily-report';
 import { DAILY_MEETING_BACKDATE_DAYS, type DailyMeetingRequestBody, type DailyMeetingResponse } from '@/lib/dashboard/daily-report-meetings';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/Dropdown';
+import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/Select';
 import { Skeleton } from '@/components/dashboard/v2/primitives';
 import { cellKey, DailyReportDocument, draftPhoneLeadChecks, type DailyMeetingActions } from '@/components/daily-report/DailyReportDocument';
 import { DailyMeetingDialog } from '@/components/daily-report/DailyMeetingDialog';
@@ -131,6 +133,8 @@ function DailyReportView({ initial }: { initial: { date: string; to: string | nu
     const [date, setDate] = useState(initial.date);
     /** Хугацааны нэгтгэлийн дуусах өдөр; null = нэг өдрийн тайлан. */
     const [rangeTo, setRangeTo] = useState<string | null>(initial.to);
+    /** Хугацааны нэгтгэлд сонгосон менежер (null = бүх менежер). */
+    const [managerOnly, setManagerOnly] = useState<string | null>(null);
     const [editOverride, setEditOverride] = useState<boolean | null>(null);
     const [draft, setDraft] = useState<Record<string, string>>({});
     // Зассан тэмдэглэлийн түлхүүрүүд л (бүх тэмдэглэлийн хуулбар биш).
@@ -152,7 +156,12 @@ function DailyReportView({ initial }: { initial: { date: string; to: string | nu
     const to = rangeTo ?? date;
     const query = useDailyReport(date, to);
     const data = query.data?.date === date && (query.data.to ?? query.data.date) === to ? query.data : undefined;
-    const report = data?.report ?? null;
+    /** Багийн бүтэн тайлан; `report` нь сонгосон менежерээр нарийссан байж болно. */
+    const teamReport = data?.report ?? null;
+    // Менежерээр шүүх: төслийн загварт асаасан үед, зөвхөн хугацааны нэгтгэлд (унших горим).
+    const filterManagers = ranged && data?.config?.managerFilter ? teamReport?.managers.filter(manager => manager.name !== UNASSIGNED) ?? [] : [];
+    const shownManager = filterManagers.find(manager => manager.name === managerOnly) ?? null;
+    const report = teamReport && shownManager ? filterDailyReportManager(teamReport, shownManager.name) : teamReport;
     const viewer = data?.viewer;
     const own = viewer?.own ?? null;
     // Хугацааны нэгтгэл зөвхөн харах: тоо, тэмдэглэл, уулзалт, баталгаажуулалтыг өдөр бүрээр нь хийнэ.
@@ -316,7 +325,7 @@ function DailyReportView({ initial }: { initial: { date: string; to: string | nu
         flushSync(() => setImageFormat(format));
         try {
             if (!imageRef.current) throw new Error('Тайлангийн зураг зурагдсангүй');
-            await downloadElementImage(imageRef.current, ranged ? `өдрийн_тайлан_${date}_${to}` : `өдрийн_тайлан_${date}`, format);
+            await downloadElementImage(imageRef.current, `өдрийн_тайлан_${date}${ranged ? `_${to}` : ''}${shownManager ? `_${shownManager.short}` : ''}`, format);
             toast.success('Тайлангийн зураг татагдлаа');
         } catch {
             toast.error('Зураг үүсгэж чадсангүй. PDF / хэвлэх үйлдлийг ашиглана уу.');
@@ -335,6 +344,7 @@ function DailyReportView({ initial }: { initial: { date: string; to: string | nu
         return `${label} · ${formalManagerName(conflict.manager)}: одоо ${conflict.current ?? '—'}`;
     };
     const notices: Array<{ tone: 'info' | 'warning'; text: ReactNode }> = [];
+    if (report && shownManager) notices.push({ tone: 'info', text: `Зөвхөн ${shownManager.title}-ийн тоо, уулзалтыг харуулж байна. Хуулах, зураг, хэвлэхэд мөн адил. Багийн нийт дүнг харахдаа «Бүх менежер»-ийг сонгоно.` });
     if (report && ranged) notices.push({ tone: 'info', text: `${report.days} өдрийн тайланг нэгтгэв: дуудлага, чатын тоо, уулзалт${NEW_LEADS_SECTION_ENABLED ? ', шинэ лид' : ''} нийлбэрээр. Тоо засах, уулзалт бүртгэх, тэмдэглэл, баталгаажуулалтыг «Өдөр» горимд өдөр тус бүрээр хийнэ.` });
     if (report && to === today) notices.push({ tone: 'info', text: 'Өдөр дуусаагүй — одоогоор бүртгэсэн мэдээллийг харуулж байна.' });
     if (report && viewer?.personal && !ranged) notices.push({ tone: 'info', text: 'Төслийн бүх менежерийн мэдээлэл харагдана. Ээлжийн менежер бүх менежерийн дуудлага, чатын тоог оруулж болно; өөрчлөлт бүр «Түүх»-д хадгалагдана.' });
@@ -406,6 +416,17 @@ function DailyReportView({ initial }: { initial: { date: string; to: string | nu
                                 </Button>
                             ))}
                         </div>
+                        {filterManagers.length > 1 && (
+                            <Select value={shownManager ? `m:${shownManager.name}` : 'all'} onValueChange={value => setManagerOnly(value === 'all' ? null : value.slice(2))}>
+                                <SelectTrigger aria-label="Менежерээр шүүх" className="h-9 w-auto min-w-44 gap-2">
+                                    <span className="truncate">{shownManager ? shownManager.title : 'Бүх менежер'}</span>
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">Бүх менежер</SelectItem>
+                                    {filterManagers.map(manager => <SelectItem key={manager.name} value={`m:${manager.name}`}>{manager.title}</SelectItem>)}
+                                </SelectContent>
+                            </Select>
+                        )}
                     </> : <>
                         <Button variant="ghost" size="icon" aria-label="Өмнөх өдөр" disabled={dirty} onClick={() => goTo(shiftDate(date, -1))}><ChevronLeft /></Button>
                         <input type="date" value={date} max={today} disabled={dirty} aria-label="Тайлангийн өдөр"

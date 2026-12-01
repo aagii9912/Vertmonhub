@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     buildDailyReport, buildDailyReportChanges, configMetrics, dailyMetricLabel, dailyNoteLabel, dailyNotePatch, dailyNoteText, DailyReportConfigSchema,
-    DEFAULT_DAILY_REPORT_CONFIG, defaultShortName, flattenDailyNotes, foldLegacyCounts, formalManagerName, formatDailyReportText, joinDailyGeneralNotes, meetingItemText,
+    DEFAULT_DAILY_REPORT_CONFIG, defaultShortName, filterDailyReportManager, flattenDailyNotes, foldLegacyCounts, formalManagerName, formatDailyReportText, joinDailyGeneralNotes, meetingItemText,
     nextConfigKey, phoneLeadChecks, readDailyReportConfig, reportPeriodLabel, resolveReportManagers, SaveDailyReportSchema, sumDailyCounts,
     type BuildDailyReportInput, type DailyCountRow, type DailyReportChangeRow, type DailyReportConfig,
 } from '../daily-report';
@@ -558,5 +558,50 @@ describe('change history', () => {
             config: elysium, counts: [{ manager_name: CHAN, metric: 'call.l1.new', value: 3 }], notes: { lines: { l1: 'Тайлбар' } }, editable: new Set([KHON]), canEditNotes: false,
         });
         expect(readOnly.filter(item => item.restorable).map(item => item.id)).toEqual([]);
+    });
+});
+
+describe('filterDailyReportManager', () => {
+    const KHON = 'Хонгорзул.Мөнхгэрэл';
+    const team = buildDailyReport(input({
+        date: '2026-09-24', to: '2026-09-30',
+        pendingMeetings: [
+            { id: 'p1', manager: KHON, type: 'new_customer', customer: 'Номин', scheduled_at: '2026-09-30T05:00:00Z' },
+            { id: 'p2', manager: 'Чанцалдулам.Раднаа', type: 'new_customer', customer: 'Болд', scheduled_at: '2026-09-30T06:00:00Z' },
+        ],
+    }));
+
+    it('narrows a range report to one manager: own row, own meetings, totals equal that row', () => {
+        const report = filterDailyReportManager(team, KHON);
+        expect(report.managers.map(manager => manager.name)).toEqual([KHON]);
+        expect(report.lines.map(line => [line.total, line.byManager])).toEqual([[1, { [KHON]: 1 }], [5, { [KHON]: 5 }]]);
+        expect(report.chats).toMatchObject({ total: 2, byManager: { [KHON]: 2 } });
+        expect(report.meetings).toMatchObject({ total: 2, byManager: { [KHON]: 2 }, pending: 1 });
+        expect(report.meetings.groups[0]).toMatchObject({ count: 2 });
+        expect(report.meetings.groups.flatMap(group => group.items).map(item => item.managerName)).toEqual([KHON, KHON]);
+        expect(report.meetings.pendingItems.map(item => item.customer)).toEqual(['Номин']);
+        expect(report).toMatchObject({ date: team.date, to: team.to, days: 7, generalNote: team.generalNote, completedDays: team.completedDays });
+        // Багийн тайлан өөрчлөгдөхгүй.
+        expect(team.managers).toHaveLength(3);
+        expect(team.meetings.total).toBe(3);
+    });
+
+    it('copies only that manager into the text and keeps an unentered count unknown', () => {
+        const report = filterDailyReportManager(team, 'Ариунбилэг.Нямхүү');
+        expect(report.chats.rows.map(row => row.values)).toEqual([{ 'Ариунбилэг.Нямхүү': null }, { 'Ариунбилэг.Нямхүү': null }]);
+        const text = formatDailyReportText(report);
+        expect(text).toContain('Уулзалт: 0');
+        expect(text).not.toContain('Сараа');
+        expect(text).not.toContain('Чан ');
+    });
+
+    it('returns the report unchanged for a name that is not in it', () => {
+        expect(filterDailyReportManager(team, 'Байхгүй нэр')).toBe(team);
+    });
+
+    it('is a per-project template switch that is off unless saved', () => {
+        expect(elysium.managerFilter).toBeUndefined();
+        expect(DailyReportConfigSchema.parse({ ...elysium, managerFilter: true }).managerFilter).toBe(true);
+        expect(DailyReportConfigSchema.safeParse({ ...elysium, managerFilter: 'yes' }).success).toBe(false);
     });
 });

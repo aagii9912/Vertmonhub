@@ -22,6 +22,7 @@ type Project = {
     status: ProjectStatus;
     /** Absent until migration 20261127150000 is applied. */
     model_with_area?: boolean;
+    barter_excluded_from_sales?: boolean;
     shops: { name: string } | null;
     counts?: { leads: number; units: number; contracts: number } | null;
     members?: number;
@@ -29,7 +30,7 @@ type Project = {
 };
 type Unassigned = { shop_id: string; leads: number; units: number; contracts: number };
 type Staff = { id: string; email: string; full_name: string | null; role: string };
-type Form = { name: string; location: string; district: string; description: string; status: ProjectStatus; modelWithArea: boolean };
+type Form = { name: string; location: string; district: string; description: string; status: ProjectStatus; modelWithArea: boolean; barterExcluded: boolean };
 type Overview = { shops: Array<{ id: string; name: string }>; projects: Project[]; unassigned: Unassigned[]; diagnosticsError: string | null; staff: Staff[]; actorId: string | null };
 
 const ROLE_LABEL: Record<string, string> = {
@@ -40,7 +41,7 @@ const STATUS: Record<ProjectStatus, string> = {
 };
 /** Удирдлага, маркетинг бүх төслийг харна; борлуулалтын менежерийг төсөл бүрт тусад нь нэмнэ. */
 const DEFAULT_ACCESS_ROLES = new Set(['super_admin', 'admin', 'marketing']);
-const emptyForm = (): Form => ({ name: '', location: '', district: '', description: '', status: 'active', modelWithArea: false });
+const emptyForm = (): Form => ({ name: '', location: '', district: '', description: '', status: 'active', modelWithArea: false, barterExcluded: false });
 const NO_SHOPS: Overview['shops'] = [];
 const NO_PROJECTS: Project[] = [];
 const NO_UNASSIGNED: Unassigned[] = [];
@@ -102,6 +103,7 @@ export default function AdminProjectsPage() {
             name: project.name, location: project.location || '',
             district: project.district || '', description: project.description || '', status: project.status,
             modelWithArea: project.model_with_area === true,
+            barterExcluded: project.barter_excluded_from_sales === true,
         });
         setFormError(null);
         setDialogOpen(true);
@@ -115,7 +117,8 @@ export default function AdminProjectsPage() {
             const payload = editingId
                 ? { name: form.name, location: form.location || null, district: form.district || null, description: form.description || null, status: form.status,
                     // Sent only when changed, so the form keeps saving before the column exists.
-                    ...(form.modelWithArea !== (projects.find(project => project.id === editingId)?.model_with_area === true) ? { model_with_area: form.modelWithArea } : {}) }
+                    ...(form.modelWithArea !== (projects.find(project => project.id === editingId)?.model_with_area === true) ? { model_with_area: form.modelWithArea } : {}),
+                    ...(form.barterExcluded !== (projects.find(project => project.id === editingId)?.barter_excluded_from_sales === true) ? { barter_excluded_from_sales: form.barterExcluded } : {}) }
                 : { name: form.name, location: form.location, district: form.district, description: form.description, status: form.status, member_ids: memberIds };
             const response = await fetch(editingId ? `/api/admin/projects/${editingId}` : '/api/admin/projects', {
                 method: editingId ? 'PATCH' : 'POST',
@@ -235,6 +238,11 @@ export default function AdminProjectsPage() {
                             <input type="checkbox" className="mt-1" checked={form.modelWithArea} onChange={event => setForm({ ...form, modelWithArea: event.target.checked })} />
                             <span><span className="font-medium">Загварыг талбайтай (м²) нь хамт харуулах</span>
                                 <span className="block text-xs text-muted-foreground">Уулзалт бүртгэх «Сонирхсон байр» болон «Үнэ, нөхцөл» хуудсанд загварын ард бүртгэлийн талбай дагалдана (жишээ нь «A · 96.53 м²»). Үнэ, хадгалсан мэдээлэл өөрчлөгдөхгүй.</span></span>
+                        </label>}
+                        {editingId && <label className="flex items-start gap-2 text-sm">
+                            <input type="checkbox" className="mt-1" checked={form.barterExcluded} onChange={event => setForm({ ...form, barterExcluded: event.target.checked })} />
+                            <span><span className="font-medium">Бартер гэрээг борлуулалтад тооцохгүй</span>
+                                <span className="block text-xs text-muted-foreground">«Суваг» нь «Бартер» гэж тэмдэглэсэн гэрээ Лхагвын тайлангийн гэрээний жагсаалт, сарын гүйцэтгэл, төлөвлөгөөний биелэлтэд орохгүй. Гэрээ өөрөө өөрчлөгдөхгүй; давхрын зураглалд «Бартер» хэвээр.</span></span>
                         </label>}
                         {!editingId && <fieldset>
                             <legend className="mb-1 block text-sm font-medium">Хандах ажилтнууд</legend>

@@ -1,13 +1,14 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { CASH_RECEIPT_METHODS, summarizeCashTransactions, type OperationsTransaction } from '@/lib/dashboard/operations-report';
 import { fetchAllRows } from '@/lib/utils/pagination';
-import { isBarterChannel } from '@/lib/contracts/barter';
+import { isBarterChannel, projectExcludesBarter } from '@/lib/contracts/barter';
 import { ubDateStr, ubParts } from '@/lib/utils/date';
 import { SalesYearSchema } from './monthly';
 import { getTeamMonthlySales } from './targets';
 import { buildPlanPerformance, type PlanContract, type PlanPerformance, type PlanReceipt } from './plan-performance';
 import { isMissingContractListSchema, readLatestContractListImport } from '@/lib/contracts/live';
-import { hasHubPaidTotals, hubPaidByContract, storedHubPaidRows } from '@/lib/contracts/list-import';
+import { latestHubRowsByContract } from '@/lib/contracts/list-import';
+import { loadStoredHubFiles } from '@/lib/contracts/hub-amounts-load';
 
 // order_date: HUB «Нийт төлсөн дүн»-г импортын огноогоор (order_date ?? contract_date) тулгахад.
 const CONTRACT_COLUMNS = 'id, contract_date, order_date, contract_status, product_type, block_name, unit_label, total_price, prepayment_due, paid_amount, sales_channel';
@@ -83,19 +84,7 @@ export async function loadPlanPerformance(db: SupabaseClient, options: {
         if (error) throw error;
         return (data as Array<{ txn_date: string | null }> | null)?.[0]?.txn_date?.slice(0, 10) ?? null;
     };
-    // Тайлант өдөр (эс бөгөөс өнөөдөр) хүртэлх файлын огноотой сүүлийн импортын мөрүүд — «Нийт төлсөн дүн»-д.
-    const hubImport = async (): Promise<{ asOf: string; rows: unknown } | null> => {
-        const { data, error } = await db.from('contract_list_imports').select('report_date, rows')
-            .eq('shop_id', options.shopId).lte('report_date', hubCutoff)
-            .order('report_date', { ascending: false }).order('created_at', { ascending: false }).limit(1).maybeSingle();
-        if (error) {
-            if (isMissingContractListSchema(error)) return null;
-            throw new Error(error.message);
-        }
-        const row = data as { report_date: string | null; rows: unknown } | null;
-        return row?.report_date ? { asOf: String(row.report_date).slice(0, 10), rows: row.rows } : null;
-    };
-    const [months, planRows, allContracts, latestImportDate, transactions, ledgerSince, hubFile] = await Promise.all([
+    const [months, planRows, allContracts, latestImportDate, transactions, ledgerSince, hubFiles, excludeBarter] = await Promise.all([
         getTeamMonthlySales(db, options.shopId, year),
         fetchAllRows<{ year: number }>((from, to) => db.from('team_sales_targets').select('year')
             .eq('shop_id', options.shopId).order('year').order('month').range(from, to)),
@@ -106,12 +95,14 @@ export async function loadPlanPerformance(db: SupabaseClient, options: {
             .eq('shop_id', options.shopId).gte('txn_date', `${year}-01-01`).lte('txn_date', through && through < `${year}-12-31` ? through : `${year}-12-31`)
             .order('id').range(from, to)) : Promise.resolve(null),
         options.canReadFinance ? ledgerStart() : Promise.resolve(null),
-        options.canReadFinance ? hubImport() : Promise.resolve(null),
+        options.canReadFinance ? loadStoredHubFiles(db, options.shopId, hubCutoff) : Promise.resolve([]),
+        projectExcludesBarter(db, options.shopId),
     ]);
-    // Бартер гэрээ борлуулалтын гүйцэтгэлд орохгүй (`lib/contracts/barter.ts`): тоо, дүн, огноогүйн «+», орсон мөнгө бүгдэд.
-    const contracts = allContracts.filter(contract => !isBarterChannel(contract.sales_channel));
-    const hubRows = hubFile ? storedHubPaidRows(hubFile.rows) : [];
-    const hubPaid = hubFile && hasHubPaidTotals(hubRows) ? { asOf: hubFile.asOf, paid: hubPaidByContract(hubRows, contracts, hubFile.asOf) } : null;
+    // Төслийн тохиргоо асаалттай бол бартер гэрээ борлуулалтын гүйцэтгэлд орохгүй (`lib/contracts/barter.ts`): тоо, дүн, огноогүйн «+», орсон мөнгө бүгдэд.
+    const contracts = excludeBarter ? allContracts.filter(contract => !isBarterChannel(contract.sales_channel)) : allContracts;
+    // Гэрээ бүрийн хамгийн сүүлд ирсэн файлын дүн (хэсэгчилсэн файл өмнөх бүтэн файлын дүнг дарахгүй; `latestHubRowsByContract`).
+    const hubLatest = latestHubRowsByContract(hubFiles, contracts, row => row.paidTotal !== null);
+    const hubPaid = hubLatest ? { asOf: hubLatest.asOf, paid: new Map([...hubLatest.byContract].map(([id, row]) => [id, row.paidTotal])) } : null;
     // Тайлант өдрөөс хойш эхэлсэн дэвтэр тэр өдөр байгаагүй — «бүртгэлгүй» (0 биш).
     const ledgerSinceAt = through && ledgerSince && ledgerSince > through ? null : ledgerSince;
     return buildPlanPerformance({
