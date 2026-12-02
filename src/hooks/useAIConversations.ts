@@ -71,7 +71,7 @@ export function useAIConversations({ shopId }: UseAIConversationsOptions) {
     }, [shopId]);
 
     /** Load messages for a conversation */
-    const loadMessages = useCallback(async (conversationId: string): Promise<{ messages: AIConversationMessage[]; mode?: string }> => {
+    const loadMessages = useCallback(async (conversationId: string): Promise<{ messages: AIConversationMessage[]; mode?: string; failed?: boolean; aborted?: boolean }> => {
         if (abortRef.current) abortRef.current.abort();
         const controller = new AbortController();
         abortRef.current = controller;
@@ -84,9 +84,10 @@ export function useAIConversations({ shopId }: UseAIConversationsOptions) {
             const data = await res.json();
             return { messages: data.messages || [], mode: data.conversation?.mode };
         } catch (err: any) {
-            if (err.name === 'AbortError') return { messages: [] };
+            // Солигдсон (abort) хүсэлт ч, алдаа ч хоосон яриа мэт харагдах ёсгүй.
+            if (err.name === 'AbortError') return { messages: [], aborted: true };
             console.error('LoadMessages error:', err);
-            return { messages: [] };
+            return { messages: [], failed: true };
         } finally {
             setMessagesLoading(false);
         }

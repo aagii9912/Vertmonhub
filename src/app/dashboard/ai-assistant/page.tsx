@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAIConversations, type AIConversationMessage } from '@/hooks/useAIConversations';
 import { ConversationSidebar } from '@/components/ai-assistant/ConversationSidebar';
@@ -23,8 +24,10 @@ export default function AIAssistantPage() {
     const [session, setSession] = useState(0);
 
     const openConversation = useCallback(async (id: string) => {
+        const { messages, failed, aborted } = await loadMessages(id);
+        if (aborted) return; // хэрэглэгч өөр яриа сонгосон
+        if (failed) { toast.error('Яриаг ачаалж чадсангүй. Дахин оролдоно уу.'); return; }
         setActiveConversationId(id);
-        const { messages } = await loadMessages(id);
         setInitial((messages as AIConversationMessage[]).map((m) => ({
             id: m.id, role: m.role, content: m.content,
             chartConfig: m.chart_config ?? null, data: m.data, agentsUsed: m.agents_used || undefined, trace: m.trace || undefined,
@@ -34,8 +37,10 @@ export default function AIAssistantPage() {
 
     const newChat = () => { setActiveConversationId(null); setInitial([]); setSession((s) => s + 1); };
 
-    // Шинэ яриа серверт үүсэхэд жагсаалтыг шинэчилнэ
-    useEffect(() => { if (activeConversationId) void loadConversations(); }, [activeConversationId, loadConversations]);
+    // Хуудас нээгдэх, төсөл солигдох, шинэ яриа серверт үүсэх бүрт түүхийг ачаална.
+    // Өмнө нь зөвхөн яриа идэвхтэй болсны дараа ачаалдаг байсан тул хуудас руу
+    // дөнгөж орсон хэрэглэгч өмнөх асуултуудаа «Чат түүх»-ээс олж чаддаггүй байв.
+    useEffect(() => { void loadConversations(); }, [activeConversationId, loadConversations]);
 
     return (
         <div className="relative flex h-full min-h-0">
