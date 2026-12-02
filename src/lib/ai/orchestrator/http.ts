@@ -155,39 +155,74 @@ export async function prepareAssistantRequest(req: Request): Promise<{ error: Ne
     };
 }
 
+type PersistTarget = Pick<PreparedAssistantRequest, 'adminDb' | 'userId' | 'effectiveShopId' | 'conversationId' | 'message'>;
+
+/**
+ * Client-ийн өгсөн conversation_id зөвхөн ӨӨРИЙН + энэ shop-ийнх байх ёстой —
+ * өмнө нь дурын яриа руу мессеж нэмэх боломжтой байв (review M18). Үгүй бол шинэ яриа үүсгэнэ.
+ */
+async function resolveConversationId(p: PersistTarget): Promise<string | null> {
+    if (p.conversationId) {
+        const { data: owned } = await p.adminDb
+            .from('ai_conversations')
+            .select('id')
+            .eq('id', p.conversationId)
+            .eq('user_id', p.userId)
+            .eq('shop_id', p.effectiveShopId)
+            .maybeSingle();
+        if (owned) return p.conversationId;
+    }
+    const autoTitle = p.message.length > 40 ? p.message.substring(0, 40) + '…' : p.message;
+    const base = { user_id: p.userId, shop_id: p.effectiveShopId, title: autoTitle };
+    let conv = (await p.adminDb.from('ai_conversations').insert({ ...base, mode: 'orchestrator' }).select('id').single()).data;
+    if (!conv) conv = (await p.adminDb.from('ai_conversations').insert({ ...base, mode: 'data' }).select('id').single()).data;
+    return conv?.id ?? null;
+}
+
+/** Ярианы сүүлийн мөр яг энэ асуулт (хариугүй үлдсэн) эсэх — дахин оролдоход давхар бичихгүй. */
+async function endsWithQuestion(p: PersistTarget, conversationId: string): Promise<boolean> {
+    const { data } = await p.adminDb.from('ai_messages').select('role, content')
+        .eq('conversation_id', conversationId).order('created_at', { ascending: false }).limit(1);
+    const last = (data || [])[0] as { role: string; content: string } | undefined;
+    return last?.role === 'user' && last.content === p.message;
+}
+
+/**
+ * AI хариулж чадаагүй (алдаа, хугацаа, тасалдал) үед хэрэглэгчийн асуултыг дангаар нь хадгална —
+ * тэгэхгүй бол асуулт «Чат түүх»-ээс алга болдог байв. Best-effort, хэзээ ч шидэхгүй.
+ */
+export async function persistUnansweredQuestion(p: PersistTarget): Promise<string | null> {
+    try {
+        const conversationId = await resolveConversationId(p);
+        if (!conversationId) return null;
+        if (!await endsWithQuestion(p, conversationId)) {
+            await p.adminDb.from('ai_messages').insert({ conversation_id: conversationId, role: 'user', content: p.message });
+            await p.adminDb.from('ai_conversations').update({ updated_at: new Date().toISOString() }).eq('id', conversationId);
+        }
+        return conversationId;
+    } catch (e) {
+        console.error('Failed to persist unanswered question:', e);
+        return null;
+    }
+}
+
 /**
  * Яриаг хадгална (best-effort, хэзээ ч шидэхгүй). Шинэ яриа үүсгэсэн бол id-г буцаана.
  */
 export async function persistAssistantExchange(
-    p: Pick<PreparedAssistantRequest, 'adminDb' | 'userId' | 'effectiveShopId' | 'conversationId' | 'message'>,
+    p: PersistTarget,
     response: OrchestratorResult,
 ): Promise<string | null> {
     let activeConversationId = p.conversationId;
     try {
-        // Client-ийн өгсөн conversation_id зөвхөн ӨӨРИЙН + энэ shop-ийнх байх ёстой —
-        // өмнө нь дурын яриа руу мессеж нэмэх боломжтой байв (review M18).
+        activeConversationId = await resolveConversationId(p);
         if (activeConversationId) {
-            const { data: owned } = await p.adminDb
-                .from('ai_conversations')
-                .select('id')
-                .eq('id', activeConversationId)
-                .eq('user_id', p.userId)
-                .eq('shop_id', p.effectiveShopId)
-                .maybeSingle();
-            if (!owned) activeConversationId = null;
-        }
-        if (!activeConversationId) {
-            const autoTitle = p.message.length > 40 ? p.message.substring(0, 40) + '…' : p.message;
-            const base = { user_id: p.userId, shop_id: p.effectiveShopId, title: autoTitle };
-            let conv = (await p.adminDb.from('ai_conversations').insert({ ...base, mode: 'orchestrator' }).select('id').single()).data;
-            if (!conv) conv = (await p.adminDb.from('ai_conversations').insert({ ...base, mode: 'data' }).select('id').single()).data;
-            if (conv) activeConversationId = conv.id;
-        }
-        if (activeConversationId) {
-            const { data: inserted } = await p.adminDb.from('ai_messages').insert([
-                { conversation_id: activeConversationId, role: 'user', content: p.message },
-                { conversation_id: activeConversationId, role: 'assistant', content: response.text || (response.clarification ? `❓ ${response.clarification.question}` : ''), chart_config: response.chartConfig || null, data: response.data || null },
-            ]).select('id, role');
+            const assistant = { conversation_id: activeConversationId, role: 'assistant', content: response.text || (response.clarification ? `❓ ${response.clarification.question}` : ''), chart_config: response.chartConfig || null, data: response.data || null };
+            // Өмнөх оролдлого алдаатай дуусаж асуулт нь хадгалагдсан бол дахин бичихгүй.
+            const rows = await endsWithQuestion(p, activeConversationId)
+                ? [assistant]
+                : [{ conversation_id: activeConversationId, role: 'user', content: p.message }, assistant];
+            const { data: inserted } = await p.adminDb.from('ai_messages').insert(rows).select('id, role');
             const assistantRow = (inserted || []).find((r: { role: string }) => r.role === 'assistant');
             if (assistantRow) {
                 const { error } = await p.adminDb.from('ai_messages').update({ agents_used: response.agentsUsed, trace: response.trace }).eq('id', assistantRow.id);

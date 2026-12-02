@@ -201,6 +201,8 @@ export function AiChat({ compact, className, prefill, onPrefillConsumed, active,
                         }
                         case 'error':
                             update(asstId, (m) => ({ ...m, streaming: false, status: null, activity: (m.activity || []).map(a => a.status === 'run' ? { ...a, status: 'fail', summary: 'Үр дүн тодорхойгүй — бүртгэлээ шалгана уу' } : a), error: { message: e.message, retryable: e.retryable === true && !m.activity?.length, request: { text: content, attachments: atts } } }));
+                            // Асуулт серверт хадгалагдсан яриандаа үргэлжилнэ (дахин оролдоход шинэ яриа үүсгэхгүй).
+                            if (e.conversationId && e.conversationId !== conversationId) { setConversationId(e.conversationId); onConversationId?.(e.conversationId); }
                             break;
                     }
                 },

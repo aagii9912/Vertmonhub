@@ -28,7 +28,7 @@ export interface StreamDone {
     interruption?: { code: string; message: string };
 }
 
-export type StreamEvent = OrchestratorEvent | { type: 'start'; at: number } | ({ type: 'done' } & StreamDone) | { type: 'error'; message: string; retryable?: boolean; code?: string };
+export type StreamEvent = OrchestratorEvent | { type: 'start'; at: number } | ({ type: 'done' } & StreamDone) | { type: 'error'; message: string; retryable?: boolean; code?: string; conversationId?: string | null };
 
 export interface StreamHandlers {
     onEvent: (e: StreamEvent) => void;

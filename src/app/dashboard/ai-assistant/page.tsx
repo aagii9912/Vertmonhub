@@ -1,12 +1,19 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAIConversations, type AIConversationMessage } from '@/hooks/useAIConversations';
 import { ConversationSidebar } from '@/components/ai-assistant/ConversationSidebar';
 import { AiChat, type AiMessage } from '@/components/ai/AiChat';
 import { usePageTitle } from '@/lib/navigation/pageTitle';
+
+const NARROW = '(max-width: 767px)';
+function subscribeNarrow(onChange: () => void) {
+    const mq = window.matchMedia(NARROW);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+}
 
 /**
  * /dashboard/ai-assistant — бүтэн хуудас: зүүн талд яриануудын түүх, баруун
@@ -19,7 +26,12 @@ export default function AIAssistantPage() {
         conversations, activeConversationId, setActiveConversationId, loading, messagesLoading,
         loadMessages, renameConversation, deleteConversation, loadConversations,
     } = useAIConversations({ shopId: shop?.id });
-    const [collapsed, setCollapsed] = useState(true);
+    // Түүх анхнаасаа нээлттэй — хураагдсан үед хэрэглэгч өмнөх асуултаа олдоггүй байв.
+    // Нарийн цонхонд самбар чатыг давхарлаж хаадаг тул тэнд хэрэглэгч өөрөө нээх хүртэл хураана.
+    const narrow = useSyncExternalStore(subscribeNarrow, () => window.matchMedia(NARROW).matches, () => false);
+    const [choice, setChoice] = useState<boolean | null>(null);
+    const collapsed = choice ?? narrow;
+    const setCollapsed = (next: (v: boolean) => boolean) => setChoice(next(collapsed));
     const [initial, setInitial] = useState<AiMessage[] | undefined>(undefined);
     const [session, setSession] = useState(0);
 

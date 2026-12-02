@@ -1,5 +1,5 @@
 import { runOrchestrator } from '@/lib/ai/orchestrator';
-import { prepareAssistantRequest, persistAssistantExchange } from '@/lib/ai/orchestrator/http';
+import { prepareAssistantRequest, persistAssistantExchange, persistUnansweredQuestion } from '@/lib/ai/orchestrator/http';
 import type { OrchestratorEvent } from '@/lib/ai/orchestrator/types';
 import { describeClaudeError } from '@/lib/ai/claude/client';
 
@@ -69,7 +69,9 @@ export async function POST(req: Request) {
             } catch (error) {
                 const info = describeClaudeError(error);
                 console.error('[ai-assistant/stream]', info.code, error instanceof Error ? error.message : error);
-                push({ type: 'error', message: info.message, retryable: info.retryable, code: info.code });
+                // Хариу гараагүй ч асуулт түүхэнд үлдэнэ (mock горимд юу ч хадгалахгүй).
+                const conversationId = mock ? null : await persistUnansweredQuestion(prep);
+                push({ type: 'error', message: info.message, retryable: info.retryable, code: info.code, conversationId });
             } finally {
                 clearInterval(ping);
                 closed = true;

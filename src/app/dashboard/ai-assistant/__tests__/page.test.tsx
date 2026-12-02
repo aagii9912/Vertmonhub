@@ -29,6 +29,7 @@ describe('AI туслахын хуудас — чат түүх', () => {
             ? json({ conversations: [conversation] })
             : json({ conversation, messages: [{ id: 'm1', role: 'user', content: 'Энэ сард хэдэн гэрээ хийсэн бэ?', created_at: '2026-12-01T02:00:00Z' }] })));
         vi.stubGlobal('fetch', fetchMock);
+        vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
     });
     afterEach(() => { vi.unstubAllGlobals(); });
 
