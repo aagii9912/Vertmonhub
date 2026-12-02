@@ -8,6 +8,9 @@ import { logger } from '@/lib/utils/logger';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+/** `MANDALA_SITE_LEAD_PROJECT_ID` тохируулаагүй үед яг энэ нэртэй ганц төслийг ашиглана. */
+const MANDALA_SITE_PROJECT_NAME = 'Mandala Garden';
+
 const NO_STORE = { 'Cache-Control': 'private, no-store' };
 const json = (body: object, status = 200) => NextResponse.json(body, { status, headers: NO_STORE });
 
@@ -19,8 +22,8 @@ const json = (body: object, status = 200) => NextResponse.json(body, { status, h
  */
 export async function POST(request: NextRequest) {
     const secret = process.env.MANDALA_SITE_LEAD_SECRET;
-    const projectId = process.env.MANDALA_SITE_LEAD_PROJECT_ID;
-    if (!secret || !projectId) {
+    const projectId = process.env.MANDALA_SITE_LEAD_PROJECT_ID?.trim();
+    if (!secret) {
         logger.error('Mandala site lead intake is not configured');
         return json({ error: 'Service unavailable' }, 503);
     }
@@ -37,13 +40,13 @@ export async function POST(request: NextRequest) {
 
     try {
         const db = supabaseAdmin();
-        const { data: project, error: projectError } = await db
-            .from('projects')
-            .select('id, shop_id')
-            .eq('id', projectId)
-            .maybeSingle();
-        if (projectError || !project) {
-            logger.error('Mandala site lead project is unavailable', { error: projectError });
+        // Төсөл: тохируулсан ID, эсвэл «Mandala Garden» нэртэй ганц төсөл (олон / байхгүй бол 503 — сайт дахин илгээнэ).
+        const { data: projects, error: projectError } = projectId
+            ? await db.from('projects').select('id, shop_id').eq('id', projectId).limit(2)
+            : await db.from('projects').select('id, shop_id').ilike('name', MANDALA_SITE_PROJECT_NAME).limit(2);
+        const project = !projectError && projects?.length === 1 ? projects[0] : null;
+        if (!project) {
+            logger.error('Mandala site lead project is unavailable', { error: projectError, matches: projects?.length ?? 0 });
             return json({ error: 'Service unavailable' }, 503);
         }
 

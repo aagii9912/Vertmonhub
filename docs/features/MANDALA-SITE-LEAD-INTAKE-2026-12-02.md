@@ -1,6 +1,6 @@
 # Mandala Garden сайтын лид → Hub (2026-12-02)
 
-Төлөв: код бэлэн; production-д `MANDALA_SITE_LEAD_SECRET`, `MANDALA_SITE_LEAD_PROJECT_ID` тохируулсны дараа ажиллана.
+Төлөв: код бэлэн; production-д `MANDALA_SITE_LEAD_SECRET` тохируулсны дараа ажиллана. `MANDALA_SITE_LEAD_PROJECT_ID` хоосон бол «Mandala Garden» нэртэй ганц төслийг ашиглана (олон эсвэл байхгүй бол 503).
 
 ## Урсгал
 
@@ -34,5 +34,5 @@
 
 ## Тохиргоо
 
-- Hub (Vercel): `MANDALA_SITE_LEAD_SECRET`, `MANDALA_SITE_LEAD_PROJECT_ID` (Mandala Garden-ий `projects.id`).
+- Hub (Vercel): `MANDALA_SITE_LEAD_SECRET`; заавал биш `MANDALA_SITE_LEAD_PROJECT_ID` (Mandala Garden-ий `projects.id`).
 - Сайт (Vercel): `VERTMONHUB_LEAD_URL=https://www.vertmon.mn/api/integrations/mandala/leads`, `VERTMONHUB_LEAD_SECRET` (Hub-ийнхтэй ижил).

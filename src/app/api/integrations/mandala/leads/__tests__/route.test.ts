@@ -23,6 +23,9 @@ describe('Mandala site lead intake', () => {
     const inserts: Record<string, unknown>[] = [];
     let existing: Record<string, unknown> | null;
     let projectRow: Record<string, unknown> | null;
+    let extraProject: boolean;
+    const lookups: string[] = [];
+    const projectRows = () => (projectRow ? (extraProject ? [projectRow, { id: 'other', shop_id: 'shop-other' }] : [projectRow]) : []);
 
     beforeEach(() => {
         vi.stubEnv('MANDALA_SITE_LEAD_SECRET', secret);
@@ -30,11 +33,14 @@ describe('Mandala site lead intake', () => {
         inserts.length = 0;
         existing = null;
         projectRow = { id: project, shop_id: 'shop-mandala' };
+        extraProject = false;
+        lookups.length = 0;
         vi.mocked(supabaseAdmin).mockReturnValue({
             from(table: string) {
-                if (table === 'projects') return {
-                    select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: projectRow, error: null }) }) }),
-                };
+                if (table === 'projects') {
+                    const result = { limit: async () => ({ data: projectRows(), error: null }) };
+                    return { select: () => ({ eq: (_c: string, v: string) => { lookups.push(`id:${v}`); return result; }, ilike: (_c: string, v: string) => { lookups.push(`name:${v}`); return result; } }) };
+                }
                 return {
                     select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: existing, error: null }) }) }) }),
                     insert: (record: Record<string, unknown>) => ({ select: () => ({ single: async () => {
@@ -105,6 +111,15 @@ describe('Mandala site lead intake', () => {
         const response = await POST(post({ requestId: 'nope', phone: '1' }));
         expect(response.status).toBe(400);
         expect(inserts).toHaveLength(0);
+    });
+
+    it('finds the single «Mandala Garden» project when no project ID is configured', async () => {
+        vi.stubEnv('MANDALA_SITE_LEAD_PROJECT_ID', '');
+        expect((await POST(post(lead()))).status).toBe(200);
+        expect(lookups).toEqual(['name:Mandala Garden']);
+        expect(inserts[0]).toMatchObject({ project_id: project, shop_id: 'shop-mandala' });
+        extraProject = true;
+        expect((await POST(post(lead()))).status).toBe(503);
     });
 
     it('is unavailable until configured', async () => {
