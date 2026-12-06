@@ -101,14 +101,23 @@ describe('team-format Wednesday deck (.pptx)', () => {
     });
 
     it('labels the year-to-date column by the plan\'s own range when exported before the reporting week ends in a new month', async () => {
-        // Хурал 11-04 (7 хоног 10-28 – 11-03), 10-30-нд татсан: тайлангийн хүрээ 10-р сар хүртэл.
-        const novRange = { from: '2026-10-28', to: '2026-11-03' };
+        // Хурал 11-06 (хугацаа 10-30 – 11-05, ихэнх өдөр 11-р сард), 10-30-нд татсан: тайлангийн хүрээ 10-р сар хүртэл.
+        const novRange = { from: '2026-10-30', to: '2026-11-05' };
         const report = plan();
-        const { text } = await render(teamInput({ meetingDate: '2026-11-04', range: novRange, plan: { ...report, throughMonth: 10 } }));
+        const { text } = await render(teamInput({ meetingDate: '2026-11-06', range: novRange, plan: { ...report, throughMonth: 10 } }));
         const year = at(text, '2026 ОНЫ БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ');
         expect(year).toContain('11-р сар');
         expect(year).toContain('1–10 сар');
         expect(year).not.toContain('1–11 сар');
+    });
+
+    it('uses the month holding most of the period for the month slides when the period crosses a month end', async () => {
+        // Борлуулалтын алба 2026-12-02: 11.25–12.01 хугацаанд сарын слайдууд 12.01–12.01 биш, 11-р сар бүтнээрээ.
+        const { text } = await render(teamInput({ meetingDate: '2026-11-04', range: { from: '2026-10-28', to: '2026-11-03' } }));
+        const month = at(text, '10-Р САРЫН БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ, ГҮЙЦЭТГЭЛ');
+        expect(month).toContain('2026.10.01 – 2026.10.31 хүртэл');
+        expect(text.join(' ')).not.toContain('11-Р САРЫН БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ');
+        expect(at(text, '2026 ОНЫ БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ')).toContain('Тайлант өдөр 2026.10.31 хүртэл');
     });
 
     it('marks the advance of the month «+» while undated contracts of that block may belong to the month', async () => {

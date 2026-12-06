@@ -3,7 +3,7 @@ import { erpNumber, PRODUCT_KIND_LABEL } from '@/lib/erp/records';
 import { customerShortName } from '@/lib/contracts/list-format';
 import { fetchAllRows } from '@/lib/utils/pagination';
 import { weeklyReviewRange } from './weekly-review';
-import type { ReportRange } from './report-range';
+import { reportMonthDay, type ReportRange } from './report-range';
 import { crmKind } from './weekly-sales-load';
 import { WEEKLY_MANUAL_LIST_LIMIT, type WeeklyManual, type WeeklyManualContract } from './weekly-manual';
 
@@ -27,7 +27,7 @@ const entered = (value: unknown) => value !== null && value !== undefined && val
 export async function loadWeeklyManual(db: SupabaseClient, options: { shopId: string; meetingDate: string; range?: ReportRange; canSeeCustomers: boolean; canSeeCash: boolean }): Promise<WeeklyManual> {
     const { shopId, meetingDate } = options;
     const range = options.range ?? weeklyReviewRange(meetingDate);
-    const month = range.to.slice(0, 7);
+    const month = reportMonthDay(range).slice(0, 7);
 
     const [managerlessRows, undatedRows, target] = await Promise.all([
         // Менежергүй: NULL эсвэл хоосон мөр (нэг `.or()`); цуцалсныг доор шүүнэ.

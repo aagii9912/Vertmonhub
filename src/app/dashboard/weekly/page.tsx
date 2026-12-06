@@ -18,7 +18,7 @@ import { cn } from '@/lib/utils';
 import { type OperationsReport } from '@/lib/dashboard/operations-report';
 import { type MarketingPerformance } from '@/lib/marketing/performance';
 import { formatReviewChange, formatWeeklyReview, meetingDateSchema, nextMeetingDate, shiftReviewDate, updatePart, weeklyDiscussionItems, weeklyReviewRange, type WeeklyUpdate, type WeeklyUpdatesData } from '@/lib/dashboard/weekly-review';
-import { previousReportRange, resolveReportRange, type ReportRange } from '@/lib/dashboard/report-range';
+import { previousReportRange, reportMonthDay, resolveReportRange, type ReportRange } from '@/lib/dashboard/report-range';
 import { PerformanceKpis, PerformanceChannelTable } from '@/components/marketing/PerformanceKpis';
 import { Button } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Alert';
@@ -310,7 +310,7 @@ function WeeklyReview({ initial }: { initial: Initial }) {
 
     // Алхмууд: борлуулалт, маркетинг тус тусдаа (эрхээр); аль ч эрхгүй бол зөвхөн өөрийн шинэчлэл.
     // Сарын ажлын төлөвлөгөө: баг бүхэлдээ харна (`dashboard` модуль); бичих эрхтэй нь нэмж, оноож, чеклэнэ.
-    const planMonth = workPlanMonth(range.to);
+    const planMonth = workPlanMonth(reportMonthDay(range));
     const workPlan = <WeeklyWorkPlan month={planMonth} canWrite={canWrite && can('dashboard')}
         canDeleteOthers={user?.role === 'super_admin' || (!!user?.permissions.canDelete && can('dashboard'))} />;
     const workPlanStep: Step = {

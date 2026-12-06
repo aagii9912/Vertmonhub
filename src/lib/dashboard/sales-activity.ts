@@ -23,7 +23,7 @@ import { daySpan, shiftDate } from '@/lib/sales/activity';
 import { CALL_CATEGORIES, callMetric, chatMetric, configMetrics, foldLegacyCounts, type DailyReportConfig, type DailyReportLine } from './daily-report';
 import { boundedCount, periodCoverage } from './data-since';
 import { weeklyReviewRange } from './weekly-review';
-import { reportPeriodName, trailingWeeks, type ReportRange } from './report-range';
+import { reportMonthDay, reportPeriodName, trailingWeeks, type ReportRange } from './report-range';
 
 export const ACTIVITY_METRICS = ['hotline', 'managerLine', 'newMeetings', 'repeatMeetings', 'chats'] as const;
 export type ActivityMetric = (typeof ACTIVITY_METRICS)[number];
@@ -117,7 +117,6 @@ export function attainmentPct(actual: number | null, planToDate: number | null):
     return actual === null || !planToDate ? null : Math.round(actual / planToDate * 100);
 }
 
-const monthEnd = (month: string) => shiftDate(`${shiftDate(`${month}-28`, 4).slice(0, 7)}-01`, -1);
 /** «10/14–10/20»; нэг өдөр бол «10/01». */
 export function activityRangeLabel(from: string, to: string): string {
     const day = (date: string) => `${date.slice(5, 7)}/${date.slice(8, 10)}`;
@@ -132,12 +131,12 @@ export function activityBuckets(to: string, count = SALES_ACTIVITY_BUCKETS): Arr
     return trailingWeeks(to, count).map(week => ({ ...week, label: activityRangeLabel(week.from, week.to) }));
 }
 
-/** Хурлын тайлангийн цонх: 7 хоногууд, сар (сарын эхнээс тайлант өдөр хүртэл), уншиж буй муж. */
+/** Хурлын тайлангийн цонх: 7 хоногууд, тайлант сар (сарын эхнээс `reportMonthDay` хүртэл), уншиж буй муж. */
 export function salesActivityWindow(range: ReportRange) {
     const buckets = activityBuckets(range.to);
-    const month = range.to.slice(0, 7);
-    const end = monthEnd(month);
-    const monthRange = { month, from: `${month}-01`, to: range.to < end ? range.to : end };
+    const monthDay = reportMonthDay(range);
+    const month = monthDay.slice(0, 7);
+    const monthRange = { month, from: `${month}-01`, to: monthDay };
     const from = [buckets[0].from, monthRange.from].sort()[0];
     return { range, buckets, month: monthRange, from, to: range.to };
 }

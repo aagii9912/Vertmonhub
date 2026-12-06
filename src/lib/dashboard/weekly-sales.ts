@@ -20,7 +20,7 @@ import { UNIT_STATUS_LABEL } from '@/lib/inventory/labels';
 import { contractPlanScope, countsTowardPlan } from '@/lib/sales/plan-performance';
 import type { ReportInventorySourceKind } from '@/lib/inventory/report-inventory';
 import { knownPeriodAmount, undatedContractsHint } from './contract-dates';
-import { previousReportRange } from './report-range';
+import { previousReportRange, reportMonthDay } from './report-range';
 import { isBarterChannel } from '@/lib/contracts/barter';
 
 const DAY = 86_400_000;
@@ -142,7 +142,9 @@ export const floorSoldLabel = (liveContracts: boolean) => liveContracts ? 'Ам�
 
 export function buildWeeklySales(input: WeeklySalesInput) {
     const { range } = input;
-    const month = range.to.slice(0, 7);
+    // Тайлант сар = хугацааны ихэнх өдөр орсон сар, сарын эхнээс `monthDay` хүртэл (`reportMonthDay`).
+    const monthDay = reportMonthDay(range);
+    const month = monthDay.slice(0, 7);
     const weeks = monthWeeks(month);
     const notes: string[] = [];
 
@@ -161,13 +163,13 @@ export function buildWeeklySales(input: WeeklySalesInput) {
     const barterLines = input.excludeBarter ? liveLines.filter(line => isBarterChannel(line.channel)) : [];
     const allLines = liveLines.filter(line => !barterLines.includes(line)).map(enrich);
     const barterWithin = (from: string, to: string) => barterLines.filter(line => within(line.date, from, to)).length;
-    const barterInMonth = barterWithin(`${range.to.slice(0, 7)}-01`, range.to);
+    const barterInMonth = barterWithin(`${month}-01`, monthDay);
     if (barterInMonth) notes.push(`Энэ сарын ${barterInMonth} бартер гэрээг борлуулалтын гүйцэтгэлд тооцоогүй.`);
     if (!input.sales) notes.push(input.crmContracts ? 'ERP гэрээний экспорт оруулаагүй тул CRM-ийн гэрээг ашиглав.' : 'Гэрээний мэдээлэл алга.');
     const byDate = (a: ContractLine, b: ContractLine) => (a.date ?? '').localeCompare(b.date ?? '') || a.key.localeCompare(b.key);
     const weekLines = allLines.filter(line => within(line.date, range.from, range.to)).sort(byDate);
-    // Сарын эхнээс тайлант өдөр (range.to) хүртэл — хурлын өдрийн snapshot-д орсон дараагийн гэрээг тоолохгүй.
-    const monthLines = allLines.filter(line => within(line.date, `${month}-01`, range.to));
+    // Сарын эхнээс сарын тайлант өдөр (`monthDay`) хүртэл — хурлын өдрийн snapshot-д орсон дараагийн гэрээг тоолохгүй.
+    const monthLines = allLines.filter(line => within(line.date, `${month}-01`, monthDay));
     // Харьцуулах хугацаа = өмнөх ижил урттай хугацаа (7 хоногт өмнөх хурлын 7 хоног; `report-range.ts`).
     const previousWeek = previousReportRange(range);
     const undated = input.sales ? allLines.filter(line => !line.date).length : input.crmUndated ?? 0;
