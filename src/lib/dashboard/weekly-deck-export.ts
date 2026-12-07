@@ -17,6 +17,7 @@ import type { MeetingDetailsReport } from './meeting-details';
 import type { NegotiationsReport } from './negotiations';
 import { brandingImageUrl, type ReportBranding, type ReportBrandingResponse } from './report-branding';
 import { finalizeDeck } from './deck-package';
+import { reportMonthDay } from './report-range';
 
 /**
  * Хөтөч дээр Лхагвагийн тайланг .pptx болгож татна — борлуулалт, маркетинг тусдаа файл.
@@ -115,8 +116,9 @@ const stamp = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ulaanbaat
  * хэсгийг чимээгүй хасахгүй (албаны загварын `exportTeamDeck`-тэй ижил).
  */
 export async function exportWeeklyDeck(input: WeeklyDeckExportInput): Promise<{ fileName: string; failedImages: number; failedSources: number }> {
-    const year = Number(input.range.to.slice(0, 4));
-    const month = monthBounds(input.range.to);
+    const reportMonth = reportMonthDay(input.range);
+    const year = Number(reportMonth.slice(0, 4));
+    const month = monthBounds(reportMonth);
     const marketing = input.kind === 'marketing' && input.canMarketing;
     const slides = input.slides.filter(slide => slide.part === input.kind);
     const contentImages = marketing && input.contentPlan
@@ -144,7 +146,7 @@ export async function exportWeeklyDeck(input: WeeklyDeckExportInput): Promise<{ 
         generatedAt: stamp(), discussion: input.discussion, notices: input.notices,
         sales: input.sales, previousSales: input.previousSales, monthSales, weeklySales: input.weeklySales, marketing: input.marketing,
         // Төсвийн хүснэгт суулгаагүй (`available: false`) нь алдаа биш — төсвийн мөргүй.
-        budget: budget.data?.available && budget.data.overview ? { year, month: Number(input.range.to.slice(5, 7)), overview: budget.data.overview, spendStatus: budget.data.spendStatus } : null,
+        budget: budget.data?.available && budget.data.overview ? { year, month: Number(reportMonth.slice(5, 7)), overview: budget.data.overview, spendStatus: budget.data.spendStatus } : null,
         channels: channels.data, social: social.data?.week ?? null, instagram: social.data?.instagram ?? null, connections: connections.data, failed,
         slides, images: media.images, updates: input.updates,
     });
@@ -203,16 +205,18 @@ async function loadBranding(): Promise<{ branding: ReportBranding | null; cover:
  * Мөнгөн урсгал зөвхөн санхүүгийн эрхтэйд серверээс ирнэ (`cashHidden`).
  */
 export async function exportTeamDeck(input: TeamDeckExportInput): Promise<{ fileName: string; failedImages: number; failedSources: number }> {
-    const year = input.range.to.slice(0, 4);
+    // Сарын слайдууд (төлөвлөгөө, гүйцэтгэл, ажлын төлөвлөгөө) тайлант сарын өдрөөр (`reportMonthDay`).
+    const monthDay = reportMonthDay(input.range);
+    const year = monthDay.slice(0, 4);
     // Хурлын өдөр + сонгосон тайлант хугацаа (`report-range.ts`): тоон мэдээлэл, уулзалтын дэлгэрэнгүй тэр хугацаагаар.
     const period = new URLSearchParams({ meeting: input.meetingDate, from: input.range.from, to: input.range.to });
     const slides = input.slides.filter(slide => slide.part === 'sales');
     const [plan, activity, meetings, negotiations, workPlan, branding, media, { default: PptxGenJS }] = await Promise.all([
-        settle(dashboardJson<TeamPlanReport>(`/api/dashboard/reports/plan-performance?year=${year}&through=${input.range.to}&hubAsOf=${input.meetingDate}`)),
+        settle(dashboardJson<TeamPlanReport>(`/api/dashboard/reports/plan-performance?year=${year}&through=${monthDay}&hubAsOf=${input.meetingDate}`)),
         settle(dashboardJson<SalesActivityReport>(`/api/dashboard/reports/sales-activity?${period}`)),
         settle(dashboardJson<MeetingDetailsReport>(`/api/dashboard/reports/meeting-details?${period}`)),
         settle(dashboardJson<NegotiationsReport>('/api/dashboard/reports/negotiations')),
-        settle(dashboardJson<WorkPlanData>(`/api/dashboard/work-plan?month=${workPlanMonth(input.range.to)}`)),
+        settle(dashboardJson<WorkPlanData>(`/api/dashboard/work-plan?month=${workPlanMonth(monthDay)}`)),
         loadBranding(),
         loadImages(slides.flatMap(slide => slide.image_paths)),
         import('pptxgenjs'),

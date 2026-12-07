@@ -10,7 +10,7 @@ import { isMissingReferralSchema, loadReferralNames } from '@/lib/sales/referral
 import { hasBlockPlan } from '@/lib/sales/plan-performance';
 import { buildWeeklySales, type ContractLine } from './weekly-sales';
 import { weeklyReviewRange } from './weekly-review';
-import { previousReportRange, type ReportRange } from './report-range';
+import { previousReportRange, reportMonthDay, type ReportRange } from './report-range';
 import { buildWeeklyFiles } from './weekly-files';
 
 type CrmContract = {
@@ -38,7 +38,7 @@ export async function loadWeeklySales(db: SupabaseClient, options: { shopId: str
     const { shopId, meetingDate } = options;
     const range = options.range ?? weeklyReviewRange(meetingDate);
     const previous = previousReportRange(range);
-    const month = range.to.slice(0, 7);
+    const month = reportMonthDay(range).slice(0, 7);
     const year = Number(month.slice(0, 4));
     const monthNumber = Number(month.slice(5, 7));
 

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-    isCalendarDate, meetingWeekRange, previousReportRange, reportPeriodName, reportRangeDays, resolveReportRange, REPORT_RANGE_MAX_DAYS,
+    isCalendarDate, meetingWeekRange, previousReportRange, reportMonthDay, reportPeriodName, reportRangeDays, resolveReportRange, REPORT_RANGE_MAX_DAYS,
     trailingWeeks, weekSpanLabel,
 } from '../report-range';
 
@@ -14,6 +14,21 @@ describe('Wednesday report period (report-range)', () => {
         expect(meetingWeekRange('2026-11-18')).toEqual({ from: '2026-11-11', to: '2026-11-17' });
         expect(meetingWeekRange('2026-11-04')).toEqual({ from: '2026-10-28', to: '2026-11-03' });
         expect(meetingWeekRange('2026-01-07')).toEqual({ from: '2025-12-31', to: '2026-01-06' });
+    });
+
+    it('takes the month slides from the month holding most of the period', () => {
+        // Нэг сарын хугацаа: дуусах өдөр хэвээр.
+        expect(reportMonthDay({ from: '2026-11-11', to: '2026-11-17' })).toBe('2026-11-17');
+        // Борлуулалтын алба 2026-12-02: 11.25–12.01 → 11-р сар бүтнээрээ (12.01–12.01 биш).
+        expect(reportMonthDay({ from: '2026-11-25', to: '2026-12-01' })).toBe('2026-11-30');
+        expect(reportMonthDay({ from: '2026-10-28', to: '2026-11-03' })).toBe('2026-10-31');
+        // Ихэнх нь шинэ сард, эсвэл тэнцүү бол дуусах өдрийн сар.
+        expect(reportMonthDay({ from: '2026-10-30', to: '2026-11-05' })).toBe('2026-11-05');
+        expect(reportMonthDay({ from: '2026-11-29', to: '2026-12-02' })).toBe('2026-12-02');
+        // Жил, өндөр жилийн 2-р сар, гурван сар дамнасан хугацаа.
+        expect(reportMonthDay({ from: '2026-12-28', to: '2027-01-02' })).toBe('2026-12-31');
+        expect(reportMonthDay({ from: '2028-02-24', to: '2028-03-01' })).toBe('2028-02-29');
+        expect(reportMonthDay({ from: '2026-09-20', to: '2026-11-05' })).toBe('2026-10-31');
     });
 
     it('compares with the previous period of the same length', () => {

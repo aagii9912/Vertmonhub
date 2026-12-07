@@ -11,7 +11,7 @@ import type { NegotiationsReport, NegotiationSum } from './negotiations';
 import { hasReportBranding, type ReportBranding } from './report-branding';
 import { undatedContractsHint } from './contract-dates';
 import { WEEKLY_LOWER_BOUND_MARK, weeklyMark, weeklyPlanValue } from './weekly-mark';
-import { meetingWeekRange, reportPeriodName, sameRange, weekSpanLabel } from './report-range';
+import { meetingWeekRange, reportMonthDay, reportPeriodName, sameRange, weekSpanLabel } from './report-range';
 import { PRODUCT_KIND_LABEL } from '@/lib/erp/records';
 import { MONTHLY_SALES_BLOCK_LABELS, MONTHLY_SALES_BLOCKS, type MonthlySalesBlock } from '@/lib/sales/monthly';
 import {
@@ -87,7 +87,7 @@ interface Ctx {
     name: string;
     year: number;
     month: number;
-    /** Тайлант сарын эхнээс тайлант өдөр хүртэл. */
+    /** Тайлант сарын эхнээс сарын тайлант өдөр хүртэл (`reportMonthDay`: сар дамнасан хугацаанд ихэнх өдөр орсон сар). */
     monthRange: { from: string; to: string };
     cashVisible: boolean;
 }
@@ -306,7 +306,7 @@ function monthContractSlides(pres: PptxGenJS, ctx: Ctx) {
         report.sources.contracts === 'erp' && report.sources.sales
             ? `Эх сурвалж: ERP гэрээний экспорт «${report.sources.sales.source}» (${report.sources.sales.date}).`
             : 'Эх сурвалж: Hub-ийн гэрээ (HUB гэрээний жагсаалт, захиалга өгсөн огноогоор).',
-        `Сарын эхнээс тайлант өдөр (${report.range.to}) хүртэлх амьд гэрээ; цуцлагдсан орохгүй.`,
+        `Сарын эхнээс тайлант өдөр (${ctx.monthRange.to}) хүртэлх амьд гэрээ; цуцлагдсан орохгүй.`,
         advanceNote,
         '«Хүлээгдэж буй» — төлбөрийн мэдээлэл ороогүй тул «—» (W16).',
         'Захиалагчийн нэрийг зөвхөн гэрээний эрхтэй хэрэглэгч харна; регистрийн дугаар гаргахгүй.',
@@ -419,7 +419,7 @@ function cashLowerBoundNote(plan: TeamPlanReport, row: PlanMonthRow, scope: Plan
 function planNotes(ctx: Ctx, plan: TeamPlanReport, row: PlanMonthRow, cells: PlanScopeCells): string[] {
     const contract = cells.metrics.contract;
     return [
-        `Эх сурвалж: «Төлөвлөгөөний биелэлт» — ${ctx.year} оны ${ctx.month}-р сар, тайлант өдөр (${ctx.input.range.to}) хүртэл.`,
+        `Эх сурвалж: «Төлөвлөгөөний биелэлт» — ${ctx.year} оны ${ctx.month}-р сар, тайлант өдөр (${ctx.monthRange.to}) хүртэл.`,
         contractSource(contract),
         ctx.cashVisible ? cashSource(plan, cells.metrics.cashflow) : 'Мөнгөн урсгалын төлөвлөгөө, гүйцэтгэлийг санхүүгийн эрхтэй хүн харна.',
         contract?.lowerBound
@@ -797,7 +797,7 @@ const YEAR_AMOUNT_W = (CW - YEAR_LABEL_W - YEAR_METRIC_W - 3 * YEAR_PCT_W) / 6;
 const YEAR_HEAD_H: [number, number] = [0.3, 0.48];
 const YEAR_ROW_H = 0.3;
 function yearTableSlide(pres: PptxGenJS, ctx: Ctx) {
-    const slide = content(pres, ctx.name, `${ctx.year} ОНЫ БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ, ГҮЙЦЭТГЭЛ`, `Тайлант өдөр ${dot(ctx.input.range.to)} хүртэл · дүн ₮`);
+    const slide = content(pres, ctx.name, `${ctx.year} ОНЫ БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ, ГҮЙЦЭТГЭЛ`, `Тайлант өдөр ${dot(ctx.monthRange.to)} хүртэл · дүн ₮`);
     const plan = ctx.input.plan;
     const row = plan?.months[ctx.month - 1];
     if (!plan || !row) return unavailable(slide, ctx, 'plan');
@@ -852,7 +852,7 @@ function yearTableSlide(pres: PptxGenJS, ctx: Ctx) {
         border: { type: 'solid', pt: 0.5, color: C.line }, valign: 'middle', margin: [0.03, 0.06, 0.03, 0.06], autoPage: false,
     });
     note(slide, [
-        `Эх сурвалж: «Төлөвлөгөөний биелэлт» — ${ctx.year} он, тайлант өдөр (${ctx.input.range.to}) хүртэл; гэрээ захиалга өгсөн огноогоор, цуцлагдсаныг хассан.`,
+        `Эх сурвалж: «Төлөвлөгөөний биелэлт» — ${ctx.year} он, тайлант өдөр (${ctx.monthRange.to}) хүртэл; гэрээ захиалга өгсөн огноогоор, цуцлагдсаныг хассан.`,
         `«${ctx.year} он»-ы гүйцэтгэл = 1–${ytdMonth} сарын гүйцэтгэл; хувь = бүтэн жилийн төлөвлөгөөнөөс. Аль нэг сард төлөвлөгөө оруулаагүй бол нийт төлөвлөгөө «—».`,
         ytdMonth !== ctx.month ? `Тайлант ${reportPeriodName(ctx.input.range).name} дуусаагүй тул он эхнээсх гүйцэтгэл ${ytdMonth}-р сар хүртэл (татсан өдрөөр); ${ctx.month}-р сарын гүйцэтгэл «—».` : null,
         'Хувийн нүдний өнгөн дүүргэлт: 100%-д нүд дүүрнэ; «—» нүд дүүргэлтгүй.',
@@ -942,10 +942,11 @@ export function buildTeamDeck(pres: PptxGenJS, input: TeamDeckInput): PptxGenJS 
     pres.subject = `Тайлант хугацаа ${input.range.from} – ${input.range.to}`;
     pres.theme = { headFontFace: FONT, bodyFontFace: FONT };
     defineLayouts(pres, input.branding?.footerText?.trim() || TEAM_DECK_FOOTER);
-    const month = input.range.to.slice(0, 7);
+    const monthDay = reportMonthDay(input.range);
+    const month = monthDay.slice(0, 7);
     const ctx: Ctx = {
-        input, name, year: Number(input.range.to.slice(0, 4)), month: Number(input.range.to.slice(5, 7)),
-        monthRange: { from: `${month}-01`, to: input.range.to },
+        input, name, year: Number(month.slice(0, 4)), month: Number(month.slice(5, 7)),
+        monthRange: { from: `${month}-01`, to: monthDay },
         cashVisible: !!input.plan && !input.plan.cashHidden && input.plan.cash !== null,
     };
 

@@ -8,6 +8,9 @@
  *  • Хязгаар (`resolveReportRange`): хоёр өдөр хоёулаа, жинхэнэ огноо, эхлэх ≤ дуусах, ≤ 92 өдөр, хурлын өдрөөс хойш
  *    дуусахгүй.
  *  • Харьцуулах хугацаа = өмнөх ижил урттай хугацаа (`previousReportRange`): 7 хоногт өмнөх хурлын 7 хоног.
+ *  • Сарын үзүүлэлт (сарын гэрээ, төлөвлөгөө / гүйцэтгэл, идэвхийн сарын карт) = тайлант хугацааны ихэнх өдөр орсон
+ *    сар, тэр сарын эхнээс `reportMonthDay` хүртэл (борлуулалтын алба, 2026-12-02): 11.25–12.01 бол 11-р сар бүтнээрээ
+ *    (11.01–11.30) — өмнө нь дуусах өдрийн сараар (12.01–12.01) гардаг байсан. Сар дамнаагүй үед дуусах өдөр хэвээр.
  *  • 7 хоногийн хүснэгтүүд (дуудлага, уулзалт) = тайлант хугацааны сүүлийн өдрөөр дуусах бүтэн 7 хоногууд
  *    (`trailingWeeks`) — сарын хилээр тасалдаггүй, сар дамжина (борлуулалтын алба, 2026-11-15).
  */
@@ -40,6 +43,20 @@ export function meetingWeekRange(meetingDate: string): ReportRange {
 export const reportRangeDays = (range: ReportRange) => dayIndex(range.to) - dayIndex(range.from) + 1;
 
 export const sameRange = (a: ReportRange, b: ReportRange) => a.from === b.from && a.to === b.to;
+
+/**
+ * Сарын үзүүлэлтийн тайлант өдөр: тайлант хугацааны хамгийн олон өдөр орсон сарын доторх сүүлийн өдөр (тэнцвэл хожуу
+ * сар). Нэг сарын хугацаанд = `range.to`; сар дамнасан үед ихэнх нь өмнөх сард бол тэр сарын сүүлийн өдөр. Тайлант сар =
+ * энэ өдрийн сар, сарын үзүүлэлт сарын 1-нээс энэ өдөр хүртэл (хуудас, API, хоёр илтгэл, AI нэг дүрэм).
+ */
+export function reportMonthDay(range: ReportRange): string {
+    const days = new Map<string, number>();
+    for (let day = range.from; day <= range.to; day = shiftDay(day, 1)) days.set(day.slice(0, 7), (days.get(day.slice(0, 7)) ?? 0) + 1);
+    let month = range.to.slice(0, 7);
+    for (const [candidate, count] of days) if (count > (days.get(month) ?? 0)) month = candidate;
+    if (month === range.to.slice(0, 7)) return range.to;
+    return shiftDay(`${shiftDay(`${month}-28`, 4).slice(0, 7)}-01`, -1);
+}
 
 /** Харьцуулах хугацаа: өмнөх ижил урттай хугацаа [from − урт, from − 1] (7 хоногт өмнөх хурлын 7 хоног). */
 export function previousReportRange(range: ReportRange): ReportRange {
