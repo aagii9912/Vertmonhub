@@ -60,6 +60,7 @@ interface Customer {
     email?: string | null;
     address: string | null;
     notes?: string | null;
+    registration_number?: string | null;
     tags?: string[];
     message_count?: number;
     last_contact_at?: string | null;
@@ -164,6 +165,7 @@ export default function CustomersPage() {
         phone: '',
         email: '',
         notes: '',
+        registration_number: '',
     });
 
     // Inline notes editor (separate from full edit mode)
@@ -257,6 +259,7 @@ export default function CustomersPage() {
                 phone: selectedCustomer.phone || '',
                 email: selectedCustomer.email || '',
                 notes: selectedCustomer.notes || '',
+                registration_number: selectedCustomer.registration_number || '',
             });
         }
         setEditMode(next);
@@ -518,11 +521,18 @@ export default function CustomersPage() {
                 method: 'PATCH',
                 body: JSON.stringify({
                     id: selectedCustomer.id,
-                    ...editForm,
+                    name: editForm.name,
+                    phone: editForm.phone,
+                    email: editForm.email,
+                    notes: editForm.notes,
+                    // РД-г өөрчилсөн үед л илгээнэ (багана байхгүй орчинд бусад засвар саадгүй).
+                    ...(editForm.registration_number.trim() !== (selectedCustomer.registration_number || '')
+                        ? { registration_number: editForm.registration_number.trim() || null } : {}),
                 }),
             });
             if (!res.ok) {
-                toast.error('Хадгалахад алдаа гарлаа');
+                const body = await res.json().catch(() => null) as { error?: string } | null;
+                toast.error(body?.error || 'Хадгалахад алдаа гарлаа');
                 return;
             }
             toast.success('Хадгаллаа');
@@ -669,7 +679,7 @@ export default function CustomersPage() {
                 </div>
             )}
 
-            {showBuyers ? <BuyersView /> : (<>
+            {showBuyers ? <BuyersView onOpenCustomer={(id) => { setView('crm'); setDetailId(id); }} /> : (<>
             {healthQuery.error && !healthQuery.data && (
                 <Alert variant="danger" className="mb-4">
                     <AlertTitle>Харилцагчийн үзүүлэлт татахад алдаа гарлаа</AlertTitle>

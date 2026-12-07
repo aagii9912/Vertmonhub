@@ -1,10 +1,12 @@
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
 import { withRoute } from '@/lib/api/route';
 import { requireModule } from '@/lib/auth/require-permission';
 import { getAccessibleShopIds, getUserId } from '@/lib/auth/supabase-auth';
 import { supabaseAdmin } from '@/lib/supabase';
-import { fetchAllRows } from '@/lib/utils/pagination';
-import { BUYER_CONTRACT_COLUMNS, buildBuyers, filterBuyers, summarizeBuyers, type BuyerContractRow } from '@/lib/customers/buyers';
+import { buildBuyers, filterBuyers, summarizeBuyers, type BuyerCustomerLink } from '@/lib/customers/buyers';
+import { loadBuyerData } from '@/lib/customers/buyers-load';
+import { createBuyerProfiles } from '@/lib/customers/buyer-profiles';
 
 /**
  * GET /api/dashboard/customers/buyers — «Худалдан авагч»: гэрээнээс бүрдэх профайл (`lib/customers/buyers.ts`), уншихаас
@@ -26,18 +28,17 @@ export const GET = withRoute({ module: 'customers', error: 'Худалдан а�
     if (project && !accessible.has(project)) return NextResponse.json({ error: 'Энэ төсөлд хандах эрхгүй байна' }, { status: 403 });
 
     const db = supabaseAdmin();
-    const [rows, shops] = await Promise.all([
-        fetchAllRows<BuyerContractRow>((from, to) => db.from('property_contracts')
-            .select(BUYER_CONTRACT_COLUMNS)
-            .in('shop_id', shopIds)
-            .is('deleted_at', null)
-            .order('id')
-            .range(from, to) as unknown as PromiseLike<{ data: BuyerContractRow[] | null; error: { message: string } | null }>),
+    const [data, shops] = await Promise.all([
+        loadBuyerData(db, shopIds),
         db.from('shops').select('id, name').in('id', shopIds),
     ]);
     if (shops.error) throw new Error(shops.error.message);
+    const { rows, unidentified } = data;
 
-    const { buyers, unidentified } = buildBuyers(rows);
+    // CRM харилцагчийн холбоос (РД / утас / нэрээр) — худалдан авагч бүрт.
+    const linksByBuyer = new Map<string, BuyerCustomerLink[]>();
+    for (const link of data.links) linksByBuyer.set(link.buyerKey, [...(linksByBuyer.get(link.buyerKey) ?? []), link]);
+    const buyers = data.buyers.map(buyer => ({ ...buyer, customers: linksByBuyer.get(buyer.key) ?? [] }));
     const inProject = filterBuyers(buyers, { shopId: project });
     // Тоон үзүүлэлт хайлтаас үл хамаарна. Төслөөр шүүсэн үед тоо, үл хөдлөх нь зөвхөн тэр төслийн гэрээнээс;
     // «олон төсөлд авсан» нь тэдгээр хүмүүсийн бүх төслийн гэрээнээс.
@@ -49,7 +50,28 @@ export const GET = withRoute({ module: 'customers', error: 'Худалдан а�
     return NextResponse.json({
         buyers: filterBuyers(inProject, { search: sp.get('search') }),
         summary,
+        currentProject: shop.id,
+        registrationAvailable: data.registrationAvailable,
         projects: (shops.data ?? []).map(row => ({ id: row.id as string, name: (row.name as string | null) ?? '' }))
             .sort((a, b) => Number(b.id === shop.id) - Number(a.id === shop.id) || a.name.localeCompare(b.name, 'mn')),
     });
+});
+
+const ProfileSchema = z.object({ key: z.string().min(1).max(400).optional() }).strict();
+
+/**
+ * POST — худалдан авагчид CRM харилцагчийн профайл үүсгэнэ (`buyer-profiles.ts`): `key` өгвөл тэр нэг хүнд, өгөхгүй бол
+ * энэ төслийн РД-тэй, профайлгүй бүх худалдан авагчид. `customers` бичих + `contracts` унших эрх.
+ */
+export const POST = withRoute({ module: 'customers', access: 'write', error: 'Профайл үүсгэж чадсангүй' }, async ({ request, shop }) => {
+    const denied = await requireModule('contracts');
+    if (denied) return denied;
+    const parsed = ProfileSchema.safeParse(await request.json().catch(() => ({})));
+    if (!parsed.success) return NextResponse.json({ error: 'Хүсэлт буруу байна' }, { status: 400 });
+
+    const db = supabaseAdmin();
+    // Профайл зөвхөн идэвхтэй төсөлд үүснэ: тулгалт ч энэ төслийн гэрээ, харилцагчаар.
+    const result = await createBuyerProfiles(db, shop.id, await loadBuyerData(db, [shop.id]), { key: parsed.data.key, actorId: await getUserId() });
+    if ('error' in result) return NextResponse.json({ error: result.error }, { status: result.status });
+    return NextResponse.json(result, { status: result.created ? 201 : 200 });
 });

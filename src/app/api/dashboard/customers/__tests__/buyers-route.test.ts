@@ -16,11 +16,15 @@ vi.mock('@/lib/auth/supabase-auth', () => ({
     getAccessibleShopIds: async () => new Set(state.shops),
 }));
 vi.mock('@/lib/supabase', () => ({ supabaseAdmin: () => state.db }));
+vi.mock('@/lib/services/AuditService', () => ({ recordAudit: vi.fn(async () => undefined) }));
 vi.mock('@/lib/utils/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() } }));
 
 import { createMemoryDb } from '@/test/memory-db';
-import { GET } from '../buyers/route';
+import { GET, POST } from '../buyers/route';
+import { GET as GET_CUSTOMER } from '../[id]/route';
 
+const post = (body: unknown = {}) => POST(new NextRequest('http://localhost/api/dashboard/customers/buyers', { method: 'POST', body: JSON.stringify(body) }), { params: Promise.resolve({}) });
+const customers = () => (state.db.tables.customers ?? []) as Array<Record<string, unknown>>;
 const get = (query = '') => GET(new NextRequest(`http://localhost/api/dashboard/customers/buyers${query}`), { params: Promise.resolve({}) });
 
 beforeEach(() => {
@@ -59,5 +63,55 @@ describe('GET /api/dashboard/customers/buyers', () => {
         expect((await get()).status).toBe(403);
         state.granted = ['contracts'];
         expect((await get()).status).toBe(403);
+    });
+});
+
+describe('buyer ↔ CRM customer', () => {
+    beforeEach(() => {
+        state.db = createMemoryDb({
+            shops: [{ id: 'shop-1', name: 'Mandala Garden' }, { id: 'shop-2', name: 'Elysium Residence' }],
+            property_contracts: [
+                { id: 'c1', shop_id: 'shop-1', customer_name: 'Бат.Дорж', customer_registration: 'УУ90010112', customer_phone: '99112233', deleted_at: null },
+                { id: 'c2', shop_id: 'shop-1', customer_name: 'Сараа.Болд', customer_registration: 'АА11111111', deleted_at: null },
+                { id: 'c3', shop_id: 'shop-1', customer_name: 'Ганаа.Пүрэв', deleted_at: null },
+                { id: 'c4', shop_id: 'shop-2', customer_name: 'Оюу.Цэнд', customer_registration: 'ББ22222222', deleted_at: null },
+            ],
+            customers: [
+                { id: 'k1', shop_id: 'shop-1', name: 'Bat', phone: '99112233', phone_normalized: '99112233', registration_number: null, deleted_at: null },
+            ],
+        });
+    });
+
+    it('shows the linked CRM customer on the buyer and the purchases on the customer', async () => {
+        const body = await (await get()).json();
+        const bat = body.buyers.find((buyer: { key: string }) => buyer.key === 'rd:УУ90010112');
+        expect(bat.customers).toEqual([{ buyerKey: 'rd:УУ90010112', customerId: 'k1', shopId: 'shop-1', name: 'Bat', by: 'phone' }]);
+        expect(body.registrationAvailable).toBe(true);
+
+        const detail = await (await GET_CUSTOMER(new NextRequest('http://localhost/'), { params: Promise.resolve({ id: 'k1' }) })).json();
+        expect(detail.customer.purchases).toMatchObject({ by: 'phone', buyer: { key: 'rd:УУ90010112', units: 1 } });
+    });
+
+    it('creates one profile per registered buyer of this project, skipping linked people, other projects and name-only buyers', async () => {
+        const response = await post();
+        expect(response.status).toBe(201);
+        expect(await response.json()).toMatchObject({ created: 1, alreadyLinked: 1 });
+        expect(customers().filter(row => row.id !== 'k1')).toEqual([
+            expect.objectContaining({ shop_id: 'shop-1', name: 'Сараа.Болд', registration_number: 'АА11111111', tags: ['source:contract'] }),
+        ]);
+        // Дахин дуудахад давхардахгүй: шинэ харилцагч РД-ээр холбогдсон.
+        expect(await (await post()).json()).toMatchObject({ created: 0, alreadyLinked: 2 });
+        expect(customers()).toHaveLength(2);
+    });
+
+    it('creates a single profile on request, also for a buyer without a registration number', async () => {
+        expect(await (await post({ key: 'name:ганаа пүрэв' })).json()).toMatchObject({ created: 1 });
+        expect(customers().at(-1)).toMatchObject({ name: 'Ганаа.Пүрэв' });
+        expect((await post({ key: 'rd:ББ22222222' })).status).toBe(404);
+    });
+
+    it('needs customers write access', async () => {
+        state.granted = ['contracts'];
+        expect((await post()).status).toBe(403);
     });
 });

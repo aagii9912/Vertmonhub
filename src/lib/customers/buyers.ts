@@ -72,6 +72,8 @@ export interface Buyer {
     key: string;
     name: string;
     registration: string | null;
+    /** Гэрээнүүд дээрх нэрийн түлхүүрүүд (CRM харилцагчтай нэрээр тулгахад). */
+    nameKeys: string[];
     matchedBy: 'registration' | 'name';
     phones: string[];
     /** Амьд гэрээний тоо = авсан үл хөдлөх. */
@@ -200,6 +202,7 @@ export function buildBuyers(rows: readonly BuyerContractRow[]): { buyers: Buyer[
             key,
             name: newestFirst.map(displayName).find(Boolean) ?? registration ?? '',
             registration: registration ? text(newestFirst.find(row => buyerRegistrationKey(row.customer_registration))?.customer_registration) : null,
+            nameKeys: [...new Set(group.map(buyerNameKey).filter((name): name is string => !!name))],
             matchedBy,
             phones,
             units: live.length,
@@ -223,7 +226,7 @@ export function buildBuyers(rows: readonly BuyerContractRow[]): { buyers: Buyer[
 }
 
 /** Хайлт: нэр, РД, утас, гэрээний дугаар, тоот. Хоосон хайлт бүгдийг үлдээнэ. */
-export function filterBuyers(buyers: readonly Buyer[], options: { search?: string | null; shopId?: string | null; minUnits?: number }): Buyer[] {
+export function filterBuyers<T extends Buyer>(buyers: readonly T[], options: { search?: string | null; shopId?: string | null; minUnits?: number }): T[] {
     const needle = (options.search ?? '').trim().toLowerCase();
     const digits = needle.replace(/\D/g, '');
     return buyers.filter(buyer => {
@@ -246,4 +249,67 @@ export function summarizeBuyers(buyers: readonly Buyer[], unidentified: number):
         multiProject: holders.filter(buyer => buyer.shops.length >= 2).length,
         unidentified,
     };
+}
+
+/** CRM харилцагчийн тулгахад хэрэгтэй талбарууд (`customers`). */
+export interface BuyerCustomerRow {
+    id: string;
+    shop_id: string;
+    name?: string | null;
+    phone?: string | null;
+    phone_normalized?: string | null;
+    /** Нормчилсон РД (migration 20261207130000); багана байхгүй бол undefined. */
+    registration_number?: string | null;
+}
+
+export interface BuyerCustomerLink {
+    buyerKey: string;
+    customerId: string;
+    shopId: string;
+    name: string | null;
+    by: 'registration' | 'phone' | 'name';
+}
+
+const registrationOfBuyer = (buyer: Buyer) => (buyer.key.startsWith('rd:') ? buyer.key.slice(3) : null);
+
+/**
+ * CRM харилцагч ↔ худалдан авагч (эзэмшигчийн хүсэлт 2026-12-07) — уншихад тулгана, холбоос хадгалахгүй.
+ * Харилцагч бүр ихдээ НЭГ худалдан авагчтай:
+ *  1. РД тэнцүү — давтагддаггүй тул эцсийн хариу.
+ *  2. Утас: тэр дугаартай худалдан авагч ганц бол тэр; хэд хэд бол (гэр бүл) нэр нь таарах ганц нь.
+ *  3. Нэр (хоёроос доошгүй үгтэй): тэр нэртэй худалдан авагч ганц бол. Хоёулаа РД-тэй бөгөөд өөр бол өөр хүн — холбохгүй.
+ */
+export function linkBuyerCustomers(buyers: readonly Buyer[], customers: readonly BuyerCustomerRow[]): BuyerCustomerLink[] {
+    const byRegistration = new Map<string, Buyer>();
+    const byPhone = new Map<string, Buyer[]>();
+    const byName = new Map<string, Buyer[]>();
+    for (const buyer of buyers) {
+        const registration = registrationOfBuyer(buyer);
+        if (registration) byRegistration.set(registration, buyer);
+        for (const phone of buyer.phones) byPhone.set(phone, [...(byPhone.get(phone) ?? []), buyer]);
+        for (const name of buyer.nameKeys) byName.set(name, [...(byName.get(name) ?? []), buyer]);
+    }
+
+    const links: BuyerCustomerLink[] = [];
+    for (const customer of customers) {
+        const registration = buyerRegistrationKey(customer.registration_number);
+        const nameKey = buyerNameKey({ customer_name: customer.name });
+        const compatible = (buyer: Buyer) => !registration || !registrationOfBuyer(buyer) || registrationOfBuyer(buyer) === registration;
+        let match: { buyer: Buyer; by: BuyerCustomerLink['by'] } | null = null;
+
+        const registered = registration ? byRegistration.get(registration) : undefined;
+        if (registered) match = { buyer: registered, by: 'registration' };
+        if (!match) {
+            const phone = normalizePhone(customer.phone_normalized ?? customer.phone);
+            const candidates = (phone ? byPhone.get(phone) ?? [] : []).filter(compatible);
+            const named = candidates.length > 1 && nameKey ? candidates.filter(buyer => buyer.nameKeys.includes(nameKey)) : candidates;
+            if (named.length === 1) match = { buyer: named[0], by: 'phone' };
+        }
+        if (!match && nameKey && nameKey.includes(' ')) {
+            const candidates = (byName.get(nameKey) ?? []).filter(compatible);
+            if (candidates.length === 1) match = { buyer: candidates[0], by: 'name' };
+        }
+        if (match) links.push({ buyerKey: match.buyer.key, customerId: customer.id, shopId: customer.shop_id, name: text(customer.name), by: match.by });
+    }
+    return links;
 }

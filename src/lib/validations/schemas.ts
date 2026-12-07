@@ -128,6 +128,8 @@ export const UpdateCustomerSchema = z.object({
     address: z.string().max(500).optional().nullable(),
     notes: z.string().max(10000).optional().nullable(),
     tags: z.array(z.string().max(100)).max(50).optional(),
+    /** РД — худалдан авагчтай (гэрээтэй) холбох түлхүүр; хоосон бол арилгана. */
+    registration_number: z.string().max(50).optional().nullable(),
 });
 
 // POST /api/dashboard/customers/merge — давхардсан харилцагчдыг нэгтгэх

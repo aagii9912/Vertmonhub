@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildBuyers, buyerNameKey, filterBuyers, summarizeBuyers, type BuyerContractRow } from '../buyers';
+import { buildBuyers, buyerNameKey, filterBuyers, linkBuyerCustomers, summarizeBuyers, type BuyerContractRow, type BuyerCustomerRow } from '../buyers';
 
 const row = (id: string, over: Partial<BuyerContractRow>): BuyerContractRow => ({ id, shop_id: 'mg', total_price: 100, contract_date: '2026-01-01', ...over });
 
@@ -76,5 +76,31 @@ describe('filterBuyers', () => {
         expect(filterBuyers(buyers, { shopId: 'el' })).toHaveLength(1);
         expect(filterBuyers(buyers, { minUnits: 2 })).toHaveLength(1);
         expect(filterBuyers(buyers, {})).toHaveLength(2);
+    });
+});
+
+describe('linkBuyerCustomers', () => {
+    const { buyers } = buildBuyers([
+        row('1', { customer_name: 'Бат.Дорж', customer_registration: 'УУ90010112', customer_phone: '99112233' }),
+        row('2', { customer_name: 'Сараа.Болд', customer_registration: 'АА11111111', customer_phone: '88001122' }),
+        row('3', { customer_name: 'Туяа.Болд', customer_phone: '88001122' }),
+        row('4', { customer_name: 'Ганаа.Пүрэв' }),
+    ]);
+    const link = (customer: Partial<BuyerCustomerRow>) => linkBuyerCustomers(buyers, [{ id: 'k', shop_id: 'mg', ...customer }])[0];
+
+    it('links by registration number first, whatever the name or phone says', () => {
+        expect(link({ name: 'Өөр Нэр', phone: '88001122', registration_number: 'УУ90010112' })).toMatchObject({ buyerKey: 'rd:УУ90010112', by: 'registration' });
+    });
+
+    it('links by phone, using the name when a number is shared', () => {
+        expect(link({ name: 'Bat', phone: '+976 9911-2233' })).toMatchObject({ buyerKey: 'rd:УУ90010112', by: 'phone' });
+        expect(link({ name: 'Болд Туяа', phone_normalized: '88001122' })).toMatchObject({ by: 'phone', buyerKey: 'name:болд туяа' });
+        expect(link({ name: 'Хэн нэгэн', phone_normalized: '88001122' })).toBeUndefined();
+    });
+
+    it('links by a unique full name, never by a single word or against another registration', () => {
+        expect(link({ name: 'Пүрэв Ганаа' })).toMatchObject({ buyerKey: 'name:ганаа пүрэв', by: 'name' });
+        expect(link({ name: 'Ганаа' })).toBeUndefined();
+        expect(link({ name: 'Бат.Дорж', registration_number: 'ЗЗ99999999' })).toBeUndefined();
     });
 });

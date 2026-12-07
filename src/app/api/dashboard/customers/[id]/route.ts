@@ -3,6 +3,10 @@ import { z } from 'zod';
 import { supabaseAdmin } from '@/lib/supabase';
 import { softDeleteCustomer } from '@/lib/services/CustomerOps';
 import { withRoute } from '@/lib/api/route';
+import { requireModule } from '@/lib/auth/require-permission';
+import { getAccessibleShopIds, getUserId } from '@/lib/auth/supabase-auth';
+import { loadBuyerData } from '@/lib/customers/buyers-load';
+import type { Buyer } from '@/lib/customers/buyers';
 
 // Get single customer with full details
 export const GET = withRoute<{ id: string }>({ module: 'customers' }, async ({ shop: authShop, params }) => {
@@ -39,9 +43,22 @@ export const GET = withRoute<{ id: string }>({ module: 'customers' }, async ({ s
         .order('created_at', { ascending: false })
         .limit(50);
 
+    // «Худалдан авалт»: энэ харилцагчтай тулсан худалдан авагч (РД / утас / нэрээр) — гэрээ харах эрхтэй хүнд л.
+    let purchases: { buyer: Buyer; by: string } | null = null;
+    if (!(await requireModule('contracts'))) {
+        const userId = await getUserId();
+        const accessible = userId ? await getAccessibleShopIds(userId) : new Set<string>();
+        accessible.add(authShop.id);
+        const data = await loadBuyerData(supabase, [...accessible]);
+        const link = data.links.find(item => item.customerId === id);
+        const buyer = link ? data.buyers.find(item => item.key === link.buyerKey) : undefined;
+        if (link && buyer) purchases = { buyer, by: link.by };
+    }
+
     return NextResponse.json({
         customer: {
             ...customer,
+            purchases,
             chat_history: chatHistory || [],
             service_logs: serviceLogs || [],
         }

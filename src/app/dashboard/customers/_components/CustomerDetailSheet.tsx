@@ -1,5 +1,7 @@
 'use client';
 
+import { BuyerContractList } from './BuyerContracts';
+import type { Buyer } from '@/lib/customers/buyers';
 import {
     User,
     Phone,
@@ -52,6 +54,9 @@ interface Customer {
     lifecycle_stage?: string | null;
     chat_history?: Array<{ message: string; response: string; created_at: string }>;
     service_logs?: ServiceLogEntry[];
+    registration_number?: string | null;
+    /** Тулсан худалдан авагч (гэрээнээс) — гэрээ харах эрхтэй үед. */
+    purchases?: { buyer: Buyer; by: 'registration' | 'phone' | 'name' } | null;
 }
 
 // Санал гомдлын толь: lib/service-logs/labels (санал гомдлын хуудастай ижил).
@@ -60,6 +65,7 @@ const BADGE_VARIANT: Record<Tone, 'info' | 'danger' | 'warning' | 'success' | 'd
 };
 
 interface EditForm {
+    registration_number: string;
     name: string;
     phone: string;
     email: string;
@@ -308,6 +314,22 @@ export function CustomerDetailSheet({
                                 </p>
                             )}
                         </div>
+                        <div className="col-span-2">
+                            <label className="block text-xs font-medium uppercase tracking-[0.06em] text-muted-foreground/80 mb-1.5">
+                                Регистр (РД)
+                            </label>
+                            {editMode ? (
+                                <input
+                                    type="text"
+                                    value={editForm.registration_number}
+                                    onChange={(e) => setEditForm({ ...editForm, registration_number: e.target.value })}
+                                    placeholder="Гэрээтэй холбох түлхүүр"
+                                    className="w-full px-3 py-2 bg-background border border-border rounded-md text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring/40 focus:border-border-strong"
+                                />
+                            ) : (
+                                <p className="num text-foreground">{selectedCustomer.registration_number || '-'}</p>
+                            )}
+                        </div>
                     </div>
 
                     {/* Tags */}
@@ -378,6 +400,21 @@ export function CustomerDetailSheet({
                             </p>
                         )}
                     </div>
+
+                    {/* Худалдан авалт — гэрээнээс */}
+                    {selectedCustomer.purchases && (
+                        <section>
+                            <h3 className="mb-1 text-sm font-medium text-foreground">
+                                Худалдан авалт: {selectedCustomer.purchases.buyer.units} үл хөдлөх
+                            </h3>
+                            <p className="mb-2 text-xs text-muted-foreground">
+                                {{ registration: 'РД-ээр', phone: 'Утсаар', name: 'Нэрээр' }[selectedCustomer.purchases.by]} гэрээтэй тулгасан
+                                {selectedCustomer.purchases.buyer.registration ? ` · РД ${selectedCustomer.purchases.buyer.registration}` : ''}
+                                {selectedCustomer.purchases.by === 'name' ? ' — ижил нэртэй өөр хүн байж болзошгүй' : ''}
+                            </p>
+                            <BuyerContractList contracts={selectedCustomer.purchases.buyer.contracts} />
+                        </section>
+                    )}
 
                     {/* Stats */}
                     <div className="grid grid-cols-2 gap-4">

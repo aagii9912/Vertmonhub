@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { AlertCircle, Building2, Home, Repeat, Users } from 'lucide-react';
+import { AlertCircle, Building2, Home, Repeat, UserPlus, Users } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/Alert';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -11,26 +11,35 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { FilterBar, FilterSelect } from '@/components/dashboard/FilterBar';
 import { StatBar, StatTile } from '@/components/dashboard/StatBar';
 import { useDashboardQuery } from '@/hooks/useDashboardQuery';
-import { HUB_TYPE_LABEL } from '@/lib/contracts/list-format';
-import { contractStatusLabel } from '@/lib/contracts/labels';
-import { filterBuyers, type Buyer, type BuyerContract, type BuyerSummary } from '@/lib/customers/buyers';
+import { toast } from 'sonner';
+import { useQueryClient } from '@tanstack/react-query';
+import { confirmToast } from '@/components/ui/Toast';
+import { dashboardMutate } from '@/lib/api/dashboardFetch';
+import { useModuleAccess } from '@/hooks/useModuleAccess';
+import { filterBuyers, type Buyer as BuyerProfile, type BuyerCustomerLink, type BuyerSummary } from '@/lib/customers/buyers';
+import { BuyerContractList } from './BuyerContracts';
+
+type Buyer = BuyerProfile & { customers: BuyerCustomerLink[] };
 
 interface BuyersResponse {
     buyers: Buyer[];
     summary: BuyerSummary;
     projects: Array<{ id: string; name: string }>;
+    currentProject: string;
+    registrationAvailable: boolean;
 }
 
-const typeLabel = (type: string | null) => (type && Object.hasOwn(HUB_TYPE_LABEL, type) ? HUB_TYPE_LABEL[type] : type) || '—';
-
-/** «Орон сууц Б1-12»: төрөл, блок, тоот. */
-const unitText = (contract: BuyerContract) => [typeLabel(contract.productType), [contract.block, contract.unit].filter(Boolean).join('-')].filter(Boolean).join(' ');
+const LINK_LABEL: Record<BuyerCustomerLink['by'], string> = { registration: 'РД-ээр', phone: 'утсаар', name: 'нэрээр' };
 
 /**
  * «Худалдан авагч» таб: гэрээ бүхий хүн бүрийн профайл (хэдэн үл хөдлөх авсан, аль төсөлд, ямар дүнтэй).
  * Гэрээнээс уншиж бүрдэнэ — тусдаа бүртгэл хөтлөхгүй.
  */
-export function BuyersView() {
+export function BuyersView({ onOpenCustomer }: { onOpenCustomer: (customerId: string) => void }) {
+    const queryClient = useQueryClient();
+    const { canWrite } = useModuleAccess();
+    const canCreate = canWrite('customers');
+    const [creating, setCreating] = useState<string | null>(null);
     const [search, setSearch] = useState('');
     const [project, setProject] = useState('');
     const [repeatOnly, setRepeatOnly] = useState(false);
@@ -49,6 +58,34 @@ export function BuyersView() {
     );
     const projectName = useMemo(() => new Map((data?.projects ?? []).map(item => [item.id, item.name])), [data?.projects]);
     const multipleProjects = (data?.projects.length ?? 0) > 1;
+    const current = data?.currentProject;
+    /** Энэ төслийн РД-тэй, CRM профайлгүй худалдан авагч — «Бүгдэд үүсгэх»-ийн тоо. */
+    const withoutProfile = (data?.buyers ?? []).filter(buyer => buyer.key.startsWith('rd:')
+        && buyer.shops.some(item => item.shopId === current) && !buyer.customers.some(link => link.shopId === current)).length;
+
+    async function createProfiles(key?: string) {
+        if (!key) {
+            const ok = await confirmToast({
+                title: `${withoutProfile} худалдан авагчид CRM профайл үүсгэх үү?`,
+                description: 'РД-тэй, энэ төсөлд гэрээтэй, харилцагчийн бүртгэлгүй хүн бүрт нэг харилцагч үүснэ.',
+                confirmLabel: 'Үүсгэх',
+            });
+            if (!ok) return;
+        }
+        setCreating(key ?? 'all');
+        try {
+            const result = await dashboardMutate<{ created: number; customerIds: string[] }>('/api/dashboard/customers/buyers', 'POST', key ? { key } : {});
+            toast.success(result.created ? `${result.created} CRM профайл үүслээ` : 'Шинээр үүсгэх профайл алга');
+            await queryClient.invalidateQueries({ queryKey: ['customers'] });
+            await queryClient.invalidateQueries({ queryKey: ['customer-health'] });
+            if (key && result.customerIds[0]) onOpenCustomer(result.customerIds[0]);
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : 'Профайл үүсгэж чадсангүй');
+        } finally {
+            setCreating(null);
+        }
+    }
+
     const opened = openKey ? buyers.find(buyer => buyer.key === openKey) ?? null : null;
 
     const columns: DataTableColumn<Buyer>[] = [
@@ -107,6 +144,14 @@ export function BuyersView() {
             cell: buyer => <span className="num text-sm text-muted-foreground">{buyer.lastDate ?? '—'}</span>,
         },
         {
+            key: 'crm',
+            header: 'CRM',
+            width: '7rem',
+            cell: buyer => buyer.customers.length
+                ? <Badge variant="info">Холбогдсон</Badge>
+                : <span className="text-xs text-muted-foreground">Профайлгүй</span>,
+        },
+        {
             key: 'managers',
             header: 'Менежер',
             cell: buyer => <span className="text-sm text-muted-foreground">{buyer.managers.join(', ') || '—'}</span>,
@@ -139,6 +184,12 @@ export function BuyersView() {
             <FilterBar
                 search={{ value: search, onChange: setSearch, placeholder: 'Нэр, РД, утас, гэрээний дугаар...' }}
                 showClear={search !== '' || project !== '' || repeatOnly}
+                rightSlot={canCreate && data?.registrationAvailable && withoutProfile > 0 ? (
+                    <Button size="sm" variant="secondary" isLoading={creating === 'all'} disabled={creating !== null} onClick={() => void createProfiles()}>
+                        {creating !== 'all' && <UserPlus className="w-4 h-4" />}
+                        Профайл үүсгэх ({withoutProfile})
+                    </Button>
+                ) : undefined}
                 onClear={() => { setSearch(''); setProject(''); setRepeatOnly(false); }}
             >
                 {multipleProjects && (
@@ -199,6 +250,36 @@ export function BuyersView() {
                                     )}
                                 </dl>
 
+                                <section className="rounded-lg border border-border p-3">
+                                    <h3 className="mb-2 text-sm font-medium text-foreground">CRM харилцагч</h3>
+                                    {opened.customers.length === 0 && <p className="text-sm text-muted-foreground">Харилцагчийн бүртгэлтэй холбогдоогүй.</p>}
+                                    <ul className="space-y-2">
+                                        {opened.customers.map(link => (
+                                            <li key={link.customerId} className="flex items-center justify-between gap-3 text-sm">
+                                                <span className="min-w-0 truncate text-foreground">
+                                                    {link.name ?? 'Нэргүй'}
+                                                    <span className="ml-2 text-xs text-muted-foreground">
+                                                        {[multipleProjects ? projectName.get(link.shopId) : null, `${LINK_LABEL[link.by]} тулгасан`].filter(Boolean).join(' · ')}
+                                                    </span>
+                                                </span>
+                                                {link.shopId === current
+                                                    ? <Button size="sm" variant="secondary" onClick={() => onOpenCustomer(link.customerId)}>Профайл нээх</Button>
+                                                    : <span className="shrink-0 text-xs text-muted-foreground">Төслөө сольж нээнэ</span>}
+                                            </li>
+                                        ))}
+                                    </ul>
+                                    {canCreate && !opened.customers.some(link => link.shopId === current) && opened.contracts.some(contract => contract.shopId === current) && (
+                                        opened.registration && !data?.registrationAvailable
+                                            ? <p className="mt-2 text-xs text-muted-foreground">РД-ээр профайл үүсгэхэд өгөгдлийн сангийн шинэчлэл (migration 20261207130000) хэрэгтэй.</p>
+                                            : (
+                                                <Button className="mt-2" size="sm" variant="primary" isLoading={creating === opened.key} disabled={creating !== null} onClick={() => void createProfiles(opened.key)}>
+                                                    {creating !== opened.key && <UserPlus className="w-4 h-4" />}
+                                                    {opened.registration ? 'РД-ээр CRM профайл үүсгэх' : 'CRM профайл үүсгэх'}
+                                                </Button>
+                                            )
+                                    )}
+                                </section>
+
                                 {opened.matchedBy === 'name' && (
                                     <p className="rounded-lg bg-status-pending-soft px-3 py-2 text-xs text-status-pending">
                                         Эдгээр гэрээнд регистр байхгүй тул нэрээр нэгтгэсэн. Ижил нэртэй өөр хүн байж болзошгүй — гэрээн дээр РД оруулбал ялгагдана.
@@ -210,35 +291,7 @@ export function BuyersView() {
 
                                 <section>
                                     <h3 className="mb-2 text-sm font-medium text-foreground">Гэрээнүүд ({opened.contracts.length})</h3>
-                                    <ul className="divide-y divide-border rounded-lg border border-border">
-                                        {opened.contracts.map(contract => (
-                                            <li key={contract.id} className={`flex items-start justify-between gap-4 p-3 ${contract.state === 'live' ? '' : 'opacity-60'}`}>
-                                                <div className="min-w-0">
-                                                    <p className="text-sm font-medium text-foreground">
-                                                        {unitText(contract)}
-                                                        {contract.state !== 'live' && <Badge variant={contract.state === 'cancelled' ? 'danger' : 'default'} className="ml-2">{contractStatusLabel(contract.status)}</Badge>}
-                                                        {contract.barter && <Badge variant="warning" className="ml-2">Бартер</Badge>}
-                                                    </p>
-                                                    <p className="text-xs text-muted-foreground">
-                                                        {[
-                                                            multipleProjects ? projectName.get(contract.shopId) : null,
-                                                            contract.floor ? `${contract.floor} давхар` : null,
-                                                            contract.model,
-                                                            contract.area !== null ? `${contract.area} м²` : null,
-                                                            contract.manager,
-                                                        ].filter(Boolean).join(' · ') || '—'}
-                                                    </p>
-                                                    <p className="num text-xs text-muted-foreground">
-                                                        {[contract.contractNumber, contract.date ?? 'Огноогүй'].filter(Boolean).join(' · ')}
-                                                    </p>
-                                                </div>
-                                                <div className="shrink-0 text-right text-sm">
-                                                    <p className="font-medium text-foreground"><Money value={contract.total} /></p>
-                                                    <p className="text-xs text-muted-foreground">Төлсөн: <Money value={contract.paid} /></p>
-                                                </div>
-                                            </li>
-                                        ))}
-                                    </ul>
+                                    <BuyerContractList contracts={opened.contracts} projectName={multipleProjects ? projectName : undefined} />
                                 </section>
                             </div>
                         </>
