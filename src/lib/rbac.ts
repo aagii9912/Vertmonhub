@@ -45,6 +45,7 @@ export const ALL_MODULES = [
     'inbox',
     'reports',
     'reports-leads',
+    'daily-report',
     'marketing-roi',
     'ai-assistant',
     'ai-settings',
@@ -67,6 +68,8 @@ export const MODULE_LABELS: Record<string, { en: string; mn: string }> = {
     'inbox': { en: 'Inbox', mn: 'Мессэж' },
     'reports': { en: 'Reports', mn: 'Аналитик' },
     'reports-leads': { en: 'Leads Report', mn: 'Лийд тайлан' },
+    // Тусгай үүрэг: хуудасгүй. Менежерийн бүртгэлд байхгүй хүн ч төслийн өдрийн тайланг бэлтгэнэ.
+    'daily-report': { en: 'Prepare the daily report', mn: 'Өдрийн тайлан бэлтгэх' },
     'marketing-roi': { en: 'Marketing ROI', mn: 'Маркетинг ROI' },
     'ai-assistant': { en: 'AI Orchestrator', mn: 'AI Orchestrator' },
     'ai-settings': { en: 'AI Settings', mn: 'AI Тохируулга' },

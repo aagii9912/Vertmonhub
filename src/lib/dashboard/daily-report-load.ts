@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { leadDisplayName } from '@/lib/leads/labels';
 import { shiftDate, ubDateStart } from '@/lib/sales/activity';
 import { fetchAllRows } from '@/lib/utils/pagination';
-import { resolveReportViewer } from '@/lib/sales/manager-identity';
+import { dailyReportViewerRule, resolveReportViewer } from '@/lib/sales/manager-identity';
 import { ProjectScopeError } from '@/lib/sales/project-scope';
 import { viewingSelectionText, type ViewingInterest } from '@/lib/viewings/interests';
 import {
@@ -37,7 +37,10 @@ function allRows<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] 
     }));
 }
 
-/** Өдрийн тайланг ээлжээр нэгтгэнэ: төсөлдөө бүртгэлтэй менежер багийн тайланг харна. */
+/**
+ * Өдрийн тайланг ээлжээр нэгтгэнэ: төсөлдөө бүртгэлтэй менежер багийн тайланг харна; дүр нь
+ * «Өдрийн тайлан бэлтгэх» эрхтэй хэрэглэгч бүртгэлгүй ч бэлтгэнэ (`dailyReportViewerRule`).
+ */
 export async function resolveDailyReportViewer(
     db: SupabaseClient,
     shopId: string,
@@ -52,7 +55,7 @@ export async function resolveDailyReportViewer(
         if (error) throw new ProjectScopeError(503, 'Менежерийн төслийн харьяаллыг шалгаж чадсангүй');
         if (!data?.length) ownManager = null;
     }
-    return { ...viewer, ownManager, canViewTeam: viewer.canViewTeam || !!ownManager };
+    return { ...viewer, ...dailyReportViewerRule(viewer, { ownManager, modules: input.modules }) };
 }
 export type DailyReportViewer = Awaited<ReturnType<typeof resolveDailyReportViewer>>;
 

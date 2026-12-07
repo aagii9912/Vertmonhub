@@ -82,6 +82,28 @@ export function reportViewerRule(input: { role: string | null | undefined; modul
     return { role, isAdmin, personal, canViewTeam };
 }
 
+/** «Өдрийн тайлан бэлтгэх» тусгай үүргийн RBAC түлхүүр (`lib/rbac.ts`). */
+export const DAILY_REPORT_MODULE = 'daily-report';
+
+/**
+ * PURE: «Өдрийн тайлан»-гийн харагдацын НЭГ дүрэм (route, AI, админы «Бодит эрх»).
+ * • `ownManager` — төсөлдөө бүртгэлтэй, акаунтаараа холбогдсон идэвхтэй менежер: багийн тайланг харна.
+ * • `preparer` — дүр нь «Өдрийн тайлан бэлтгэх» эрхтэй (2026-12-07): менежерийн бүртгэлээс үл хамааран
+ *   төслийн тайланг багийн харагдацаар харж бэлтгэнэ. Бусад тайлан, лидийн эрхийг өөрчлөхгүй.
+ */
+export function dailyReportViewerRule(
+    base: { personal: boolean; canViewTeam: boolean },
+    input: { ownManager: string | null; modules?: readonly string[] | null },
+) {
+    const preparer = !input.ownManager && (input.modules ?? []).includes(DAILY_REPORT_MODULE);
+    return {
+        personal: base.personal && !preparer,
+        canViewTeam: base.canViewTeam || !!input.ownManager || preparer,
+        ownManager: input.ownManager,
+        preparer,
+    };
+}
+
 export interface ReportViewer extends ReturnType<typeof reportViewerRule> {
     userId: string | null;
     /** Канон нэр (бүртгэлийн нэр → профайлын нэр). Хувийн тайланд бүртгэлийн мөр (identity.rosterEntry)-ийг шалгана. */
