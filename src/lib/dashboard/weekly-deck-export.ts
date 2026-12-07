@@ -116,8 +116,9 @@ const stamp = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ulaanbaat
  * хэсгийг чимээгүй хасахгүй (албаны загварын `exportTeamDeck`-тэй ижил).
  */
 export async function exportWeeklyDeck(input: WeeklyDeckExportInput): Promise<{ fileName: string; failedImages: number; failedSources: number }> {
-    const year = Number(input.range.to.slice(0, 4));
-    const month = monthBounds(reportMonthDay(input.range));
+    const reportMonth = reportMonthDay(input.range);
+    const year = Number(reportMonth.slice(0, 4));
+    const month = monthBounds(reportMonth);
     const marketing = input.kind === 'marketing' && input.canMarketing;
     const slides = input.slides.filter(slide => slide.part === input.kind);
     const contentImages = marketing && input.contentPlan
@@ -145,7 +146,7 @@ export async function exportWeeklyDeck(input: WeeklyDeckExportInput): Promise<{ 
         generatedAt: stamp(), discussion: input.discussion, notices: input.notices,
         sales: input.sales, previousSales: input.previousSales, monthSales, weeklySales: input.weeklySales, marketing: input.marketing,
         // Төсвийн хүснэгт суулгаагүй (`available: false`) нь алдаа биш — төсвийн мөргүй.
-        budget: budget.data?.available && budget.data.overview ? { year, month: Number(input.range.to.slice(5, 7)), overview: budget.data.overview, spendStatus: budget.data.spendStatus } : null,
+        budget: budget.data?.available && budget.data.overview ? { year, month: Number(reportMonth.slice(5, 7)), overview: budget.data.overview, spendStatus: budget.data.spendStatus } : null,
         channels: channels.data, social: social.data?.week ?? null, instagram: social.data?.instagram ?? null, connections: connections.data, failed,
         slides, images: media.images, updates: input.updates,
     });
