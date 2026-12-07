@@ -128,6 +128,8 @@ export const UpdateCustomerSchema = z.object({
     address: z.string().max(500).optional().nullable(),
     notes: z.string().max(10000).optional().nullable(),
     tags: z.array(z.string().max(100)).max(50).optional(),
+    /** РД — худалдан авагчтай (гэрээтэй) холбох түлхүүр; хоосон бол арилгана. */
+    registration_number: z.string().max(50).optional().nullable(),
 });
 
 // POST /api/dashboard/customers/merge — давхардсан харилцагчдыг нэгтгэх
@@ -185,6 +187,10 @@ export const UpdateRoleSchema = z.object({
     can_delete: z.boolean().optional(),
     can_access_admin: z.boolean().optional(),
     modules: z.array(z.string().max(50)).max(50).optional(),
+    /** Модулийн түвшний даралт: зөвхөн илгээсэн модуль өөрчлөгдөнө; null = дүрийн тугаар. */
+    levels: z.record(z.string().max(50), z.enum(['read', 'write', 'delete']).nullable()).optional(),
+    /** Өгөгдлийн хүрээ: null = хуучин дүрэм. */
+    data_scope: z.enum(['own', 'project']).nullable().optional(),
 });
 
 // ============================================

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { userCanWrite, userCanDelete } from '@/lib/rbac';
 import { FileSpreadsheet, History } from 'lucide-react';
 import { PageHeader } from '@/components/dashboard/PageHeader';
 import { SectionCard } from '@/components/ui/SectionCard';
@@ -19,8 +20,8 @@ import { ChannelReportList, type ChannelReportsListResponse, type ChannelSourceF
 export default function ChannelReportsPage() {
     const { shop, user, loading } = useAuth();
     const canRead = !!user && (user.role === 'super_admin' || user.permissions.modules.includes('marketing-roi'));
-    const canWrite = canRead && !!user?.permissions.canWrite;
-    const canDelete = canRead && !!user?.permissions.canDelete;
+    const canWrite = userCanWrite(user, 'marketing-roi');
+    const canDelete = userCanDelete(user, 'marketing-roi');
     const [filter, setFilter] = useState<ChannelSourceFilter>('all');
     const url = canRead ? `${CHANNEL_REPORTS_ENDPOINT}${filter === 'all' ? '' : `?source=${filter}`}` : null;
     const reports = useDashboardQuery<ChannelReportsListResponse>(['marketing-channel-reports'], url, { keepPreviousData: true });

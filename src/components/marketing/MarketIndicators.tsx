@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { userCanWrite, userCanDelete } from '@/lib/rbac';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
@@ -51,8 +52,8 @@ const CATEGORY_VARIANT: Record<string, 'info' | 'success' | 'pending' | 'neutral
 export function MarketIndicators() {
     const { shop, user } = useAuth();
     const hasModule = user?.role === 'super_admin' || !!user?.permissions.modules.includes('marketing-roi');
-    const canWrite = hasModule && !!user?.permissions.canWrite;
-    const canDelete = hasModule && !!user?.permissions.canDelete;
+    const canWrite = userCanWrite(user, 'marketing-roi');
+    const canDelete = userCanDelete(user, 'marketing-roi');
     const shopId = shop?.id;
     const queryClient = useQueryClient();
 

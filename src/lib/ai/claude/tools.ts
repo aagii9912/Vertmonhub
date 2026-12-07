@@ -7,7 +7,7 @@
 
 import type Anthropic from '@anthropic-ai/sdk';
 import { TOOL_DEFINITIONS, type ToolDefinition } from '@/lib/ai/data-assistant/tools';
-import { TOOL_CATALOG, canUseToolModule, isCatalogTool, toolKindDenial } from '@/lib/ai/tool-catalog';
+import { TOOL_CATALOG, canUseToolModule, isCatalogTool, toolAccessDenial } from '@/lib/ai/tool-catalog';
 import type { AssistantPerms } from '@/lib/ai/data-assistant';
 
 function normalizeSchema(node: unknown): unknown {
@@ -36,7 +36,7 @@ export function toClaudeTool(def: ToolDefinition): Anthropic.Tool {
 /** Хэрэглэгчийн эрхэд тохирсон data tool-уудын бүрэн жагсаалт (эрхийн төрөл + модулиар шүүсэн). */
 export function dataToolsForPerms(perms: AssistantPerms): Anthropic.Tool[] {
     return TOOL_DEFINITIONS
-        .filter((d) => isCatalogTool(d.name) && !toolKindDenial(TOOL_CATALOG[d.name].kind, perms) && canUseToolModule(d.name, perms))
+        .filter((d) => isCatalogTool(d.name) && !toolAccessDenial(d.name, perms) && canUseToolModule(d.name, perms))
         .map(toClaudeTool);
 }
 

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { userCanWrite } from '@/lib/rbac';
 import { useQueryClient } from '@tanstack/react-query';
 import {
     Headphones, AlertTriangle, CheckCircle2,
@@ -155,7 +156,7 @@ export default function CustomerServicePage() {
     );
     const logs = logsQuery.data?.logs ?? [];
     const { user } = useAuth();
-    const canWrite = user?.role === 'super_admin' || (!!user?.permissions.canWrite && user.permissions.modules.includes('customer-service'));
+    const canWrite = userCanWrite(user, 'customer-service');
     // Хариуцагч = борлуулалтын менежерийн бүртгэл (канон нэр) — шийдвэрлэлтийн KPI үүгээр тооцогдоно.
     const managersQuery = useDashboardQuery<{ managers?: ManagerOption[] }>(['service-logs', 'managers'], '/api/dashboard/managers', { staleTime: 300_000 });
     const managers = managersQuery.data?.managers ?? [];

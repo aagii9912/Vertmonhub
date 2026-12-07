@@ -1,6 +1,7 @@
 'use client';
 
 import { Suspense, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { userCanWrite, userCanDelete } from '@/lib/rbac';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -102,12 +103,12 @@ function WeeklyReview({ initial }: { initial: Initial }) {
     const previousMeetingWeek = previousReportRange(meetingWeek);
     const can = (module: string) => !!user && (user.role === 'super_admin' || user.permissions.modules.includes(module));
     const canWrite = user?.role === 'super_admin' || !!user?.permissions.canWrite;
-    const canEditSlides = (part: WeeklySlidePart) => user?.role === 'super_admin' || (!!user?.permissions.canWrite && can(WEEKLY_SLIDE_PART_MODULE[part]));
-    const canDeleteSlides = (part: WeeklySlidePart) => user?.role === 'super_admin' || (!!user?.permissions.canDelete && can(WEEKLY_SLIDE_PART_MODULE[part]));
+    const canEditSlides = (part: WeeklySlidePart) => userCanWrite(user, WEEKLY_SLIDE_PART_MODULE[part]);
+    const canDeleteSlides = (part: WeeklySlidePart) => userCanDelete(user, WEEKLY_SLIDE_PART_MODULE[part]);
     // Файл оруулах эрх нь импортын хуудсуудынхтай ижил (сервер дахин шалгана): ERP snapshot — ERP импортын бичих эрх;
     // гэрээний HUB жагсаалт — дээр нь гэрээний бичих эрх, хязгааргүй (удирдлагын) хэрэглэгч.
     const { data: mode } = useDashboardMode();
-    const canImportErp = canWrite && can('erp-imports');
+    const canImportErp = userCanWrite(user, 'erp-imports');
     const canImportHub = canImportErp && can('contracts') && mode?.isManager === false;
     const [exporting, setExporting] = useState<WeeklyDeckFileKind | null>(null);
     const params = new URLSearchParams(range);
@@ -264,7 +265,7 @@ function WeeklyReview({ initial }: { initial: Initial }) {
     // Хоёр дахь алхам: файлд байдаггүй зүйлсийг (гэрээний менежер, огноо, сарын төлөвлөгөө) гараар нөхнө.
     const contractsFromErp = weeklySales?.sources.contracts === 'erp';
     const manualFixes = <WeeklyManualFixes query={manualQuery} contractsFromErp={contractsFromErp}
-        canEditContracts={canWrite && can('contracts') && mode?.isManager === false} canOpenContracts={can('contracts')}
+        canEditContracts={userCanWrite(user, 'contracts') && mode?.isManager === false} canOpenContracts={can('contracts')}
         canEditPlan={user?.role === 'super_admin'} canOpenDaily={can('dashboard')} onDirty={setPlanDirty} />;
     const manualStatus = manualQuery.data && weeklySales ? weeklyManualStatus(manualQuery.data, { contractsFromErp }) : undefined;
     // Лидийн эх сурвалж, хөрвөлт нь борлуулалтын үзүүлэлт — маркетингийн албаны ажлыг үүгээр хэмжихгүй.
@@ -311,8 +312,8 @@ function WeeklyReview({ initial }: { initial: Initial }) {
     // Алхмууд: борлуулалт, маркетинг тус тусдаа (эрхээр); аль ч эрхгүй бол зөвхөн өөрийн шинэчлэл.
     // Сарын ажлын төлөвлөгөө: баг бүхэлдээ харна (`dashboard` модуль); бичих эрхтэй нь нэмж, оноож, чеклэнэ.
     const planMonth = workPlanMonth(reportMonthDay(range));
-    const workPlan = <WeeklyWorkPlan month={planMonth} canWrite={canWrite && can('dashboard')}
-        canDeleteOthers={user?.role === 'super_admin' || (!!user?.permissions.canDelete && can('dashboard'))} />;
+    const workPlan = <WeeklyWorkPlan month={planMonth} canWrite={userCanWrite(user, 'dashboard')}
+        canDeleteOthers={userCanDelete(user, 'dashboard')} />;
     const workPlanStep: Step = {
         id: 'workplan', title: 'Сарын ажлын төлөвлөгөө', body: workPlan,
         hint: `${workPlanMonthLabel(planMonth)}ын бусад ажлыг нэмж, хариуцагчийг нь сонгоно. Хийгдсэн ажлаа чеклэнэ — илтгэлийн «бусад ажлын төлөвлөгөө» слайдад хариуцагчийн нэрийн эхний үсэгтэй гарна.`,

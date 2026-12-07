@@ -7,7 +7,7 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { getStartOfPeriod } from '@/lib/utils/date';
 import { checkRateLimit, createRateLimitResponse, getClientIdentifier } from '@/lib/utils/rate-limiter';
 import { safeErrorResponse } from '@/lib/utils/safe-error';
-import { resolveManagerIdentity } from '@/lib/sales/manager-identity';
+import { resolveManagerIdentity, isPersonalMode } from '@/lib/sales/manager-identity';
 import { isAnonymousLead } from '@/lib/leads/labels';
 import {
     getMonthlyActualsByManager,
@@ -152,7 +152,7 @@ export async function GET(request: NextRequest) {
         const role = perms?.role || 'viewer';
         const modules = perms?.permissions.modules || [];
         const isAdmin = role === 'admin' || role === 'super_admin';
-        const isPersonalUser = !isAdmin && (role === 'sales_manager' || identity.isManager);
+        const isPersonalUser = isPersonalMode(role, perms.permissions.dataScope, identity.isManager);
         const canViewOthers = !isPersonalUser && (role === 'super_admin' || modules.includes('reports'));
 
         const targetName =

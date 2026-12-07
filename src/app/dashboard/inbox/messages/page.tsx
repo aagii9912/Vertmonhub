@@ -1,6 +1,7 @@
 'use client';
 
 import { Suspense, useEffect, useRef, useState } from 'react';
+import { userCanWrite, userCanDelete } from '@/lib/rbac';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Inbox, Loader2, MessageSquare, RefreshCw, Search, Send, Trash2 } from 'lucide-react';
 import { confirmToast } from '@/components/ui/Toast';
@@ -79,8 +80,8 @@ function InboxWorkspace() {
 
 function ConversationThread({ conversation, onClose, onRefresh }: { conversation: Conversation; onClose: () => void; onRefresh: () => Promise<unknown> }) {
     const { user } = useAuth();
-    const canWrite = !!user?.permissions?.canWrite;
-    const canDelete = !!user?.permissions?.canDelete && (user.role === 'super_admin' || user.permissions.modules.includes('customers'));
+    const canWrite = userCanWrite(user, 'inbox');
+    const canDelete = userCanDelete(user, 'customers');
     const [draft, setDraft] = useState('');
     const [sending, setSending] = useState(false);
     const [sendError, setSendError] = useState<string | null>(null);

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { canWriteModule } from '@/lib/rbac';
 import { withRoute } from '@/lib/api/route';
 import { supabaseAdmin } from '@/lib/supabase';
 import { daySpan } from '@/lib/sales/activity';
@@ -57,7 +58,7 @@ export const GET = withRoute({ module: ['reports', 'dashboard'], error: 'Өдр�
     // POST /meetings `reassign`-ийн дүрэм: viewings бичих эрх (withRoute), admin/super_admin, байгууллагын харагдац.
     const isAdmin = permissions.role === 'admin' || permissions.role === 'super_admin';
     const canWriteViewings = permissions.role === 'super_admin'
-        || (permissions.permissions.canWrite && permissions.permissions.modules.includes('viewings'));
+        || canWriteModule(permissions.permissions, 'viewings');
     const canReassign = isAdmin && canWriteViewings && !viewer.personal && viewer.canViewTeam;
 
     try {

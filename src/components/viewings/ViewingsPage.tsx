@@ -7,7 +7,7 @@ import { CalendarPlus, Check, MapPin, Phone, Star, UserX, X, ArrowRight, Search,
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/contexts/AuthContext';
-import { canAccessModuleDynamic } from '@/lib/rbac';
+import { userCanWrite } from '@/lib/rbac';
 import { formatTime, formatShortDate, ubDateStr } from '@/lib/utils/date';
 import { formatMNT } from '@/lib/utils/currency';
 import { useViewings, useCreateViewing, useUpdateViewing, usePropertySearch, useViewingOptions, type ViewingRow, type ViewingRange, type PropertyOption } from '@/hooks/useViewings';
@@ -43,7 +43,7 @@ export function ViewingsPage() {
     const router = useRouter();
     const search = useSearchParams();
     const { user } = useAuth();
-    const canWrite = !!user?.permissions && canAccessModuleDynamic(user.permissions, 'viewings') && !!user.permissions.canWrite;
+    const canWrite = userCanWrite(user, 'viewings');
 
     const [range, setRange] = useState<ViewingRange>('upcoming');
     const [status, setStatus] = useState('all');

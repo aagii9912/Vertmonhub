@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getUserShop, getUserId } from '@/lib/auth/supabase-auth';
 import { resolvePermissions } from '@/lib/auth/require-permission';
 import { supabaseAdmin } from '@/lib/supabase';
-import { resolveManagerIdentity } from '@/lib/sales/manager-identity';
+import { resolveManagerIdentity, isPersonalMode } from '@/lib/sales/manager-identity';
 import { safeErrorResponse } from '@/lib/utils/safe-error';
 
 /**
@@ -44,7 +44,7 @@ export async function GET() {
         const role = perms?.role || 'viewer';
         const modules = perms?.permissions.modules || [];
         const isAdmin = role === 'admin' || role === 'super_admin';
-        const personal = !isAdmin && (role === 'sales_manager' || identity.isManager);
+        const personal = isPersonalMode(role, perms.permissions.dataScope, identity.isManager);
         const canViewTeam = !personal && (role === 'super_admin' || modules.includes('reports'));
         const canViewMarketing = !personal && (role === 'super_admin' || modules.includes('marketing-roi'));
         const marketingHome = canViewMarketing && !isAdmin && role === 'marketing';

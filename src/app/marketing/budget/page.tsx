@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { userCanWrite, userCanDelete } from '@/lib/rbac';
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -94,8 +95,8 @@ export default function MarketingBudgetPage() {
     if (!shop || !user) return <p className="py-8 text-sm text-muted-foreground">Төсөв харахын тулд байгууллага сонгоно уу.</p>;
     const hasModule = user?.role === 'super_admin' || !!user?.permissions?.modules.includes('marketing-roi');
     if (!hasModule) return <p className="py-8 text-sm text-muted-foreground">Маркетингийн төсөв харах эрх алга.</p>;
-    const canWrite = !!user.permissions.canWrite;
-    const canDelete = !!user.permissions.canDelete;
+    const canWrite = userCanWrite(user, 'marketing-roi');
+    const canDelete = userCanDelete(user, 'marketing-roi');
     return <MarketingBudgetWorkspace key={`${user.id}:${shop.id}:${canWrite}:${canDelete}`} shopId={shop.id} userId={user.id}
         canWrite={canWrite} canDelete={canDelete} />;
 }

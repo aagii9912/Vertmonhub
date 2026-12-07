@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, Suspense } from 'react';
+import { userCanWrite } from '@/lib/rbac';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { PageHeader } from '@/components/dashboard/PageHeader';
 import { Card, CardContent } from '@/components/ui/Card';
@@ -147,7 +148,7 @@ export default function SocialPage() {
 
 function SocialPageContent() {
     const { shop, user } = useAuth();
-    const canWrite = !!user?.permissions?.canWrite && (user.role === 'super_admin' || !!user.permissions.modules?.includes('marketing-roi'));
+    const canWrite = userCanWrite(user, 'marketing-roi');
     const searchParams = useSearchParams();
     const router = useRouter();
     const [activeTab, setActiveTab] = useState<TabType>('facebook');

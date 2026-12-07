@@ -26,7 +26,55 @@ export interface RolePermissions {
     displayName: string;
     /** Mongolian display name */
     displayNameMN: string;
+    /**
+     * Модуль тус бүрийн түвшний ДАРАЛТ (`role_permissions.level`, 2026-12-07). Энд байхгүй модульд
+     * дүрийн `canWrite` / `canDelete` туг үйлчилнэ. Шалгахдаа `canWriteModule` / `canDeleteModule`.
+     */
+    levels?: Record<string, ModuleLevel>;
+    /** Өгөгдлийн хүрээ (`roles.data_scope`): null/undefined = хуучин дүрэм (`lib/sales/manager-identity.ts`). */
+    dataScope?: DataScope | null;
 }
+
+export type ModuleLevel = 'read' | 'write' | 'delete';
+export const MODULE_LEVELS: readonly ModuleLevel[] = ['read', 'write', 'delete'];
+export const MODULE_LEVEL_LABELS: Record<ModuleLevel, string> = { read: 'Харах', write: 'Засах', delete: 'Устгах' };
+/** own = зөвхөн өөрт оноосон лид (бүртгэлтэй төсөлдөө); project = төслийн бүх өгөгдөл. */
+export type DataScope = 'own' | 'project';
+export const DATA_SCOPES: readonly DataScope[] = ['own', 'project'];
+export const DATA_SCOPE_LABELS: Record<DataScope, string> = { own: 'Зөвхөн өөрийн', project: 'Төслийн бүх' };
+
+type LevelInput = Pick<RolePermissions, 'modules' | 'canWrite' | 'canDelete' | 'levels'>;
+
+/** Модульд бичих эрх: модулийн grant + (түвшний даралт ?? дүрийн бичих туг). super_admin-ыг дуудагч шалгана. */
+export function canWriteModule(permissions: LevelInput | null | undefined, module: string): boolean {
+    if (!permissions?.modules.includes(module)) return false;
+    const level = permissions.levels?.[module];
+    return level ? level !== 'read' : permissions.canWrite;
+}
+
+/** Модульд устгах эрх: модулийн grant + (түвшний даралт ?? дүрийн устгах туг). */
+export function canDeleteModule(permissions: LevelInput | null | undefined, module: string): boolean {
+    if (!permissions?.modules.includes(module)) return false;
+    const level = permissions.levels?.[module];
+    return level ? level === 'delete' : permissions.canDelete;
+}
+
+type AccessUser = { role?: string | null; permissions?: LevelInput | null } | null | undefined;
+/** UI: хэрэглэгч модульд бичиж чадах эсэх (super_admin үргэлж). Сервер `requireModuleWrite`-аар дахин шалгана. */
+export const userCanWrite = (user: AccessUser, module: string): boolean => user?.role === 'super_admin' || canWriteModule(user?.permissions, module);
+/** UI: хэрэглэгч модульд устгаж чадах эсэх (super_admin үргэлж). */
+export const userCanDelete = (user: AccessUser, module: string): boolean => user?.role === 'super_admin' || canDeleteModule(user?.permissions, module);
+
+/** Модулийн бодит түвшин (grant байхгүй бол null). */
+export function moduleLevel(permissions: LevelInput, module: string): ModuleLevel | null {
+    if (!permissions.modules.includes(module)) return null;
+    return canDeleteModule(permissions, module) ? 'delete' : canWriteModule(permissions, module) ? 'write' : 'read';
+}
+
+const isModuleLevel = (value: unknown): value is ModuleLevel => MODULE_LEVELS.includes(value as ModuleLevel);
+const isDataScope = (value: unknown): value is DataScope => DATA_SCOPES.includes(value as DataScope);
+/** `role_permissions.level` багана алга (migration 20261207120000 хэрэглэгдээгүй). */
+const MISSING_COLUMN = ['42703', 'PGRST204'];
 
 // ============================================
 // Module Definitions — 14 modules
@@ -45,6 +93,7 @@ export const ALL_MODULES = [
     'inbox',
     'reports',
     'reports-leads',
+    'daily-report',
     'marketing-roi',
     'ai-assistant',
     'ai-settings',
@@ -67,6 +116,8 @@ export const MODULE_LABELS: Record<string, { en: string; mn: string }> = {
     'inbox': { en: 'Inbox', mn: 'Мессэж' },
     'reports': { en: 'Reports', mn: 'Аналитик' },
     'reports-leads': { en: 'Leads Report', mn: 'Лийд тайлан' },
+    // Тусгай үүрэг: хуудасгүй. Менежерийн бүртгэлд байхгүй хүн ч төслийн өдрийн тайланг бэлтгэнэ.
+    'daily-report': { en: 'Prepare the daily report', mn: 'Өдрийн тайлан бэлтгэх' },
     'marketing-roi': { en: 'Marketing ROI', mn: 'Маркетинг ROI' },
     'ai-assistant': { en: 'AI Orchestrator', mn: 'AI Orchestrator' },
     'ai-settings': { en: 'AI Settings', mn: 'AI Тохируулга' },
@@ -183,11 +234,19 @@ export async function fetchRolePermissions(roleName: string, supabaseClient?: Su
 
         // Fetch role details + permissions in one go.
         // Missing role definitions must not restore static grants on server checks.
-        const { data: role, error: roleError } = await supabase
+        let { data: role, error: roleError } = await supabase
             .from('roles')
-            .select('*, role_permissions(module)')
+            .select('*, role_permissions(module, level)')
             .eq('name', roleName)
             .maybeSingle();
+        // Migration хэрэглэгдээгүй орчинд түвшингүйгээр (хуучин дүрмээр) уншина.
+        if (roleError && MISSING_COLUMN.includes(roleError.code || '')) {
+            ({ data: role, error: roleError } = await supabase
+                .from('roles')
+                .select('*, role_permissions(module)')
+                .eq('name', roleName)
+                .maybeSingle());
+        }
 
         if (roleError) {
             if (strict) throw roleError;
@@ -198,8 +257,13 @@ export async function fetchRolePermissions(roleName: string, supabaseClient?: Su
             return getStaticPermissions(roleName);
         }
 
+        const grants: Array<{ module: string; level?: string | null }> = role.role_permissions || [];
+        const levels: Record<string, ModuleLevel> = {};
+        for (const grant of grants) if (isModuleLevel(grant.level)) levels[grant.module] = grant.level;
         const permissions: RolePermissions = {
-            modules: (role.role_permissions || []).map((rp: { module: string }) => rp.module),
+            modules: grants.map(rp => rp.module),
+            levels,
+            dataScope: isDataScope(role.data_scope) ? role.data_scope : null,
             canWrite: role.can_write ?? false,
             canDelete: role.can_delete ?? false,
             canAccessAdmin: role.can_access_admin ?? false,

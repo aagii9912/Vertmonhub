@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
+import { userCanWrite } from '@/lib/rbac';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
@@ -24,7 +25,7 @@ export default function NewsletterPage() {
     const { shop, user } = useAuth();
     if (!shop) return <Spinner />;
     if (user?.role !== 'super_admin' && !user?.permissions?.modules.includes('marketing-roi')) return <Alert>Маркетингийн эрх шаардлагатай.</Alert>;
-    return <NewsletterProjects key={shop.id} shopId={shop.id} canWrite={user?.role === 'super_admin' || !!user?.permissions?.canWrite} />;
+    return <NewsletterProjects key={shop.id} shopId={shop.id} canWrite={userCanWrite(user, 'marketing-roi')} />;
 }
 
 function NewsletterProjects({ shopId, canWrite }: { shopId: string; canWrite: boolean }) {

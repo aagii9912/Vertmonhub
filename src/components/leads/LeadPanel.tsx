@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
+import { dataScopeRule } from '@/lib/sales/manager-identity';
 import Link from 'next/link';
 import { Phone, CalendarPlus, FileCheck, Handshake, StickyNote, X, ExternalLink, PhoneCall, Check, UserPen, BadgeDollarSign } from 'lucide-react';
 import { toast } from 'sonner';
@@ -257,7 +258,7 @@ export function LeadPanel({
                         )}
                     </div>
                     <Label>Менежер</Label>
-                    <div><ManagerPicker value={lead.sales_manager_name ?? null} options={managers} disabled={!canEdit || user?.role === 'sales_manager' || !lead.project_id} onChange={(n) => patch({ sales_manager_name: n })} />{!lead.project_id && <p className="mt-1 text-xs text-muted-foreground">Төслийг тодорхойлсны дараа менежер хуваарилна.</p>}</div>
+                    <div><ManagerPicker value={lead.sales_manager_name ?? null} options={managers} disabled={!canEdit || dataScopeRule(user?.role, user?.permissions?.dataScope).managerRole || !lead.project_id} onChange={(n) => patch({ sales_manager_name: n })} />{!lead.project_id && <p className="mt-1 text-xs text-muted-foreground">Төслийг тодорхойлсны дараа менежер хуваарилна.</p>}</div>
                     <Label>Дараагийн алхам</Label>
                     <div className="text-foreground">{nextStep(lead)}</div>
                     <Label>Сүүлд холбогдсон</Label>

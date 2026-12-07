@@ -1,7 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getUserId } from '@/lib/auth/supabase-auth';
 import { resolvePermissions } from '@/lib/auth/require-permission';
-import { matchRosterEntry, type RosterEntry } from '@/lib/sales/manager-identity';
+import { dataScopeRule, loadRoleDataScope, matchRosterEntry, type RosterEntry } from '@/lib/sales/manager-identity';
+import type { DataScope } from '@/lib/rbac';
 import { fetchAllRows } from '@/lib/utils/pagination';
 
 export interface SalesProjectScope {
@@ -20,14 +21,19 @@ export class ProjectScopeError extends Error {
 export async function resolveSalesProjectScope(
     db: SupabaseClient,
     shopId: string,
-    actor?: { userId: string; role: string },
+    actor?: { userId: string; role: string; /** Дүрийн өгөгдлийн хүрээ; өгөөгүй бол дүрээс уншина. */ dataScope?: DataScope | null },
 ): Promise<SalesProjectScope> {
     if (!actor) {
         const [userId, perms] = await Promise.all([getUserId(), resolvePermissions()]);
         if (!userId || !perms) throw new ProjectScopeError(401, 'Нэвтрэх шаардлагатай');
-        actor = { userId, role: perms.role };
+        actor = { userId, role: perms.role, dataScope: perms.permissions.dataScope ?? null };
     }
     if (actor.role === 'super_admin' || actor.role === 'admin') return { projectIds: null, managerName: null };
+    const dataScope = actor.dataScope !== undefined ? actor.dataScope
+        : await loadRoleDataScope(db, actor.role).catch(() => { throw new ProjectScopeError(503, 'Дүрийн өгөгдлийн хүрээг шалгаж чадсангүй'); });
+    const rule = dataScopeRule(actor.role, dataScope);
+    // «Төслийн бүх» хүрээтэй дүр: бүртгэлд таарсан ч хязгаарлахгүй.
+    if (!rule.managerRole && !rule.rosterPersonal) return { projectIds: null, managerName: null };
     const [profile, roster] = await Promise.all([
         db.from('user_profiles').select('full_name').eq('id', actor.userId).maybeSingle(),
         fetchAllRows<RosterEntry>((from, to) => db.from('sales_managers').select('name,user_id,is_active')
@@ -36,7 +42,7 @@ export async function resolveSalesProjectScope(
     if (profile.error) throw new ProjectScopeError(503, 'Менежерийн харьяаллыг шалгаж чадсангүй');
     const entry = matchRosterEntry(roster, actor.userId, profile.data?.full_name || null);
     const hasActiveLink = roster.some(row => row.user_id === actor.userId && row.is_active);
-    if (actor.role !== 'sales_manager' && !entry?.is_active && !hasActiveLink) return { projectIds: null, managerName: null };
+    if (!rule.managerRole && !entry?.is_active && !hasActiveLink) return { projectIds: null, managerName: null };
     // Өөрөө засдаг profile нэрээр дансгүй legacy менежерийн лидийг авч болохгүй.
     if (!entry?.is_active || entry.user_id !== actor.userId) return { projectIds: [], managerName: null };
     try {

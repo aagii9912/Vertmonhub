@@ -6,6 +6,7 @@
  */
 
 import { logger } from '@/lib/utils/logger';
+import type { DataScope, ModuleLevel } from '@/lib/rbac';
 import { supabaseAdmin } from '@/lib/supabase';
 import { applyProjectScope, resolveSalesProjectScope, UNRESTRICTED_SALES_SCOPE, type SalesProjectScope } from '@/lib/sales/project-scope';
 import { fetchAllRows } from '@/lib/utils/pagination';
@@ -14,7 +15,7 @@ import { loadMarketingPerformance } from '@/lib/marketing/performance-load';
 import { buildDepartmentKpis } from '@/lib/marketing/department-kpi';
 import { formatOperationsReportText } from '@/lib/dashboard/operations-report';
 import { ZodError } from 'zod';
-import { TOOL_CATALOG, canUseToolModule, isCatalogTool, toolKindDenial, type ToolName } from '@/lib/ai/tool-catalog';
+import { TOOL_CATALOG, canUseToolModule, isCatalogTool, toolAccessDenial, type ToolName } from '@/lib/ai/tool-catalog';
 import { logAiAudit } from './audit';
 import { redactAuditArgs } from './audit-redaction';
 import {
@@ -46,6 +47,10 @@ export interface AssistantPerms {
     role: string;
     /** Серверийн баталсан модулиуд. Өгөгдөөгүй бол super_admin-аас бусдад хандалт хаалттай. */
     modules?: string[];
+    /** Модулийн түвшний даралт (`RolePermissions.levels`): бичих/устгах tool-ийг модулиар нь шийднэ. */
+    levels?: Record<string, ModuleLevel>;
+    /** Дүрийн өгөгдлийн хүрээ; undefined = дүрээс уншина. */
+    dataScope?: DataScope | null;
 }
 
 /** Handler-т дамжих нэг дуудлагын контекст. userName = борлуулалтын менежер (attribution). */
@@ -195,7 +200,7 @@ export async function executeDataTool(toolName: string, args: any, shopId: strin
 
     if (!isCatalogTool(toolName)) return { error: `Unknown tool: ${toolName}` };
     const meta = TOOL_CATALOG[toolName];
-    const denied = toolKindDenial(meta.kind, perms);
+    const denied = toolAccessDenial(toolName, perms, args ?? undefined);
     if (denied) return { error: denied };
     if (!canUseToolModule(toolName, perms, args)) {
         const required = typeof meta.module === 'string' ? meta.module : meta.module.join(', ');
@@ -204,7 +209,7 @@ export async function executeDataTool(toolName: string, args: any, shopId: strin
 
     let scope = UNRESTRICTED_SALES_SCOPE;
     if (meta.scoped && (toolName !== 'attach_file' || args.entity_type === 'lead')) {
-        try { scope = await resolveSalesProjectScope(supabaseAdmin(), shopId, { userId, role: perms.role }); }
+        try { scope = await resolveSalesProjectScope(supabaseAdmin(), shopId, { userId, role: perms.role, dataScope: perms.dataScope }); }
         catch (error) { return { error: error instanceof Error ? error.message : 'Лидийн хандалтыг шалгаж чадсангүй' }; }
     }
 

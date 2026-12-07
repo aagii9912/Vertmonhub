@@ -1,4 +1,5 @@
 import { headers } from 'next/headers';
+import { userCanWrite } from '@/lib/rbac';
 import { getUserId, getUserShop, supabaseAdmin } from '@/lib/auth/supabase-auth';
 import { resolvePermissions } from '@/lib/auth/require-permission';
 import { intakeProjectName, pageOrigin } from '@/lib/leads/intake-project';
@@ -19,8 +20,7 @@ async function resolveContactContext(): Promise<{ projectName: string | null; ca
         if (await getUserId()) {
             const [shop, access] = await Promise.all([getUserShop(), resolvePermissions()]);
             staffShopId = shop?.id ?? null;
-            canQuickEntry = !!access && (access.role === 'super_admin'
-                || (access.permissions.modules.includes('leads') && access.permissions.canWrite));
+            canQuickEntry = userCanWrite(access, 'leads');
         }
     } catch {
         // Нэвтрэлт шалгаж чадаагүй бол олон нийтийн маягтаар үргэлжилнэ.

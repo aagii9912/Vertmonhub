@@ -20,7 +20,8 @@ vi.mock('@/lib/auth/supabase-auth', () => ({
         }),
     }),
 }));
-vi.mock('@/lib/rbac', () => ({
+vi.mock('@/lib/rbac', async (original) => ({
+    ...await original<typeof import('@/lib/rbac')>(),
     fetchRolePermissions: (role: string, client: unknown, strict: boolean) => fetchRolePermissions(role, client, strict),
 }));
 

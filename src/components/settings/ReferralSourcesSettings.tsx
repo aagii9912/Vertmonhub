@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { ArrowDown, ArrowUp, Check, Pencil, Plus, Signpost, Sparkles, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/contexts/AuthContext';
-import { canAccessModuleDynamic } from '@/lib/rbac';
+import { canWriteModule } from '@/lib/rbac';
 import {
     useAddDefaultReferralSources, useCreateReferralSource, useReferralSources, useReorderReferralSources, useUpdateReferralSource,
 } from '@/hooks/useReferralSources';
@@ -37,7 +37,7 @@ function nameError(raw: string): string | null {
 export function ReferralSourcesSettings() {
     const { user } = useAuth();
     const perms = user?.permissions;
-    const canEdit = !!perms && canAccessModuleDynamic(perms, 'settings') && !!perms.canWrite;
+    const canEdit = canWriteModule(perms, 'settings');
 
     // Алдааг доорх Alert харуулна — давхар toast гаргахгүй.
     const { data, isLoading, isError, refetch, isFetching } = useReferralSources({ inlineError: true });

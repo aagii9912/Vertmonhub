@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type SetStateAction } from 'react';
+import { userCanDelete } from '@/lib/rbac';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/Alert';
@@ -29,6 +30,8 @@ import { dashboardFetch, dashboardMutate } from '@/lib/api/dashboardFetch';
 import { useAuth } from '@/contexts/AuthContext';
 import { useDashboardQuery } from '@/hooks/useDashboardQuery';
 import { confirmToast } from '@/components/ui/Toast';
+import { BuyersView } from './_components/BuyersView';
+import { useModuleAccess } from '@/hooks/useModuleAccess';
 import { CustomerDetailSheet } from './_components/CustomerDetailSheet';
 import { CreateCustomerModal } from './_components/CreateCustomerModal';
 import { HubSpotImportModal } from './_components/HubSpotImportModal';
@@ -57,6 +60,7 @@ interface Customer {
     email?: string | null;
     address: string | null;
     notes?: string | null;
+    registration_number?: string | null;
     tags?: string[];
     message_count?: number;
     last_contact_at?: string | null;
@@ -110,6 +114,11 @@ const PREDEFINED_TAGS = ['New', 'Lead', 'Inactive', 'Hot', 'Regular'];
 
 export default function CustomersPage() {
     const queryClient = useQueryClient();
+    // «Худалдан авагч»: гэрээнээс бүрдэх профайл — гэрээ харах эрхтэй хүнд.
+    const { can } = useModuleAccess();
+    const canViewBuyers = can('contracts');
+    const [view, setView] = useState<'crm' | 'buyers'>('crm');
+    const showBuyers = canViewBuyers && view === 'buyers';
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedTag, setSelectedTag] = useState<string | null>(null);
     const [tierFilter, setTierFilter] = useState('');
@@ -148,7 +157,7 @@ export default function CustomersPage() {
     const [merging, setMerging] = useState(false);
     const [deleting, setDeleting] = useState(false);
     const { user } = useAuth();
-    const canDeleteCustomers = !!user?.permissions?.canDelete && (user.role === 'super_admin' || user.permissions.modules.includes('customers'));
+    const canDeleteCustomers = userCanDelete(user, 'customers');
     const [mergeError, setMergeError] = useState<string | null>(null);
 
     const [editForm, setEditForm] = useState({
@@ -156,6 +165,7 @@ export default function CustomersPage() {
         phone: '',
         email: '',
         notes: '',
+        registration_number: '',
     });
 
     // Inline notes editor (separate from full edit mode)
@@ -249,6 +259,7 @@ export default function CustomersPage() {
                 phone: selectedCustomer.phone || '',
                 email: selectedCustomer.email || '',
                 notes: selectedCustomer.notes || '',
+                registration_number: selectedCustomer.registration_number || '',
             });
         }
         setEditMode(next);
@@ -510,11 +521,18 @@ export default function CustomersPage() {
                 method: 'PATCH',
                 body: JSON.stringify({
                     id: selectedCustomer.id,
-                    ...editForm,
+                    name: editForm.name,
+                    phone: editForm.phone,
+                    email: editForm.email,
+                    notes: editForm.notes,
+                    // РД-г өөрчилсөн үед л илгээнэ (багана байхгүй орчинд бусад засвар саадгүй).
+                    ...(editForm.registration_number.trim() !== (selectedCustomer.registration_number || '')
+                        ? { registration_number: editForm.registration_number.trim() || null } : {}),
                 }),
             });
             if (!res.ok) {
-                toast.error('Хадгалахад алдаа гарлаа');
+                const body = await res.json().catch(() => null) as { error?: string } | null;
+                toast.error(body?.error || 'Хадгалахад алдаа гарлаа');
                 return;
             }
             toast.success('Хадгаллаа');
@@ -644,6 +662,24 @@ export default function CustomersPage() {
                 }
             />
 
+            {canViewBuyers && (
+                <div role="tablist" aria-label="Харилцагчийн харагдац" className="mb-4 inline-flex rounded-lg bg-surface-2 p-1">
+                    {([['crm', 'Харилцагч'], ['buyers', 'Худалдан авагч']] as const).map(([key, label]) => (
+                        <button
+                            key={key}
+                            type="button"
+                            role="tab"
+                            aria-selected={view === key}
+                            onClick={() => setView(key)}
+                            className={`rounded-md px-3 py-1.5 text-sm transition-colors ${view === key ? 'bg-surface text-foreground font-medium' : 'text-muted-foreground hover:text-foreground'}`}
+                        >
+                            {label}
+                        </button>
+                    ))}
+                </div>
+            )}
+
+            {showBuyers ? <BuyersView onOpenCustomer={(id) => { setView('crm'); setDetailId(id); }} /> : (<>
             {healthQuery.error && !healthQuery.data && (
                 <Alert variant="danger" className="mb-4">
                     <AlertTitle>Харилцагчийн үзүүлэлт татахад алдаа гарлаа</AlertTitle>
@@ -777,6 +813,8 @@ export default function CustomersPage() {
                     showDensityToggle={false}
                 />
             )}
+
+            </>)}
 
             {/* HubSpot Direct Sync Modal */}
             <HubSpotSyncModal

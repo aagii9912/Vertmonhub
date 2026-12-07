@@ -2,7 +2,7 @@
 
 import { useCallback } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
-import { canAccessModule, canAccessModuleDynamic } from '@/lib/rbac';
+import { canAccessModule, canAccessModuleDynamic, canDeleteModule, canWriteModule } from '@/lib/rbac';
 
 /**
  * Навигацийн эрхийн шалгалт — sidebar, ⌘K, дээд мөрийн «+ Шинэ» нэг дүрмээр.
@@ -20,10 +20,14 @@ export function useModuleAccess() {
         },
         [role, permissions],
     );
-    // Бичих эрх: ерөнхий бичих эрх + тухайн модуль (серверийн requireModuleWrite-тэй ижил дүрэм).
+    // Бичих / устгах эрх: тухайн модулийн түвшин (серверийн requireModuleWrite / requireModuleDelete-тэй ижил дүрэм).
     const canWrite = useCallback(
-        (module: string) => role === 'super_admin' || (!!permissions?.canWrite && can(module)),
-        [role, permissions, can],
+        (module: string) => role === 'super_admin' || canWriteModule(permissions, module),
+        [role, permissions],
     );
-    return { can, canWrite, isSuperAdmin: role === 'super_admin' };
+    const canDelete = useCallback(
+        (module: string) => role === 'super_admin' || canDeleteModule(permissions, module),
+        [role, permissions],
+    );
+    return { can, canWrite, canDelete, isSuperAdmin: role === 'super_admin' };
 }

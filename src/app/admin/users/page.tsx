@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { PageHeader } from '@/components/dashboard/PageHeader';
+import { UserAccessDialog } from './UserAccessDialog';
 import { MANAGER_NAME_REQUIRED, STAFF_PHONE_ERROR, formatStaffPhone, managerNameMissing, parseStaffPhone } from '@/lib/admin/staff-profile';
 
 interface UserWithRole {
@@ -69,6 +70,7 @@ export default function AdminUsersPage() {
     const [roleChange, setRoleChange] = useState<{ user: UserWithRole; role: string; shop_id: string } | null>(null);
     const [projectEdit, setProjectEdit] = useState<{ user: UserWithRole; shopIds: string[] } | null>(null);
     const [profileEdit, setProfileEdit] = useState<ProfileEdit | null>(null);
+    const [accessUser, setAccessUser] = useState<UserWithRole | null>(null);
     const [saving, setSaving] = useState(false);
     const [deleteConfirm, setDeleteConfirm] = useState<UserWithRole | null>(null);
     const [deleting, setDeleting] = useState(false);
@@ -552,6 +554,14 @@ export default function AdminUsersPage() {
                                                     </button>
                                                 )}
                                                     <button
+                                                        onClick={() => setAccessUser(user)}
+                                                        className="px-3 py-1.5 text-xs font-medium text-brand-strong hover:bg-brand-soft rounded-lg transition-colors"
+                                                        aria-label={`${user.full_name || user.email}: бодит эрх`}
+                                                        title="Юу харж, юу хийж чадахыг харах"
+                                                    >
+                                                        Эрх
+                                                    </button>
+                                                    <button
                                                         onClick={() => setProjectEdit({ user, shopIds: (user.shops || []).map(shop => shop.id) })}
                                                         disabled={saving || !!shopError || shops.length === 0}
                                                         className="px-3 py-1.5 text-xs font-medium text-brand-strong hover:bg-brand-soft rounded-lg transition-colors disabled:opacity-50"
@@ -640,6 +650,8 @@ export default function AdminUsersPage() {
                     </DialogContent>
                 </Dialog>
             )}
+
+            {accessUser && <UserAccessDialog user={accessUser} onClose={() => setAccessUser(null)} />}
 
             {projectEdit && (
                 <Dialog open onOpenChange={open => { if (!open && !saving) setProjectEdit(null); }}>

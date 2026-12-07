@@ -1,12 +1,13 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { dataScopeRule } from '@/lib/sales/manager-identity';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Check, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Download, LayoutList, PanelRight, Plus, MoreHorizontal, GitBranch } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/contexts/AuthContext';
-import { canAccessModuleDynamic } from '@/lib/rbac';
+import { userCanWrite } from '@/lib/rbac';
 import { formatRelativeDays } from '@/lib/utils/date';
 import { openQuickCreate } from '@/lib/navigation/commandPalette';
 import { ELYSIUM_SITE_PAGE } from '@/lib/leads/landing-attribution';
@@ -44,8 +45,8 @@ function LeadsWorkspace() {
     const queueParam = search.get('queue');
     const queue = isLeadWorkQueue(queueParam) ? queueParam : undefined;
     const { user } = useAuth();
-    const canWrite = !!user?.permissions && canAccessModuleDynamic(user.permissions, 'leads') && !!user.permissions.canWrite;
-    const canAssign = canWrite && user?.role !== 'sales_manager';
+    const canWrite = userCanWrite(user, 'leads');
+    const canAssign = canWrite && !dataScopeRule(user?.role, user?.permissions?.dataScope).managerRole;
 
     const [mode, setMode] = useState<Mode>('table');
     const [view, setView] = useState<LeadView>('all');

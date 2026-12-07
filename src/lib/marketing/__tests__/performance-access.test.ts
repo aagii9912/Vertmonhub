@@ -85,7 +85,7 @@ it('finds attribution leads by name, phone or the anonymous keyword', async () =
     expect(calls).toContainEqual(['ilike', 'customer_name', '%Бат%']);
 });
 it('AI uses module permission and server shop, ignoring client shop overrides', async () => {
-    const permissions = { role: 'marketing', canWrite: false, canDelete: false, modules: [] as string[] };
+    const permissions = { role: 'marketing', canWrite: false, canDelete: false, modules: [] as string[], dataScope: null };
     expect(await executeDataTool('get_marketing_performance', {}, 'allowed', permissions, 'user')).toHaveProperty('error');
     expect(mocks.load).not.toHaveBeenCalled();
     const result = await executeDataTool('get_marketing_performance', { shopId: 'hostile' }, 'allowed', { ...permissions, modules: ['marketing-roi'] }, 'user');

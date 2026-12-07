@@ -13,6 +13,8 @@ import { resolveSalesProjectScope, type SalesProjectScope } from '@/lib/sales/pr
 import { isMissingTransfersTable } from '@/lib/services/ContractService';
 import { UpdateCustomerSchema } from '@/lib/validations/schemas';
 import { normalizePhone } from '@/lib/utils/phone';
+import { buyerRegistrationKey } from '@/lib/customers/buyers';
+import { isMissingRegistrationColumn } from '@/lib/customers/buyers-load';
 
 export async function addCustomerTag(db: SupabaseClient, shopId: string, customerId: string, tag: string) {
     const { data: customer } = await db.from('customers').select('tags').eq('id', customerId).eq('shop_id', shopId).single();
@@ -40,7 +42,7 @@ export async function removeCustomerTag(db: SupabaseClient, shopId: string, cust
 export async function updateCustomerInfo(db: SupabaseClient, shopId: string, input: unknown, actorId: string | null) {
     const parsed = UpdateCustomerSchema.safeParse(input);
     if (!parsed.success) return { error: parsed.error.issues[0]?.message || 'Харилцагчийн мэдээлэл буруу байна', status: 400 as const };
-    const { id, name, phone, email, address, notes, tags } = parsed.data;
+    const { id, name, phone, email, address, notes, tags, registration_number } = parsed.data;
     const updateData: Record<string, unknown> = {};
     if (name !== undefined) updateData.name = name;
     if (phone !== undefined) {
@@ -51,11 +53,21 @@ export async function updateCustomerInfo(db: SupabaseClient, shopId: string, inp
     if (address !== undefined) updateData.address = address || null;
     if (notes !== undefined) updateData.notes = notes;
     if (tags !== undefined) updateData.tags = tags;
+    if (registration_number !== undefined) {
+        // РД нормчилж хадгална (том үсэг, зай/зураасгүй) — гэрээний `customer_registration`-тэй тэнцүүгээр тулгана.
+        const key = registration_number?.trim() ? buyerRegistrationKey(registration_number) : null;
+        if (registration_number?.trim() && !key) return { error: 'Регистрийн дугаар буруу байна', status: 400 as const };
+        updateData.registration_number = key;
+    }
     if (!Object.keys(updateData).length) return { error: 'Засах талбар алга', status: 400 as const };
 
     const { data: customer, error } = await db.from('customers').update(updateData)
         .eq('id', id).eq('shop_id', shopId).is('deleted_at', null)
         .select().maybeSingle();
+    if (error && 'registration_number' in updateData) {
+        if (error.code === '23505') return { error: 'Энэ регистрийн дугаартай харилцагч аль хэдийн бүртгэлтэй байна', status: 409 as const };
+        if (isMissingRegistrationColumn(error)) return { error: 'РД хадгалах багана алга (migration 20261207130000 ороогүй)', status: 409 as const };
+    }
     if (error) {
         logger.error('[CustomerOps] update failed', { error });
         return { error: 'Харилцагчийг шинэчилж чадсангүй', status: 500 as const };
