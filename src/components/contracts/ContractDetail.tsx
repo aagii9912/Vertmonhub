@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useRef, useState } from 'react';
+import { userCanWrite } from '@/lib/rbac';
 import Link from 'next/link';
 import { ArrowLeft, ArrowLeftRight, Ban, CalendarPlus, Download, Plus, Check, Loader2, X, FileText, Phone, Pencil, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
@@ -48,7 +49,7 @@ const PAYABLE_CONTRACT_STATUSES = new Set(['active', 'closed']);
 export function ContractDetail({ id }: { id: string }) {
     const { user } = useAuth();
     // ContractsPage-тай ижил дүрэм (серверийн requireModuleWrite('contracts')-тэй тохирно).
-    const canWrite = user?.role === 'super_admin' || !!(user?.permissions.canWrite && user.permissions.modules.includes('contracts'));
+    const canWrite = userCanWrite(user, 'contracts');
     // Менежерийг зөвхөн хязгааргүй хэрэглэгч солино (сервер хязгаарлагдсан менежерт 403 буцаана) — «Excel импорт»-той ижил шалгуур.
     const { data: mode } = useDashboardMode();
     const canEditManager = canWrite && mode?.isManager === false;

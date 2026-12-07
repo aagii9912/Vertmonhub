@@ -29,6 +29,14 @@ const [from, to] = args.filter((arg) => /^\d{14}$/.test(arg));
 
 // Энэ хувилбаруудын оруулсны дараах шалгалт (объект бий эсэх). Бусад хувилбарт шалгалтгүй.
 const VERIFY = {
+    '20261207120000': `SELECT (SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public'
+            AND ((table_name = 'role_permissions' AND column_name = 'level') OR (table_name = 'roles' AND column_name = 'data_scope'))) = 2
+        AND (SELECT count(*) FROM pg_proc WHERE proname = 'save_role' AND pronamespace = 'public'::regnamespace) = 1
+        AND has_function_privilege('service_role', 'public.save_role(uuid, jsonb, text[], uuid, jsonb)', 'EXECUTE')
+        AND NOT has_function_privilege('authenticated', 'public.save_role(uuid, jsonb, text[], uuid, jsonb)', 'EXECUTE')
+        AND NOT has_function_privilege('anon', 'public.save_role(uuid, jsonb, text[], uuid, jsonb)', 'EXECUTE')
+        AND NOT EXISTS (SELECT 1 FROM public.role_permissions WHERE level IS NOT NULL)
+        AND NOT EXISTS (SELECT 1 FROM public.roles WHERE data_scope IS NOT NULL) AS ok`,
     '20261201120000': `SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'projects'
         AND column_name = 'barter_excluded_from_sales' AND data_type = 'boolean' AND is_nullable = 'NO' AND column_default = 'false') AS ok`,
     '20261127150000': `SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'projects'

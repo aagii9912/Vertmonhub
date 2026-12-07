@@ -1,3 +1,4 @@
+import { canDeleteModule, canWriteModule, type ModuleLevel } from '@/lib/rbac';
 /**
  * Dashboard AI туслахын data tool-уудын НЭГ бүртгэл (client-safe — SDK импортгүй).
  * Эрхийн төрөл, модуль, AUTO, «үргэлж баталгаажуулах», төслийн хүрээ зөвхөн энд
@@ -146,6 +147,38 @@ export function toolKindDenial(kind: ToolKind, perms: { canWrite: boolean; canDe
     if (kind === 'delete' && !perms.canDelete) return 'Энэ үйлдлийг хийх эрх танд алга (устгах эрх шаардлагатай).';
     if (kind === 'admin' && perms.role !== 'super_admin') return 'Энэ үйлдлийг зөвхөн super_admin хийх боломжтой.';
     return null;
+}
+
+type ToolPerms = { canWrite: boolean; canDelete: boolean; role: string; modules?: string[]; levels?: Record<string, ModuleLevel> };
+
+function requiredModules(tool: ToolName, args?: Record<string, unknown>): readonly string[] | null {
+    let required: string | readonly string[] = TOOL_CATALOG[tool].module;
+    if (tool === 'attach_file' && args) {
+        const entityType = String(args.entity_type || '');
+        if (!Object.hasOwn(ATTACHMENT_MODULE, entityType)) return null;
+        required = ATTACHMENT_MODULE[entityType as keyof typeof ATTACHMENT_MODULE];
+    }
+    return typeof required === 'string' ? [required] : required;
+}
+
+/**
+ * Tool-ийн эрхийн НЭГ шалгалт (model-д харуулах жагсаалт, executor): төрөл (`toolKindDenial`) + модулийн
+ * түвшин. Дүр нь модулийн түвшний даралттай бол бичих/устгах tool-ийг ӨӨРИЙНХ нь модулийн түвшнээр
+ * шийднэ (`canWriteModule` / `canDeleteModule`, route-уудын `requireModuleWrite`-тай ижил); даралтгүй бол
+ * дүрийн ерөнхий тугаар. Модулийн grant-ыг `canUseToolModule` тусад нь шалгана.
+ */
+export function toolAccessDenial(tool: ToolName, perms: ToolPerms, args?: Record<string, unknown>): string | null {
+    const kind = TOOL_CATALOG[tool].kind;
+    if (kind === 'read' || kind === 'admin' || perms.role === 'super_admin' || !perms.levels || !Object.keys(perms.levels).length) {
+        return toolKindDenial(kind, perms);
+    }
+    const input = { modules: perms.modules ?? [], canWrite: perms.canWrite, canDelete: perms.canDelete, levels: perms.levels };
+    const granted = (requiredModules(tool, args) ?? []).filter((module) => input.modules.includes(module));
+    if (!granted.length) return toolKindDenial(kind, perms);
+    if (granted.some((module) => kind === 'write' ? canWriteModule(input, module) : canDeleteModule(input, module))) return null;
+    return kind === 'write'
+        ? 'Энэ үйлдлийг хийх эрх танд алга (энэ модульд бичих эрх шаардлагатай).'
+        : 'Энэ үйлдлийг хийх эрх танд алга (энэ модульд устгах эрх шаардлагатай).';
 }
 
 /** Модулийн шалгалт — model-д харуулах жагсаалт ба бодит executor хоёул ашиглана. Бүртгэлгүй tool хориотой. */

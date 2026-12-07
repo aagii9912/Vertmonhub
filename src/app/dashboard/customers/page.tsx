@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type SetStateAction } from 'react';
+import { userCanDelete } from '@/lib/rbac';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/Alert';
@@ -148,7 +149,7 @@ export default function CustomersPage() {
     const [merging, setMerging] = useState(false);
     const [deleting, setDeleting] = useState(false);
     const { user } = useAuth();
-    const canDeleteCustomers = !!user?.permissions?.canDelete && (user.role === 'super_admin' || user.permissions.modules.includes('customers'));
+    const canDeleteCustomers = userCanDelete(user, 'customers');
     const [mergeError, setMergeError] = useState<string | null>(null);
 
     const [editForm, setEditForm] = useState({

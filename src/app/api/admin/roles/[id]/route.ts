@@ -24,16 +24,19 @@ export async function PATCH(
         const { id } = await params;
         const validation = validateBody(UpdateRoleSchema, await request.json());
         if (!validation.success) return validation.response;
-        const { modules, ...fields } = validation.data;
+        const { modules, levels, ...fields } = validation.data;
+        if (levels && Object.keys(levels).some((module) => !ALL_MODULES.includes(module as typeof ALL_MODULES[number])))
+            return NextResponse.json({ error: 'Танигдаагүй модуль байна' }, { status: 400 });
         if (modules?.some((module) => !ALL_MODULES.includes(module as typeof ALL_MODULES[number])))
             return NextResponse.json({ error: 'Танигдаагүй модуль байна' }, { status: 400 });
         if (modules && new Set(modules).size !== modules.length)
             return NextResponse.json({ error: 'Модуль давхар сонгогдсон байна' }, { status: 400 });
         const changed = Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
-        if (modules === undefined && Object.keys(changed).length === 0)
+        const levelChanges = levels && Object.keys(levels).length ? levels : null;
+        if (modules === undefined && !levelChanges && Object.keys(changed).length === 0)
             return NextResponse.json({ error: 'Шинэчлэх талбар алга' }, { status: 400 });
 
-        const { data: role, error } = await saveRole({ roleId: id, fields: changed, modules: modules ?? null, actorId: admin.id });
+        const { data: role, error } = await saveRole({ roleId: id, fields: changed, modules: modules ?? null, actorId: admin.id, levels: levelChanges });
         if (error) return roleSaveErrorResponse(error, 'Role шинэчлэхэд алдаа гарлаа');
         clearPermissionsCache(role.name);
 

@@ -126,7 +126,7 @@ export async function prepareAssistantRequest(req: Request): Promise<{ error: Ne
         .sort((a, b) => a.name.localeCompare(b.name, 'mn'));
 
     const uiCtx = context && typeof context === 'object' ? context : null;
-    const perms = { canWrite: permissions.canWrite, canDelete: permissions.canDelete, role: roleName, modules: permissions.modules };
+    const perms = { canWrite: permissions.canWrite, canDelete: permissions.canDelete, role: roleName, modules: permissions.modules, levels: permissions.levels, dataScope: permissions.dataScope ?? null };
     const [note, prefetched] = await Promise.all([
         Promise.resolve(buildContextNote(uiCtx)),
         prefetchContext(uiCtx, effectiveShopId, perms, resolvedUser.id),

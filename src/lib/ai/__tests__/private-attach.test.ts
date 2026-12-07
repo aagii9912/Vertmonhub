@@ -64,7 +64,7 @@ const fileId = '10000000-0000-4000-8000-000000000004';
 const projectId = '20000000-0000-4000-8000-000000000001';
 const url = privateAttachmentUrl(`${shopId}/${userId}/${fileId}.png`);
 const args = { entity_type: 'property', entity_id: 'entity-1', file_url: url, file_name: 'fixture.png', mime_type: 'image/png' };
-const perms = { role: 'sales_manager', modules: ['properties', 'ai-assistant'], canWrite: true, canDelete: false };
+const perms = { role: 'sales_manager', modules: ['properties', 'ai-assistant'], canWrite: true, canDelete: false, dataScope: null };
 beforeEach(() => {
     vi.clearAllMocks(); state.links = []; state.metadataError = null; state.insertError = null; state.scopeReadError = null; state.queries = [];
 });

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { getUserId, supabaseAdmin } from '@/lib/auth/supabase-auth';
-import { fetchRolePermissions, type RolePermissions } from '@/lib/rbac';
+import { canDeleteModule, canWriteModule, fetchRolePermissions, type RolePermissions } from '@/lib/rbac';
 
 type ResolvedPermissions = { role: string; permissions: RolePermissions };
 
@@ -99,7 +99,7 @@ export async function requireAnyModule(modules: string[]): Promise<NextResponse 
     return null;
 }
 
-/** Модулийн хандалт + бичих эрх шаардана. */
+/** Модулийн хандалт + тухайн модулийн бичих эрх шаардана (`canWriteModule`: түвшний даралт ?? дүрийн туг). */
 export async function requireModuleWrite(module: string): Promise<NextResponse | null> {
     const p = await resolvePermissions();
     if (!p) return NextResponse.json({ error: 'Нэвтрэх шаардлагатай' }, { status: 401 });
@@ -107,7 +107,7 @@ export async function requireModuleWrite(module: string): Promise<NextResponse |
     if (!p.permissions.modules.includes(module)) {
         return NextResponse.json({ error: 'Энэ хэсэгт хандах эрх танд алга' }, { status: 403 });
     }
-    if (!p.permissions.canWrite) {
+    if (!canWriteModule(p.permissions, module)) {
         return NextResponse.json({ error: 'Энэ үйлдлийг хийх эрх (бичих) танд алга' }, { status: 403 });
     }
     return null;
@@ -121,7 +121,7 @@ export async function requireModuleDelete(module: string): Promise<NextResponse 
     if (!p.permissions.modules.includes(module)) {
         return NextResponse.json({ error: 'Энэ хэсэгт хандах эрх танд алга' }, { status: 403 });
     }
-    if (!p.permissions.canDelete) {
+    if (!canDeleteModule(p.permissions, module)) {
         return NextResponse.json({ error: 'Энэ үйлдлийг хийх эрх (устгах) танд алга' }, { status: 403 });
     }
     return null;

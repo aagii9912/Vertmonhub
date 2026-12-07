@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { resolvePermissions } from '@/lib/auth/require-permission';
+import { canWriteModule } from '@/lib/rbac';
 import { getUserId } from '@/lib/auth/supabase-auth';
 import { supabaseAdmin } from '@/lib/supabase';
 import { formalManagerName, type DailyRosterEntry } from './daily-report';
@@ -15,7 +16,7 @@ import { loadDailyColleagues, loadDailyRoster, resolveDailyReportViewer, type Da
 type Permissions = NonNullable<Awaited<ReturnType<typeof resolvePermissions>>>;
 
 export const canWriteDailyReport = (permissions: Permissions) => permissions.role === 'super_admin'
-    || (permissions.permissions.canWrite && permissions.permissions.modules.includes('dashboard'));
+    || canWriteModule(permissions.permissions, 'dashboard');
 
 /** Нэвтэрсэн хэрэглэгчийн эрх, харагдац; нэвтрээгүй бол null. */
 export async function resolveDailyReportRequest(shopId: string) {

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { userCanDelete } from '@/lib/rbac';
 import { useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -27,7 +28,7 @@ export default function CalendarPage() {
     const [currentDate, setCurrentDate] = useState(new Date());
     const [editing, setEditing] = useState<ContentItem | { date: string } | null>(null);
     const writable = canWrite('marketing-roi');
-    const deletable = user?.role === 'super_admin' || (!!user?.permissions?.canDelete && writable);
+    const deletable = writable && userCanDelete(user, 'marketing-roi');
 
     const startOfMonth = ymd(new Date(currentDate.getFullYear(), currentDate.getMonth(), 1));
     const endOfMonth = ymd(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0));

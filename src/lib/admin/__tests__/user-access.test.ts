@@ -67,6 +67,18 @@ describe('buildUserAccess', () => {
             .toMatchObject({ view: false, prepare: false });
     });
 
+    it('module level and data scope settings are reflected', () => {
+        const readOnlyBoard = build({ role: 'assistant', permissions: { ...perms(['dashboard', 'daily-report']), levels: { dashboard: 'read' } } });
+        expect(readOnlyBoard.projects[0].dailyReport).toMatchObject({ view: true, prepare: false });
+        const own = build({ role: 'assistant', permissions: { ...perms(['dashboard', 'leads']), dataScope: 'own' } });
+        expect(own.projects[0].leadScope).toBe('blocked');
+        const whole = build({
+            permissions: { ...perms(['dashboard', 'leads', 'reports']), dataScope: 'project' },
+            projects: [project([{ name: 'Идэрболд', user_id: U, is_active: true }], ['Идэрболд'])],
+        });
+        expect(whole.projects[0]).toMatchObject({ leadScope: 'all', teamReports: true });
+    });
+
     it('missing role denies everything; super_admin has everything', () => {
         const missing = build({ role: 'ghost', permissions: null });
         expect(missing.roleMissing).toBe(true);

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { AlertCircle, Check, Loader2, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/Dialog';
 import type { AccessLevel, LeadScope, UserAccess } from '@/lib/admin/user-access';
+import { DATA_SCOPE_LABELS } from '@/lib/rbac';
 
 const LEVEL_LABEL: Record<AccessLevel, string> = { none: '—', read: 'Харах', write: 'Харах, засах', delete: 'Харах, засах, устгах' };
 const SCOPE_LABEL: Record<LeadScope, string> = {
@@ -58,7 +59,7 @@ export function UserAccessDialog({ user, onClose }: { user: { id: string; email:
                     <section>
                         <h3 className="font-medium">Дүр: {access.roleLabel} <span className="font-mono text-xs text-muted-foreground">{access.role}</span></h3>
                         <p className="mt-1 text-xs text-muted-foreground">
-                            Бичих: {access.canWrite ? 'тийм' : 'үгүй'} · Устгах: {access.canDelete ? 'тийм' : 'үгүй'} (дүрийн бүх модульд нэг адил үйлчилнэ)
+                            Өгөгдлийн хүрээний тохиргоо: {access.dataScope ? DATA_SCOPE_LABELS[access.dataScope] : 'хуучин дүрэм (дүрийн нэр, менежерийн бүртгэлээр)'}
                         </p>
                         <ul className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1">
                             {granted.map(item => <li key={item.module} className="flex justify-between gap-2">

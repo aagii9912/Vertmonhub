@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { userCanWrite, userCanDelete } from '@/lib/rbac';
 import { Building2, Plus, Trash2, MapPin, Layers, CreditCard, Facebook, Pencil, BarChart3, ExternalLink, Sparkles, X } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/Card';
 import { MarkdownMessage } from '@/components/ai-assistant/MarkdownMessage';
@@ -55,8 +56,8 @@ const OWN_PRICE_UNAVAILABLE = 'Нэгжийн бүртгэлд худалдаа�
 export default function CompetitorResearchPage() {
     const { user, shop } = useAuth();
     const hasModule = user?.role === 'super_admin' || !!user?.permissions.modules.includes('marketing-roi');
-    const canWrite = hasModule && !!user?.permissions.canWrite;
-    const canDelete = hasModule && !!user?.permissions.canDelete;
+    const canWrite = userCanWrite(user, 'marketing-roi');
+    const canDelete = userCanDelete(user, 'marketing-roi');
     // Алдааг хоосон жагсаалт болгож нуухгүй — доор «Дахин оролдох»-той харуулна.
     const competitorsQuery = useDashboardQuery<{ competitors?: Competitor[] }>(['competitors'], '/api/dashboard/competitors');
     const competitors = competitorsQuery.data?.competitors ?? [];

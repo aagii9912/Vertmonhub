@@ -7,7 +7,7 @@
 import { supabaseAdmin as adminClient } from '@/lib/supabase';
 import { ubDateStr, ubParts } from '@/lib/utils/date';
 import { phoneIlikePattern } from '@/lib/utils/phone';
-import { resolveManagerIdentity, resolveReportViewer } from '@/lib/sales/manager-identity';
+import { resolveManagerIdentity, resolveReportViewer, isPersonalMode, loadRoleDataScope } from '@/lib/sales/manager-identity';
 import { activityRangeError, daySpan, resolveActivityRange, type ActivityGroup, type ActivityRow } from '@/lib/sales/activity';
 import { findActivityManager, loadManagerActivity } from '@/lib/sales/activity-load';
 import { dateSchema } from '@/lib/marketing/performance';
@@ -46,7 +46,7 @@ export async function getKpiReport(shopId: string, args: Args, userId: string, p
     const month = Math.min(12, Math.max(1, Number(args.month) || now.month));
     const identity = await resolveManagerIdentity(db(), shopId, userId);
     const isAdmin = perms.role === 'admin' || perms.role === 'super_admin';
-    const isPersonal = !isAdmin && (perms.role === 'sales_manager' || identity.isManager);
+    const isPersonal = isPersonalMode(perms.role, perms.dataScope !== undefined ? perms.dataScope : await loadRoleDataScope(db(), perms.role), identity.isManager);
     const canViewOthers = !isPersonal && (isAdmin || (perms.modules || []).includes('reports'));
     const targetName = args.manager && canViewOthers ? String(args.manager) : identity.managerName;
     if (!targetName) return { error: 'Та борлуулалтын менежерийн бүртгэлд байхгүй — тайлан гаргах менежер тодорхойгүй.' };
@@ -79,7 +79,7 @@ export async function getManagerActivityTool(shopId: string, args: Args, userId:
     const rangeError = activityRangeError(from, to);
     if (rangeError) return { error: rangeError };
 
-    const viewer = await resolveReportViewer(db(), shopId, { userId, role: perms.role, modules: perms.modules });
+    const viewer = await resolveReportViewer(db(), shopId, { userId, role: perms.role, modules: perms.modules, dataScope: perms.dataScope });
     let only: string | null = null;
     if (viewer.personal || scope.projectIds !== null) {
         const entry = viewer.identity?.rosterEntry ?? null;
@@ -130,7 +130,7 @@ export async function getDailyReportTool(shopId: string, args: Args, userId: str
     if (to > today) return { error: 'Ирээдүйн өдрийн тайлан гаргахгүй' };
     if (daySpan(date, to) > DAILY_RANGE_MAX_DAYS) return { error: `Хугацаа ${DAILY_RANGE_MAX_DAYS} өдрөөс ихгүй байна` };
 
-    const viewer = await resolveDailyReportViewer(db(), shopId, { userId, role: perms.role, modules: perms.modules });
+    const viewer = await resolveDailyReportViewer(db(), shopId, { userId, role: perms.role, modules: perms.modules, dataScope: perms.dataScope });
     if ((viewer.personal && !viewer.ownManager) || scope.projectIds?.length === 0) {
         return { error: 'Та борлуулалтын менежерийн бүртгэлд холбогдоогүй — өдрийн тайлангийн менежер тодорхойгүй.' };
     }

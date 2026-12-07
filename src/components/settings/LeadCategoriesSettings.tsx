@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 import { ArrowDown, ArrowUp, Check, Pencil, Plus, Sparkles, Tags, Trash2, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/contexts/AuthContext';
-import { canAccessModuleDynamic } from '@/lib/rbac';
+import { canAccessModuleDynamic, canWriteModule, canDeleteModule } from '@/lib/rbac';
 import { useLeadCategories, type LeadCategoryRow } from '@/hooks/useLeads';
 import {
     useAddDefaultLeadCategories, useCreateLeadCategory, useDeleteLeadCategory, useLeadCategoryCounts, useReorderLeadCategories, useUpdateLeadCategory,
@@ -44,8 +44,8 @@ export function LeadCategoriesSettings() {
     const { user } = useAuth();
     const perms = user?.permissions;
     const hasSettings = !!perms && canAccessModuleDynamic(perms, 'settings');
-    const canEdit = hasSettings && !!perms?.canWrite;
-    const canDelete = hasSettings && !!perms?.canDelete;
+    const canEdit = canWriteModule(perms, 'settings');
+    const canDelete = canDeleteModule(perms, 'settings');
 
     // Алдааг доорх Alert харуулна — давхар toast гаргахгүй.
     const { data: categories = [], isLoading, isError, refetch, isFetching } = useLeadCategories({ inlineError: true });

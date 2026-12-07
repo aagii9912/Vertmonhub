@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { userCanDelete } from '@/lib/rbac';
 import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Check, ChevronRight, ImageIcon, Plus } from 'lucide-react';
@@ -64,7 +65,7 @@ export function MarketingDashboard() {
     const today = ubDateStr(now);
     const range = marketingHomeWindow(today).fetch;
     const writable = canWrite('marketing-roi');
-    const deletable = user?.role === 'super_admin' || (!!user?.permissions?.canDelete && writable);
+    const deletable = writable && userCanDelete(user, 'marketing-roi');
     const [editing, setEditing] = useState<Editing>(null);
     const [busy, setBusy] = useState<string | null>(null);
 

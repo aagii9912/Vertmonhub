@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { userCanWrite } from '@/lib/rbac';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
@@ -42,7 +43,7 @@ export default function ErpPage() {
     const allowed = user?.role === 'super_admin' || user?.permissions?.modules.includes('erp-imports');
     if (!shop) return <Spinner label="Уншиж байна…" />;
     if (!allowed) return <Alert>ERP импорт, тайлангийн эрх шаардлагатай.</Alert>;
-    return <ErpWorkspace key={`${user?.id}:${shop.id}`} userId={user?.id ?? ''} shopId={shop.id} canWrite={user?.role === 'super_admin' || !!user?.permissions?.canWrite}
+    return <ErpWorkspace key={`${user?.id}:${shop.id}`} userId={user?.id ?? ''} shopId={shop.id} canWrite={userCanWrite(user, 'erp-imports')}
         canOpenWeekly={user?.role === 'super_admin' || !!user?.permissions?.modules.includes('reports')} />;
 }
 

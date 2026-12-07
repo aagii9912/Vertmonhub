@@ -1,10 +1,9 @@
 import { NextResponse } from 'next/server';
 import { getAdminUser } from '@/lib/admin/auth';
-import { supabaseAdmin } from '@/lib/supabase';
 import { safeErrorResponse } from '@/lib/utils/safe-error';
 import { CreateRoleSchema, validateBody } from '@/lib/validations/schemas';
 import { ALL_MODULES, clearPermissionsCache } from '@/lib/rbac';
-import { roleSaveErrorResponse, saveRole } from '@/lib/admin/roles';
+import { listRoles, roleSaveErrorResponse, saveRole } from '@/lib/admin/roles';
 
 /**
  * GET /api/admin/roles
@@ -17,18 +16,13 @@ export async function GET() {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 
-        const supabase = supabaseAdmin();
-        const { data: roles, error } = await supabase
-            .from('roles')
-            .select('*, role_permissions(id, module)')
-            .order('is_system', { ascending: false })
-            .order('created_at', { ascending: true });
+        const { data: roles, error, levelsAvailable } = await listRoles();
 
         if (error) {
             return safeErrorResponse(error, 'Role жагсаалт уншихад алдаа гарлаа');
         }
 
-        return NextResponse.json({ roles: roles || [] });
+        return NextResponse.json({ roles: roles || [], levelsAvailable });
     } catch (error) {
         return safeErrorResponse(error, 'Role жагсаалт уншихад алдаа гарлаа');
     }

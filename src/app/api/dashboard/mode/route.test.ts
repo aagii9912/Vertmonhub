@@ -12,7 +12,8 @@ vi.mock('@/lib/auth/supabase-auth', () => ({
 vi.mock('@/lib/auth/require-permission', () => ({
     resolvePermissions: async () => ({ role: state.role, permissions: { modules: state.modules } }),
 }));
-vi.mock('@/lib/sales/manager-identity', () => ({
+vi.mock('@/lib/sales/manager-identity', async (original) => ({
+    ...await original<typeof import('@/lib/sales/manager-identity')>(),
     resolveManagerIdentity: async () => ({ isManager: state.isManager, managerName: state.isManager ? 'Номин' : null }),
 }));
 

@@ -1,6 +1,7 @@
 'use client';
 
 import { Suspense, useState, type ReactNode } from 'react';
+import { userCanWrite } from '@/lib/rbac';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -67,8 +68,8 @@ function MarketingReport({ initialFilter, initialTab, invalidUrl }: { initialFil
     const canRead = !!user && (user.role === 'super_admin' || user.permissions.modules.includes('marketing-roi'));
     const report = useQuery({ queryKey: ['marketing-performance', 'marketing', shop?.id, user?.id, params], enabled: !!shop?.id && canRead && validRange,
         queryFn: () => dashboardJson<Response>(`/api/marketing/performance?${params}`, { shopId: shop!.id }), retry: false });
-    const canWrite = !!user?.permissions?.canWrite && (user.role === 'super_admin' || user.permissions.modules.includes('marketing-roi'));
-    const canLead = canWrite && !!user?.permissions?.modules.includes('leads');
+    const canWrite = userCanWrite(user, 'marketing-roi');
+    const canLead = canWrite && userCanWrite(user, 'leads');
     const canAi = !!user?.permissions?.modules.includes('ai-assistant');
     async function refresh() { await cache.invalidateQueries({ queryKey: ['marketing-performance'] }); }
     async function download() {

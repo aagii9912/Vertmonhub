@@ -42,13 +42,13 @@ export function isLegacyPublicAttachmentUrl(value: string): boolean {
 export interface AttachmentAccess {
     shopId: string;
     userId: string;
-    perms: { role: string; modules?: string[] };
+    perms: { role: string; modules?: string[]; dataScope?: import('@/lib/rbac').DataScope | null };
 }
 
 /** Лидийн хавсралт нь тухайн лидийн төсөл болон хариуцагчийн эрхийг өвлөнө. */
 export async function canAccessLeadAttachmentEntity(db: SupabaseClient, leadId: string, access: AttachmentAccess): Promise<boolean> {
     if (!z.uuid().safeParse(leadId).success) return false;
-    const scope = await resolveSalesProjectScope(db, access.shopId, { userId: access.userId, role: access.perms.role });
+    const scope = await resolveSalesProjectScope(db, access.shopId, { userId: access.userId, role: access.perms.role, dataScope: access.perms.dataScope });
     const { data, error } = await applyLeadScope(db.from('leads').select('id')
         .eq('shop_id', access.shopId).eq('id', leadId).is('deleted_at', null), scope).maybeSingle();
     if (error) throw error;

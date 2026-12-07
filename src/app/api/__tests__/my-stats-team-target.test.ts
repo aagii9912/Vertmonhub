@@ -12,7 +12,8 @@ vi.mock('@/lib/sales/project-scope', () => ({
     applyLeadScope: (query: unknown) => query,
     ProjectScopeError: class extends Error {},
 }));
-vi.mock('@/lib/sales/manager-identity', () => ({
+vi.mock('@/lib/sales/manager-identity', async (original) => ({
+    ...await original<typeof import('@/lib/sales/manager-identity')>(),
     resolveManagerIdentity: async () => ({ managerName: 'Болд', isManager: false, rosterEntry: { name: 'Болд', user_id: 'user', is_active: true },
         fullName: 'Болд', roster: [{ name: 'Болд', user_id: 'user', is_active: true }], rosterEmpty: false }),
 }));

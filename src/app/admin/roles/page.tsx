@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { Plus, Trash2, Save, Loader2, X, Check, AlertCircle, Lock } from 'lucide-react';
-import { ALL_MODULES, MODULE_LABELS } from '@/lib/rbac';
+import { ALL_MODULES, DATA_SCOPES, DATA_SCOPE_LABELS, MODULE_LABELS, MODULE_LEVELS, MODULE_LEVEL_LABELS } from '@/lib/rbac';
 import { confirmToast } from '@/components/ui/Toast';
 import { Button } from '@/components/ui/Button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/Dialog';
@@ -18,7 +18,8 @@ interface Role {
     can_delete: boolean;
     can_access_admin: boolean;
     is_system: boolean;
-    role_permissions: { id: string; module: string }[];
+    data_scope?: string | null;
+    role_permissions: { id: string; module: string; level?: string | null }[];
 }
 
 export default function RolesPage() {
@@ -28,6 +29,8 @@ export default function RolesPage() {
     const pendingRoles = useRef(new Set<string>());
     const [error, setError] = useState<string | null>(null);
     const [success, setSuccess] = useState<string | null>(null);
+    /** Migration 20261207120000 хэрэглэгдсэн эсэх: үгүй бол түвшин, өгөгдлийн хүрээг тохируулахгүй. */
+    const [levelsAvailable, setLevelsAvailable] = useState(false);
 
     // New role dialog
     const [showCreate, setShowCreate] = useState(false);
@@ -45,6 +48,7 @@ export default function RolesPage() {
             const data = await res.json();
             if (res.ok) {
                 setRoles(data.roles || []);
+                setLevelsAvailable(!!data.levelsAvailable);
             } else {
                 setError(data.error || 'Дүрүүд ачаалахад алдаа гарлаа');
             }
@@ -64,7 +68,7 @@ export default function RolesPage() {
         setSaving(prev => prev.filter(id => id !== roleId));
     }
 
-    async function updateRole(roleId: string, changes: Record<string, boolean | string[]>) {
+    async function updateRole(roleId: string, changes: Record<string, boolean | string | null | string[] | Record<string, string | null>>) {
         if (!startSaving(roleId)) return;
         try {
             const res = await fetch(`/api/admin/roles/${roleId}`, {
@@ -91,6 +95,15 @@ export default function RolesPage() {
         await updateRole(roleId, { modules: currentModules.includes(module)
             ? currentModules.filter(m => m !== module)
             : [...currentModules, module] });
+    }
+
+    /** Модулийн түвшний даралт: '' = дүрийн «Бичих / Устгах» тугаар. */
+    async function setModuleLevel(roleId: string, module: string, level: string) {
+        await updateRole(roleId, { levels: { [module]: level || null } });
+    }
+
+    async function setDataScope(roleId: string, scope: string) {
+        await updateRole(roleId, { data_scope: scope || null });
     }
 
     async function updateRoleField(roleId: string, field: string, value: boolean) {
@@ -172,6 +185,12 @@ export default function RolesPage() {
     return (
         <div className="space-y-6">
             {header}
+            <p className="mb-4 max-w-3xl text-sm text-muted-foreground">
+                Модулийг чеклэвэл дүр тэр хэсгийг харна. Доорх сонголтоор модуль тус бүрт «Харах / Засах / Устгах» түвшин өгч болно; «Дүрээр» бол
+                «Бичих эрх», «Устгах эрх» мөрийн тохиргоо үйлчилнэ. «Өгөгдлийн хүрээ»: «Зөвхөн өөрийн» = өөрт оноосон лид, хувийн тайлан
+                (менежерийн бүртгэлд акаунтаараа холбогдсон байх ёстой); «Төслийн бүх» = төслийн бүх өгөгдөл. Хэрэглэгч дээрх бодит үр дүнг Хэрэглэгчид → «Эрх»-ээс шалгана.
+                {!levelsAvailable && ' Түвшин, өгөгдлийн хүрээг тохируулахын тулд өгөгдлийн сангийн шинэчлэл (20261207120000) хэрэгтэй.'}
+            </p>
 
             {/* Alerts */}
             {error && (
@@ -243,6 +262,18 @@ export default function RolesPage() {
                                                             <Check className="w-4 h-4" />
                                                         ) : null}
                                                     </button>
+                                                    {hasModule && levelsAvailable && role.name !== 'super_admin' && (
+                                                        <select
+                                                            aria-label={`${role.display_name_mn}: ${label?.mn || module} түвшин`}
+                                                            value={role.role_permissions.find(rp => rp.module === module)?.level || ''}
+                                                            disabled={isSaving}
+                                                            onChange={event => setModuleLevel(role.id, module, event.target.value)}
+                                                            className="mx-auto mt-1 block rounded border border-control bg-surface px-1 py-0.5 text-xs text-foreground disabled:opacity-50"
+                                                        >
+                                                            <option value="">Дүрээр</option>
+                                                            {MODULE_LEVELS.map(level => <option key={level} value={level}>{MODULE_LEVEL_LABELS[level]}</option>)}
+                                                        </select>
+                                                    )}
                                                 </td>
                                             );
                                         })}
@@ -262,7 +293,7 @@ export default function RolesPage() {
                             <tr className="hover:bg-surface-2/40">
                                 <td className="px-4 py-3 sticky left-0 bg-surface">
                                     <p className="text-sm font-medium text-foreground">Бичих эрх</p>
-                                    <p className="text-[11px] text-muted-foreground/70">Бүртгэл үүсгэх, засах</p>
+                                    <p className="text-[11px] text-muted-foreground/70">Бүртгэл үүсгэх, засах — модулийн түвшин «Дүрээр» үед</p>
                                 </td>
                                 {roles.map(role => (
                                     <td key={role.id} className="text-center px-3 py-3">
@@ -284,7 +315,7 @@ export default function RolesPage() {
                             <tr className="hover:bg-surface-2/40">
                                 <td className="px-4 py-3 sticky left-0 bg-surface">
                                     <p className="text-sm font-medium text-foreground">Устгах эрх</p>
-                                    <p className="text-[11px] text-muted-foreground/70">Бүртгэл устгах</p>
+                                    <p className="text-[11px] text-muted-foreground/70">Бүртгэл устгах — модулийн түвшин «Дүрээр» үед</p>
                                 </td>
                                 {roles.map(role => (
                                     <td key={role.id} className="text-center px-3 py-3">
@@ -299,6 +330,29 @@ export default function RolesPage() {
                                         >
                                             {role.can_delete && <Check className="w-4 h-4" />}
                                         </button>
+                                    </td>
+                                ))}
+                            </tr>
+                            {/* data scope */}
+                            <tr className="hover:bg-surface-2/40">
+                                <td className="px-4 py-3 sticky left-0 bg-surface">
+                                    <p className="text-sm font-medium text-foreground">Өгөгдлийн хүрээ</p>
+                                    <p className="text-xs text-muted-foreground">Лид, уулзалт, тайланд хэний өгөгдлийг харах</p>
+                                </td>
+                                {roles.map(role => (
+                                    <td key={role.id} className="text-center px-3 py-3">
+                                        {role.name === 'super_admin' || role.name === 'admin'
+                                            ? <span className="text-xs text-muted-foreground">Хязгааргүй</span>
+                                            : <select
+                                                aria-label={`${role.display_name_mn}: өгөгдлийн хүрээ`}
+                                                value={role.data_scope || ''}
+                                                disabled={!levelsAvailable || saving.includes(role.id)}
+                                                onChange={event => setDataScope(role.id, event.target.value)}
+                                                className="rounded border border-control bg-surface px-1 py-1 text-xs text-foreground disabled:opacity-50"
+                                            >
+                                                <option value="">Хуучин дүрэм</option>
+                                                {DATA_SCOPES.map(scope => <option key={scope} value={scope}>{DATA_SCOPE_LABELS[scope]}</option>)}
+                                            </select>}
                                     </td>
                                 ))}
                             </tr>

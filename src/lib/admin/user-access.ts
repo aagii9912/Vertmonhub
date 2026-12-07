@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { ALL_MODULES, MODULE_LABELS, fetchRolePermissions, type RolePermissions } from '@/lib/rbac';
+import { ALL_MODULES, MODULE_LABELS, fetchRolePermissions, moduleLevel, canWriteModule, type DataScope, type RolePermissions } from '@/lib/rbac';
 import {
-    DAILY_REPORT_MODULE, dailyReportViewerRule, matchRosterEntry, reportViewerRule, type RosterEntry,
+    DAILY_REPORT_MODULE, dataScopeRule, dailyReportViewerRule, matchRosterEntry, reportViewerRule, type RosterEntry,
 } from '@/lib/sales/manager-identity';
 
 /**
@@ -36,6 +36,8 @@ export interface UserAccess {
     roleMissing: boolean;
     canWrite: boolean;
     canDelete: boolean;
+    /** Дүрийн өгөгдлийн хүрээний тохиргоо (null = хуучин дүрэм). */
+    dataScope: DataScope | null;
     modules: Array<{ module: string; label: string; level: AccessLevel }>;
     projects: UserAccessProject[];
     issues: string[];
@@ -50,9 +52,6 @@ export interface UserAccessInput {
     projects: Array<{ shopId: string; name: string; isOwner: boolean; roster: RosterEntry[]; registeredManagers: readonly string[] }>;
 }
 
-const levelOf = (granted: boolean, permissions: RolePermissions): AccessLevel =>
-    !granted ? 'none' : permissions.canDelete ? 'delete' : permissions.canWrite ? 'write' : 'read';
-
 /** PURE: хэрэглэгчийн бодит эрхийг төсөл бүрээр. */
 export function buildUserAccess(input: UserAccessInput): UserAccess {
     const { role, userId } = input;
@@ -62,7 +61,9 @@ export function buildUserAccess(input: UserAccessInput): UserAccess {
     const granted = new Set(superAdmin ? ALL_MODULES : permissions.modules);
     const canWrite = superAdmin || permissions.canWrite;
     const canDelete = superAdmin || permissions.canDelete;
-    const effective = { ...permissions, canWrite, canDelete };
+    const effective = { modules: [...granted], canWrite, canDelete, levels: superAdmin ? undefined : permissions.levels };
+    const dataScope = permissions.dataScope ?? null;
+    const scope = dataScopeRule(role, dataScope);
     const has = (module: string) => granted.has(module);
     const issues: string[] = [];
     if (!input.permissions && !superAdmin) issues.push(`«${role}» дүр олдсонгүй эсвэл эрх нь уншигдсангүй — систем бүх хандалтыг хаана. Админ → Эрх хэсэгт дүрийг шалгана уу.`);
@@ -75,19 +76,19 @@ export function buildUserAccess(input: UserAccessInput): UserAccess {
         const registered = !!entry && project.registeredManagers.includes(entry.name);
         const ambiguous = project.roster.filter(row => row.user_id === userId).length > 1;
         const hasActiveLink = project.roster.some(row => row.user_id === userId && row.is_active);
-        const base = reportViewerRule({ role, modules: [...granted], isManager: !!entry?.is_active });
+        const base = reportViewerRule({ role, modules: [...granted], isManager: !!entry?.is_active, dataScope });
         const projectIssues: string[] = [];
 
         // `resolveSalesProjectScope`-ийн дараалал.
         let leadScope: LeadScope;
-        if (base.isAdmin) leadScope = 'all';
-        else if (role !== 'sales_manager' && !entry?.is_active && !hasActiveLink) leadScope = 'all';
+        if (scope.isAdmin || (!scope.managerRole && !scope.rosterPersonal)) leadScope = 'all';
+        else if (!scope.managerRole && !entry?.is_active && !hasActiveLink) leadScope = 'all';
         else if (!entry?.is_active || !linked) leadScope = 'blocked';
         else leadScope = registered ? 'own' : 'blocked';
 
         if (ambiguous) projectIssues.push('Акаунт нь бүртгэлийн хэд хэдэн мөртэй холбогдсон. Борлуулалтын төлөвлөгөө хэсэгт нэгийг нь үлдээнэ үү.');
         if (leadScope === 'blocked' && !ambiguous) {
-            if (!entry) projectIssues.push('Борлуулалтын менежерийн дүртэй ч энэ төслийн менежерийн бүртгэлд алга — лид харж, үүсгэж чадахгүй. «Төслүүд»-ийг дахин хадгалах, эсвэл Борлуулалтын төлөвлөгөө → «Акаунт холбох».');
+            if (!entry) projectIssues.push('Дүр нь «зөвхөн өөрийн» хүрээтэй ч энэ төслийн менежерийн бүртгэлд алга — лид харж, үүсгэж чадахгүй. «Төслүүд»-ийг дахин хадгалах, эсвэл Борлуулалтын төлөвлөгөө → «Акаунт холбох».');
             else if (!linked) projectIssues.push(`Бүртгэлийн «${entry.name}» мөр нэрээр таарсан ч акаунттай холбогдоогүй — лид харахгүй. Борлуулалтын төлөвлөгөө → «Акаунт холбох».`);
             else if (!entry.is_active) projectIssues.push(`Бүртгэлийн «${entry.name}» мөр идэвхгүй — лид харахгүй. Борлуулалтын төлөвлөгөө хэсэгт идэвхжүүлнэ үү.`);
             else projectIssues.push(`«${entry.name}» энэ төсөлд менежерээр бүртгэгдээгүй — лид харахгүй. Борлуулалтын төлөвлөгөө хэсэгт төслийг нь онооно уу.`);
@@ -97,13 +98,14 @@ export function buildUserAccess(input: UserAccessInput): UserAccess {
         const daily = dailyReportViewerRule(base, { ownManager, modules: [...granted] });
         const dailyOpen = has('dashboard');
         const view = dailyOpen && daily.canViewTeam;
-        const prepare = view && canWrite;
+        const dailyWrite = superAdmin || canWriteModule(effective, 'dashboard');
+        const prepare = view && dailyWrite;
         let reason: string;
         if (!dailyOpen) reason = '«Хянах самбар» модуль алга';
         else if (!daily.canViewTeam) reason = base.personal
             ? 'Төсөлдөө бүртгэлтэй, акаунтаараа холбогдсон идэвхтэй менежер биш. Дүрд нь «Өдрийн тайлан бэлтгэх» эрх өгч болно.'
             : 'Дүрд «Өдрийн тайлан бэлтгэх» эсвэл «Аналитик» эрх алга';
-        else if (!canWrite) reason = 'Харна. Тоо оруулахад дүрийн «бичих» эрх хэрэгтэй';
+        else if (!dailyWrite) reason = 'Харна. Тоо оруулахад «Хянах самбар» модулийн бичих эрх хэрэгтэй';
         else if (superAdmin) reason = 'Супер админ';
         else if (daily.ownManager) reason = 'Төсөлдөө бүртгэлтэй менежер (ээлжийн менежер)';
         else if (daily.preparer) reason = '«Өдрийн тайлан бэлтгэх» эрхээр';
@@ -123,8 +125,8 @@ export function buildUserAccess(input: UserAccessInput): UserAccess {
         role,
         roleLabel: superAdmin && !input.permissions ? 'Супер Админ' : permissions.displayNameMN || role,
         roleMissing: !input.permissions && !superAdmin,
-        canWrite, canDelete,
-        modules: ALL_MODULES.map(module => ({ module, label: MODULE_LABELS[module]?.mn || module, level: levelOf(has(module), effective) })),
+        canWrite, canDelete, dataScope,
+        modules: ALL_MODULES.map(module => ({ module, label: MODULE_LABELS[module]?.mn || module, level: moduleLevel(effective, module) ?? 'none' })),
         projects,
         issues,
     };

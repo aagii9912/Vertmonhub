@@ -63,6 +63,8 @@ export async function POST(req: Request) {
             canDelete: permissions.canDelete,
             role: roleName,
             modules: permissions.modules,
+            levels: permissions.levels,
+            dataScope: permissions.dataScope ?? null,
         };
 
         // RBAC-г executeDataTool дотор дахин шалгана. confirm=true → бодит үйлдэл.
