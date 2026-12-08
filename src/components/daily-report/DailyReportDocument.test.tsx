@@ -138,10 +138,11 @@ describe('DailyReportDocument', () => {
         const tone = (cell: Element) => cell.className.match(/bg-chart-\d\/\d+/)?.[0] ?? null;
         const [top, sub] = container.querySelectorAll('thead tr');
         expect([...top.children].map(tone)).toEqual([null, null, 'bg-chart-1/15', 'bg-chart-1/15', 'bg-chart-4/15', 'bg-chart-2/15', 'bg-chart-2/15', 'bg-chart-2/15', 'bg-chart-2/25']);
-        expect([...sub.children].map(tone)).toEqual(['bg-chart-4/15', 'bg-chart-4/15']);
+        // Дэд гарчиг: чатын суваг (нил ягаан), «Захиалагч»-ийн Шинэ / Бусад (уулзалт, ногоон).
+        expect([...sub.children].map(tone)).toEqual(['bg-chart-4/15', 'bg-chart-4/15', 'bg-chart-2/15', 'bg-chart-2/15']);
         const table = within(screen.getByRole('region', { name: 'Менежерийн үзүүлэлт' }));
         const total = table.getByRole('rowheader', { name: 'Нийт' }).closest('tr')!;
-        expect([...total.children].map(tone)).toEqual([null, 'bg-chart-1/25', 'bg-chart-1/25', 'bg-chart-4/25', 'bg-chart-4/25', 'bg-chart-2/25', 'bg-chart-2/25', 'bg-chart-2/25', 'bg-chart-2/25']);
+        expect([...total.children].map(tone)).toEqual([null, 'bg-chart-1/25', 'bg-chart-1/25', 'bg-chart-4/25', 'bg-chart-4/25', 'bg-chart-2/25', 'bg-chart-2/25', 'bg-chart-2/25', 'bg-chart-2/25', 'bg-chart-2/25']);
         // «Нийт уулзалт» багана тод бичигтэй, уулзалтын өнгөтэй.
         const own = table.getByRole('rowheader', { name: 'Р. Чанцалдулам' }).closest('tr')!.lastElementChild!;
         expect(own.className).toContain('bg-chart-2/15');
