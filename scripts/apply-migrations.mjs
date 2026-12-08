@@ -29,6 +29,18 @@ const [from, to] = args.filter((arg) => /^\d{14}$/.test(arg));
 
 // Энэ хувилбаруудын оруулсны дараах шалгалт (объект бий эсэх). Бусад хувилбарт шалгалтгүй.
 const VERIFY = {
+    '20261208120000': `SELECT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.property_viewings'::regclass
+            AND conname = 'property_viewings_meeting_type_check' AND pg_get_constraintdef(oid) LIKE '%existing_buyer_new%')
+        AND (SELECT count(*) = 1 FROM pg_constraint WHERE conrelid = 'public.property_viewings'::regclass AND contype = 'c'
+            AND pg_get_constraintdef(oid) LIKE '%meeting_type%')
+        AND (SELECT count(*) = 3 FROM pg_proc WHERE pronamespace = 'public'::regnamespace
+            AND proname IN ('create_scoped_sales_viewing', 'update_scoped_sales_viewing', 'record_daily_report_meeting')
+            AND prosrc LIKE '%existing_buyer_new%')
+        AND pg_get_viewdef('public.meeting_monthly_summary'::regclass) LIKE '%existing_buyer_new%'
+        AND (SELECT array_to_string(reloptions, ',') ~ 'security_invoker=(on|true)' FROM pg_class WHERE oid = 'public.meeting_monthly_summary'::regclass)
+        AND NOT has_function_privilege('anon', 'public.create_scoped_sales_viewing(uuid,uuid,uuid,text,uuid[],jsonb)', 'EXECUTE')
+        AND NOT has_function_privilege('authenticated', 'public.update_scoped_sales_viewing(uuid,uuid,uuid,text,uuid[],jsonb)', 'EXECUTE')
+        AND NOT has_function_privilege('authenticated', 'public.record_daily_report_meeting(uuid,uuid,text,uuid[],text,date,jsonb)', 'EXECUTE') AS ok`,
     '20261207120000': `SELECT (SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public'
             AND ((table_name = 'role_permissions' AND column_name = 'level') OR (table_name = 'roles' AND column_name = 'data_scope'))) = 2
         AND (SELECT count(*) FROM pg_proc WHERE proname = 'save_role' AND pronamespace = 'public'::regnamespace) = 1

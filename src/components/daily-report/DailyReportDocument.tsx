@@ -261,8 +261,13 @@ function PendingMeetings({ items, actions, titleOf }: {
     );
 }
 
-/** Хүснэгтийн баганын гарчиг: «Шинэ уулзалт»; бусад төрөл товч нэрээрээ (Давтан, Захиалагч, Ангилаагүй). */
+/** Хүснэгтийн баганын гарчиг: «Шинэ уулзалт»; бусад төрөл товч нэрээрээ (Давтан, Ангилаагүй). */
 const MEETING_COLUMN_LABEL: Partial<Record<string, string>> = { new_customer: 'Шинэ уулзалт' };
+/**
+ * «Захиалагч» нь «Чат» шиг дэд баганатай — Шинэ / Бусад (Mandala Garden-ий хүсэлт, эзэмшигчийн шийдвэр 2026-12-08:
+ * менежер уулзалт бүртгэхдээ сонгоно; хуучин `existing_buyer` уулзалт «Бусад»). «Нийт уулзалт» хоёуланг нь агуулна.
+ */
+const BUYER_COLUMN_LABEL: Partial<Record<string, string>> = { existing_buyer_new: 'Шинэ', existing_buyer: 'Бусад' };
 
 interface TeamColumn {
     /** Үзүүлэлт (`call.l1.new`, `chat.page`) эсвэл уулзалтын төрөл. */
@@ -279,15 +284,26 @@ interface TeamGroup { key: string; label: string; hint?: string; split: boolean;
 function teamGroups(report: DailyReport): TeamGroup[] {
     const entered = (group: string, row: DailyGridRow): TeamColumn => ({ key: row.key, name: `${group} · ${row.label}`, row, entered: true });
     const [onlyChat] = report.chats.rows;
+    const buyers = report.meetings.rows.filter(row => BUYER_COLUMN_LABEL[row.key]);
     return [
         ...report.lines.map(line => ({ key: `line.${line.key}`, label: line.label, split: line.categories.length > 0, columns: line.rows.map(row => entered(line.label, row)) })),
         ...(report.chats.rows.length ? [{
             key: 'chats', label: 'Чат', hint: report.chats.rows.length === 1 ? onlyChat.label : undefined,
             split: report.chats.rows.length > 1, columns: report.chats.rows.map(row => entered('Чат', row)),
         }] : []),
-        ...report.meetings.rows.map(row => {
+        ...report.meetings.rows.flatMap((row): TeamGroup[] => {
+            const buyer = BUYER_COLUMN_LABEL[row.key];
+            if (buyer) {
+                return row !== buyers[0] ? [] : [{
+                    key: 'meeting.buyer', label: 'Захиалагч', split: true,
+                    columns: buyers.map(item => {
+                        const label = BUYER_COLUMN_LABEL[item.key]!;
+                        return { key: item.key, name: `Захиалагч · ${label}`, row: { ...item, label }, entered: false };
+                    }),
+                }];
+            }
             const label = MEETING_COLUMN_LABEL[row.key] ?? row.label;
-            return { key: `meeting.${row.key}`, label, split: false, columns: [{ key: row.key, name: label, row, entered: false }] };
+            return [{ key: `meeting.${row.key}`, label, split: false, columns: [{ key: row.key, name: label, row, entered: false }] }];
         }),
     ];
 }

@@ -58,7 +58,7 @@ describe('get_daily_report AI tool', () => {
             { line: 'Төслийн утас · 77862222', total: 4, byManager: { 'М. Хонгорзул': 4 } },
             { line: 'Менежерийн дуудлага', total: 0, byManager: {} },
         ]);
-        expect(result.meetings).toEqual({ total: 1, byType: [{ type: 'Шинэ', count: 0 }, { type: 'Давтан', count: 1 }, { type: 'Захиалагч', count: 0 }] });
+        expect(result.meetings).toEqual({ total: 1, byType: [{ type: 'Шинэ', count: 0 }, { type: 'Давтан', count: 1 }, { type: 'Захиалагч · шинэ', count: 0 }, { type: 'Захиалагч · бусад', count: 0 }] });
         expect(result.missingManagers).toEqual(['Чанцалдулам.Раднаа']);
         expect(result.pendingMeetings).toBe(1);
         expect(result.newLeads).toEqual({ total: 4, byManager: { 'М. Хонгорзул': 3, 'Р. Чанцалдулам': 1 }, bySource: [{ source: 'Утас', count: 2 }, { source: 'Facebook Ads', count: 2 }] });

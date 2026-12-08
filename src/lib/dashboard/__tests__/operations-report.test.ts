@@ -188,17 +188,18 @@ describe('operations meetings and product breakdown', () => {
         const report = buildOperationsReport({ ...base, viewings: [
             viewing({ scheduled_at: '2026-08-31T16:00:00Z' }), // September 1 in UB
             viewing({ scheduled_at: '2026-09-30T15:59:59.999Z', meeting_type: 'repeat_customer' }),
-            viewing({ meeting_type: 'existing_buyer' }), viewing({ meeting_type: null }),
+            viewing({ meeting_type: 'existing_buyer' }), viewing({ meeting_type: 'existing_buyer_new' }), viewing({ meeting_type: null }),
             viewing({ meeting_type: 'legacy_type' }), viewing({ status: 'scheduled' }),
             viewing({ status: 'cancelled' }), viewing({ status: 'no_show' }), viewing({ status: null }),
             viewing({ scheduled_at: '2026-08-31T15:59:59Z' }), viewing({ scheduled_at: '2026-09-30T16:00:00Z' }),
             viewing({ deleted_at: now }),
         ] });
-        expect(report.meetings).toMatchObject({ count: 9, completed: 5, newCustomer: 1, repeatCustomer: 1, existingBuyer: 1,
+        // «Захиалагч» = шинэ + бусад (2026-12-08).
+        expect(report.meetings).toMatchObject({ count: 10, completed: 6, newCustomer: 1, repeatCustomer: 1, existingBuyer: 2,
             unclassified: 2, scheduled: 1, cancelled: 1, noShow: 1, unknownStatus: 1, classificationAvailable: true });
         expect(report.meetings?.basis).toContain('давхардалгүй хүний тоо биш');
         const text = formatOperationsReportText({ ...report, shopName: 'Тест' });
-        expect(text).toContain('Болсон уулзалтын бүртгэл: 5');
+        expect(text).toContain('Болсон уулзалтын бүртгэл: 6');
         expect(text).toContain('төрөл тодорхойгүй 2');
     });
 
@@ -209,7 +210,7 @@ describe('operations meetings and product breakdown', () => {
         expect(report.meetings).toMatchObject({ completed: 1, unclassified: 1, classificationAvailable: false });
         const text = formatOperationsReportText({ ...report, shopName: 'Тест' });
         expect(text).toContain('төрлийн ангилал системд хараахан нэвтрээгүй');
-        expect(text).toContain('шинэ харилцагч — · давтан — · худалдан авагч —');
+        expect(text).toContain('шинэ харилцагч — · давтан — · захиалагч —');
     });
 
     it('reconciles products to the same valid dated contracts and preserves unknown/custom types', () => {

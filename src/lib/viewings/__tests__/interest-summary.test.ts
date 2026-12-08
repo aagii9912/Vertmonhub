@@ -38,7 +38,7 @@ describe('buildMeetingInterestSummary', () => {
             { label: '50%', meetings: 1, sharePct: 25 },
         ]);
         expect(report.byModelAndCondition[0]).toEqual({ model: 'Б2 A · 58 м² · 2 өрөө', paymentCondition: '30%', meetings: 2 });
-        expect(report.byMeetingType).toEqual([{ type: 'Шинэ', meetings: 4 }, { type: 'Давтан', meetings: 1 }, { type: 'Захиалагч', meetings: 1 }]);
+        expect(report.byMeetingType).toEqual([{ type: 'Шинэ', meetings: 4 }, { type: 'Давтан', meetings: 1 }, { type: 'Захиалагч · бусад', meetings: 1 }]);
         expect(report.notes.join(' ')).toContain('2 уулзалтад сонирхсон загвар бүртгэгдээгүй');
         expect(report.notes.join(' ')).toContain('1 уулзалтад төлбөрийн нөхцөл сонгоогүй');
         expect(report.notes.join(' ')).toContain('загвар тэнцүү');

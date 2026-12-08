@@ -6,6 +6,7 @@ import { quoteViewingSelection, loadViewingPricingConditions } from '@/lib/sales
 import { loadViewingOptions } from '@/lib/viewings/options';
 import { ViewingInterestsSchema, viewingSelectionText, type ViewingInterest } from '@/lib/viewings/interests';
 import { prepareViewingInterests } from '@/lib/viewings/prepare';
+import { MEETING_TYPES } from '@/lib/viewings/labels';
 import { soleShopProjectId } from '@/lib/projects/shop-project';
 import { updateViewing } from '@/lib/services/ViewingService';
 import { listReferralSources, resolveReferralSource, isMissingReferralSchema, REFERRAL_UNAVAILABLE } from '@/lib/sales/referral-sources-store';
@@ -46,7 +47,7 @@ const EditSchema = z.object({
     viewing_id: z.guid(), interests: ViewingInterestsSchema.optional(),
     agent_notes: z.string().trim().max(4000).nullable().optional(),
     customer_feedback: z.string().trim().max(4000).nullable().optional(),
-    meeting_type: z.enum(['new_customer', 'repeat_customer', 'existing_buyer']).optional(),
+    meeting_type: z.enum(MEETING_TYPES).optional(),
     /** «Сэжим (хаанаас ирсэн)»-ийн нэр; null/'' = цэвэрлэх. */
     referral_source: z.string().trim().max(200).nullable().optional(),
 }).strict().refine(row => Object.keys(row).length > 1, 'Өөрчлөх мэдээлэл оруулна уу');

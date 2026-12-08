@@ -5,8 +5,9 @@
  *
  * Эх сурвалж — ТААМАГЛАХГҮЙ:
  *  • Уулзалт = property_viewings `completed` (устгаагүй), уулзалтын УБ өдрөөр, `sales_manager_name`-ээр
- *    (менежерийн KPI-тай ижил дүрэм). Төрөл: Шинэ / Давтан / Захиалагч (`meeting_type`), төрөлгүй хуучин
- *    мөр «Ангилаагүй». Тэмдэглэл нь уулзалтын `agent_notes` + `customer_feedback`. Гараар засахгүй.
+ *    (менежерийн KPI-тай ижил дүрэм). Төрөл: Шинэ / Давтан / Захиалагч · шинэ / Захиалагч · бусад (`meeting_type`;
+ *    «Захиалагч»-ийг 2026-12-08-нд задалсан — хуучин `existing_buyer` «бусад»), төрөлгүй хуучин мөр «Ангилаагүй».
+ *    Тэмдэглэл нь уулзалтын `agent_notes` + `customer_feedback`. Гараар засахгүй.
  *  • Утасны шугамын дуудлага, чат = менежерүүдийн өдөр бүр оруулсан тоо (`daily_report_counts`).
  *    CallPro-гийн экспорт менежерээр задрахгүй, хотын дугаарын ихэнх дуудлага лид болдоггүй тул CRM-ийн
  *    лидийн дуудлагаас (lead_activities) гаргахгүй. Оруулаагүй нүд хоосон (`null`) — 0 биш.
@@ -401,7 +402,8 @@ const MEETING_KINDS: MeetingKind[] = [...MEETING_TYPES, 'unclassified'];
 const meetingKind = (type: string | null): MeetingKind => (type && (MEETING_TYPES as string[]).includes(type) ? type as MeetingType : 'unclassified');
 const meetingLabel = (kind: MeetingKind) => (kind === 'unclassified' ? 'Ангилаагүй' : MEETING_TYPE_META[kind].short);
 const MEETING_HEADING: Record<MeetingKind, string> = {
-    new_customer: 'Шинэ уулзалт', repeat_customer: 'Давтан уулзалт', existing_buyer: 'Захиалагч', unclassified: 'Ангилаагүй',
+    new_customer: 'Шинэ уулзалт', repeat_customer: 'Давтан уулзалт', existing_buyer_new: 'Захиалагч · шинэ', existing_buyer: 'Захиалагч · бусад',
+    unclassified: 'Ангилаагүй',
 };
 const clean = (value: string | null | undefined, max = 300) => {
     const text = (value ?? '').replace(/\s+/g, ' ').trim();

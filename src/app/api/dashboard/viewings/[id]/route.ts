@@ -8,6 +8,7 @@ import { resolveSalesProjectScope } from '@/lib/sales/project-scope';
 import { withRoute } from '@/lib/api/route';
 import { ViewingInterestsSchema } from '@/lib/viewings/interests';
 import { AdvancePaymentTermPatchSchema, RemainderPaymentTermPatchSchema } from '@/lib/viewings/payment-terms';
+import { MEETING_TYPES } from '@/lib/viewings/labels';
 
 const PatchSchema = z.object({
     status: z.enum(['scheduled', 'completed', 'cancelled', 'no_show']).optional(),
@@ -18,7 +19,7 @@ const PatchSchema = z.object({
     /** Үр дүнгийн дараа лидийн дараагийн холбоо барих цаг (заавал биш) */
     next_followup_at: z.string().datetime({ offset: true }).nullable().optional(),
     property_id: z.guid().nullable().optional(),
-    meeting_type: z.enum(['new_customer', 'repeat_customer', 'existing_buyer']).optional(),
+    meeting_type: z.enum(MEETING_TYPES).optional(),
     interests: ViewingInterestsSchema.optional(),
     /** «Сэжим (хаанаас ирсэн)» — төслийн жагсаалтын id; null = цэвэрлэх (засварт заавал биш). */
     referral_source_id: z.guid().nullable().optional(),

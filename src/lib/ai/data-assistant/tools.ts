@@ -8,6 +8,7 @@
 import { SPEND_CHANNELS } from '@/lib/marketing/budget';
 import { ACTIVE_STATUSES, LEAD_STATUSES, SOURCES } from '@/lib/leads/labels';
 import { NEW_LEADS_SECTION_ENABLED } from '@/lib/dashboard/daily-report';
+import { MEETING_TYPE_META, MEETING_TYPES } from '@/lib/viewings/labels';
 
 const SchemaType = { OBJECT: 'object', STRING: 'string', NUMBER: 'number', INTEGER: 'integer', BOOLEAN: 'boolean', ARRAY: 'array' } as const;
 const viewingSelectionProperties = {
@@ -19,6 +20,11 @@ const viewingSelectionProperties = {
 const viewingInterestsParameter = { type: SchemaType.ARRAY, maxItems: 20, description: 'Сонирхсон байрны сонголтууд; хоосон массив бол цэвэрлэнэ', items: {
     type: SchemaType.OBJECT, properties: viewingSelectionProperties, required: ['block', 'model', 'area_sqm', 'floor'], additionalProperties: false,
 } };
+/** Уулзалтын төрлийн код ба монгол нэр (`lib/viewings/labels.ts`; «Захиалагч · шинэ / бусад» — эзэмшигч 2026-12-08). */
+const MEETING_TYPE_PARAMETER = {
+    type: SchemaType.STRING, enum: MEETING_TYPES,
+    description: MEETING_TYPES.map(type => `${type} = ${MEETING_TYPE_META[type].label}`).join('; '),
+};
 
 export interface ToolDefinition {
     name: string;
@@ -318,7 +324,7 @@ const readDefinitions: ToolDefinition[] = [
     },
     {
         name: 'get_daily_report',
-        description: `Төслийн багийн «Өдрийн тайлан» (Mandala Garden, Elysium-ийн загвар): төслийн болон менежерийн утсанд ирсэн дуудлага, чат (менежерүүдийн оруулсан тоо), болсон уулзалт (Шинэ/Давтан/Захиалагч, тэмдэглэлтэй), ${NEW_LEADS_SECTION_ENABLED ? 'тухайн өдөр бүртгэгдсэн шинэ лидийн тоо (менежер, эх үүсвэрээр), ' : ''}тоо оруулаагүй менежер, «Тайлан хийж гүйцэтгэсэн». plainText нь мессенжерт хуулахад бэлэн. Төсөлдөө бүртгэлтэй менежер багийн бүх мэдээллийг харж, ээлжээр тайлангаа нэгтгэнэ. «Сарын/7 хоногийн дуудлагын нийт, үр дүн» асуултад date + to-оор нэгтгэ (жишээ «10-р сарын дуудлага» → тухайн оны date=YYYY-10-01, to=YYYY-10-31).`,
+        description: `Төслийн багийн «Өдрийн тайлан» (Mandala Garden, Elysium-ийн загвар): төслийн болон менежерийн утсанд ирсэн дуудлага, чат (менежерүүдийн оруулсан тоо), болсон уулзалт (Шинэ/Давтан/Захиалагч · шинэ/Захиалагч · бусад, тэмдэглэлтэй), ${NEW_LEADS_SECTION_ENABLED ? 'тухайн өдөр бүртгэгдсэн шинэ лидийн тоо (менежер, эх үүсвэрээр), ' : ''}тоо оруулаагүй менежер, «Тайлан хийж гүйцэтгэсэн». plainText нь мессенжерт хуулахад бэлэн. Төсөлдөө бүртгэлтэй менежер багийн бүх мэдээллийг харж, ээлжээр тайлангаа нэгтгэнэ. «Сарын/7 хоногийн дуудлагын нийт, үр дүн» асуултад date + to-оор нэгтгэ (жишээ «10-р сарын дуудлага» → тухайн оны date=YYYY-10-01, to=YYYY-10-31).`,
         parameters: { type: SchemaType.OBJECT, properties: {
             date: { type: SchemaType.STRING, description: 'Өдөр YYYY-MM-DD (default: өнөөдөр, УБ); «өчигдрийн тайлан» бол өчигдрийн огноо. Мужид эхлэх өдөр' },
             to: { type: SchemaType.STRING, description: 'Огнооны мужаар нэгтгэх бол дуусах өдөр YYYY-MM-DD («энэ 7 хоногийн өдрийн тайлан»); нэг өдөрт орхи. Хамгийн ихдээ 92 хоног' } } }
@@ -610,7 +616,7 @@ const writeDefinitions: ToolDefinition[] = [
                 customer_name: { type: SchemaType.STRING, description: 'Харилцагчийн нэр (лийдтэй холбоход)' },
                 customer_phone: { type: SchemaType.STRING, description: 'Харилцагчийн утас (нэр давхардвал ялгахад)' },
                 lead_id: { type: SchemaType.STRING, description: 'Лийдийн ID (байвал)' },
-                meeting_type: { type: SchemaType.STRING, enum: ['new_customer', 'repeat_customer', 'existing_buyer'] },
+                meeting_type: MEETING_TYPE_PARAMETER,
                 walk_in: { type: SchemaType.BOOLEAN, description: 'Талбай дээр ирсэн бол true; scheduled_at шаардахгүй' },
                 anonymous: { type: SchemaType.BOOLEAN, description: 'Нэр хэлээгүй харилцагч; утас заавал' },
                 interests: viewingInterestsParameter,
@@ -627,7 +633,7 @@ const writeDefinitions: ToolDefinition[] = [
             agent_notes: { type: [SchemaType.STRING, 'null'], description: 'Тэмдэглэл (чөлөөт текст)' },
             referral_source: { type: [SchemaType.STRING, 'null'], description: 'Сэжим (хаанаас ирсэн): get_viewing_options-ийн referral_sources-оос яг нэр; null = цэвэрлэх' },
             customer_feedback: { type: [SchemaType.STRING, 'null'] },
-            meeting_type: { type: SchemaType.STRING, enum: ['new_customer', 'repeat_customer', 'existing_buyer'] },
+            meeting_type: MEETING_TYPE_PARAMETER,
         }, required: ['viewing_id'], additionalProperties: false },
     },
     {

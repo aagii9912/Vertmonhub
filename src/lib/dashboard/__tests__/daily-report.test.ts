@@ -153,7 +153,7 @@ describe('buildDailyReport', () => {
 
         expect(report.meetings.total).toBe(3);
         expect(report.meetings.byManager).toEqual({ 'Ариунбилэг.Нямхүү': 0, 'Чанцалдулам.Раднаа': 1, 'Хонгорзул.Мөнхгэрэл': 2 });
-        expect(report.meetings.groups.map(group => [group.heading, group.count])).toEqual([['Шинэ уулзалт', 3], ['Давтан уулзалт', 0], ['Захиалагч', 0]]);
+        expect(report.meetings.groups.map(group => [group.heading, group.count])).toEqual([['Шинэ уулзалт', 3], ['Давтан уулзалт', 0], ['Захиалагч · шинэ', 0], ['Захиалагч · бусад', 0]]);
         expect(report.meetings.groups[0].items.map(item => item.text)).toEqual([
             'Бат — Б2-58м2 10-30%; үлдэгдэл банк',
             'Сараа — Б1-89м2 бартер эсвэл УХН',
@@ -173,7 +173,8 @@ describe('buildDailyReport', () => {
         expect(report.filled).toEqual(['Чанцалдулам.Раднаа']);
         expect(report.missing).toEqual(['Ариунбилэг.Нямхүү', 'Хонгорзул.Мөнхгэрэл']);
         expect(report.managers.at(-1)).toMatchObject({ name: '', title: 'Оноогдоогүй' });
-        expect(report.meetings.rows.map(row => [row.label, row.total])).toEqual([['Шинэ', 0], ['Давтан', 0], ['Захиалагч', 1], ['Ангилаагүй', 1]]);
+        // 2026-12-08-аас өмнөх `existing_buyer` мөр «Захиалагч · бусад»-д орно.
+        expect(report.meetings.rows.map(row => [row.label, row.total])).toEqual([['Шинэ', 0], ['Давтан', 0], ['Захиалагч · шинэ', 0], ['Захиалагч · бусад', 1], ['Ангилаагүй', 1]]);
         expect(report.meetings.total).toBe(2);
         expect(report.meetings.byManager['']).toBe(1);
     });
@@ -384,7 +385,8 @@ describe('formatDailyReportText', () => {
             '2. Сараа — Б1-89м2 бартер эсвэл УХН',
             '3. Дорж — Эмийн сан үйлчилгээний талбай Б2 блокоос 60 орчим мкв',
             'Давтан уулзалт - 0',
-            'Захиалагч - 0',
+            'Захиалагч · шинэ - 0',
+            'Захиалагч · бусад - 0',
             '',
             'Тайлан хийж гүйцэтгэсэн: М. Хонгорзул',
         ].join('\n'));
