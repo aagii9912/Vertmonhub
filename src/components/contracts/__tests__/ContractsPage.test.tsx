@@ -199,6 +199,7 @@ describe('ContractsPage — tiles and header', () => {
     it('offers the import and the plan only to users who can use them', () => {
         const { unmount } = render(<ContractsPage />);
         expect(link('Excel импорт')).toHaveAttribute('href', '/dashboard/contracts/import');
+        expect(link('Орлого импорт')).toHaveAttribute('href', '/dashboard/contracts/payments-import');
         expect(link('Төлөвлөгөөний биелэлт')).toHaveAttribute('href', '/dashboard/reports/plan');
         expect(link('Гэрээ үүсгэх')).toHaveAttribute('href', '/dashboard/contracts/generate');
         unmount();
@@ -215,6 +216,7 @@ describe('ContractsPage — tiles and header', () => {
         render(<ContractsPage />);
         expect(link('Excel импорт')).toBeNull();
         expect(link('Гэрээ үүсгэх')).toBeNull();
+        expect(link('Орлого импорт')).toBeNull();
     });
 
     it('hides «Excel импорт» from a restricted sales manager even with both write grants (the server answers 403)', () => {
@@ -224,6 +226,8 @@ describe('ContractsPage — tiles and header', () => {
         render(<ContractsPage />);
         expect(link('Excel импорт')).toBeNull();
         expect(link('Гэрээ үүсгэх')).toHaveAttribute('href', '/dashboard/contracts/generate');
+        // Орлого импорт нь «Төлбөр бүртгэх»-тэй ижил эрх (contracts бичих) — сервер ч мөн адил зөвшөөрнө.
+        expect(link('Орлого импорт')).toHaveAttribute('href', '/dashboard/contracts/payments-import');
     });
 
     it('downloads either export and lets the server name the file', async () => {

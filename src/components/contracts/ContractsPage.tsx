@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { AlertCircle, CalendarX2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Download, FilePlus2, FileUp, FileX2, Target } from 'lucide-react';
+import { AlertCircle, Banknote, CalendarX2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Download, FilePlus2, FileUp, FileX2, Target } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { formatMNT, formatMNTShort } from '@/lib/utils/currency';
@@ -186,6 +186,8 @@ function ContractsWorkspace({ initialFilter }: { initialFilter: string | null })
                 primaryAction={canCreate && <Button href="/dashboard/contracts/generate"><FilePlus2 />Гэрээ үүсгэх</Button>}
                 secondaryActions={<>
                     {canImport && <Button variant="secondary" href="/dashboard/contracts/import"><FileUp />Excel импорт</Button>}
+                    {/* «Орлого импорт» (2026-12-08) — гэрээний «Төлбөр бүртгэх»-тэй ижил эрх (`contracts` бичих). */}
+                    {canCreate && <Button variant="secondary" href="/dashboard/contracts/payments-import"><Banknote />Орлого импорт</Button>}
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                             <Button variant="ghost" isLoading={exporting} title="Төслийн бүх гэрээг татна"><Download />Excel татах<ChevronDown className="size-3.5" /></Button>
