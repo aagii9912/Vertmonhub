@@ -1,16 +1,25 @@
 import { ubDateStr, ubParts } from '@/lib/utils/date';
 import type { Tone } from '@/lib/leads/labels';
 
-export type MeetingType = 'new_customer' | 'repeat_customer' | 'existing_buyer';
+export type MeetingType = 'new_customer' | 'repeat_customer' | 'existing_buyer_new' | 'existing_buyer';
 export type ViewingStatus = 'scheduled' | 'completed' | 'cancelled' | 'no_show';
 
-/** `short` — өдрийн тайлангийн (багийн загвар) нэр: Шинэ / Давтан / Захиалагч. */
+/**
+ * `short` — өдрийн тайлангийн (багийн загвар) нэр: Шинэ / Давтан / Захиалагч · шинэ / Захиалагч · бусад. Энэ дараалал
+ * маягт, тайлангийн баганын дараалал. «Захиалагч»-ийг «Чат» шиг «Шинэ» / «Бусад» болгон задлав (Mandala Garden-ий хүсэлт,
+ * эзэмшигчийн шийдвэр 2026-12-08: менежер уулзалт бүртгэхдээ сонгоно). Хуучин уулзалт `existing_buyer` хэвээр тул
+ * «Захиалагч · бусад»-д тоологдоно — мөрийг дахин бичихгүй. Утгын жагсаалтыг DB шалгадаг (migration 20261208120000).
+ */
 export const MEETING_TYPE_META: Record<MeetingType, { label: string; short: string; tone: Tone }> = {
-    new_customer:    { label: 'Шинэ харилцагч', short: 'Шинэ',      tone: 'info' },
-    repeat_customer: { label: 'Давтан',          short: 'Давтан',    tone: 'info' },
-    existing_buyer:  { label: 'Худалдан авагч',  short: 'Захиалагч', tone: 'success' },
+    new_customer:       { label: 'Шинэ харилцагч',    short: 'Шинэ',              tone: 'info' },
+    repeat_customer:    { label: 'Давтан',             short: 'Давтан',            tone: 'info' },
+    existing_buyer_new: { label: 'Захиалагч · шинэ',  short: 'Захиалагч · шинэ',  tone: 'success' },
+    existing_buyer:     { label: 'Захиалагч · бусад', short: 'Захиалагч · бусад', tone: 'success' },
 };
 export const MEETING_TYPES = Object.keys(MEETING_TYPE_META) as MeetingType[];
+/** «Захиалагч» бүл (шинэ + бусад): төрлөөр нэгтгэдэг тайлан хоёуланг нэг «Захиалагч» гэж тоолно. */
+export const BUYER_MEETING_TYPES: readonly MeetingType[] = ['existing_buyer_new', 'existing_buyer'];
+export const isBuyerMeeting = (type: string | null | undefined): boolean => !!type && (BUYER_MEETING_TYPES as readonly string[]).includes(type);
 
 export const VIEWING_STATUS_META: Record<ViewingStatus, { label: string; tone: Tone }> = {
     scheduled: { label: 'Товлосон',  tone: 'pending' },

@@ -15,6 +15,8 @@ const dailyTeam = readFileSync('supabase/migrations/20261019120000_daily_report_
 const migration = readFileSync('supabase/migrations/20261023151000_sales_referral_sources.sql', 'utf8');
 // 20261113120000 хоёр viewing RPC-г дахин тодорхойлдог тул энэ схем дээр хамт шалгана.
 const paymentTerms = readFileSync('supabase/migrations/20261113120000_viewing_payment_terms.sql', 'utf8');
+// 20261208120000 гурван уулзалтын RPC-г дахин тодорхойлж, meeting_type-д «Захиалагч · шинэ» нэмнэ.
+const buyerNew = readFileSync('supabase/migrations/20261208120000_meeting_type_existing_buyer_new.sql', 'utf8');
 
 // Supabase-ийн default privilege (шинэ хүснэгт, функц anon/authenticated-д нээлттэй) + RPC-ийн хүрдэг баганууд.
 const prerequisites = `
@@ -36,7 +38,7 @@ const prerequisites = `
         shop_id uuid NOT NULL REFERENCES public.shops(id) ON DELETE CASCADE,
         project_id uuid REFERENCES public.projects(id) ON DELETE SET NULL,
         status public.lead_status NOT NULL DEFAULT 'new', source varchar(50) DEFAULT 'messenger',
-        customer_name varchar(255), customer_phone varchar(50), sales_manager_name text,
+        customer_name varchar(255), customer_phone varchar(50), sales_manager_name text, financing_intent varchar(30),
         last_contact_at timestamptz, next_followup_at timestamptz, viewing_scheduled_at timestamptz, deleted_at timestamptz,
         created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now());
     CREATE TABLE public.properties(id uuid PRIMARY KEY, shop_id uuid, project_id uuid, name text, deleted_at timestamptz);
@@ -287,3 +289,56 @@ it('20261113120000: viewing RPCs store payment-term codes, reject malformed ones
     } finally { await db.close(); }
 });
 
+it('20261208120000: «Захиалагч · шинэ» passes the column check and the three meeting RPCs; old buyer meetings stay and count with it', async () => {
+    const db = await setup();
+    try {
+        await db.exec(paymentTerms);
+        // Migration-ээс өмнө: хуучин «Захиалагч» мөр бий, шинэ утгыг багана татгалзана.
+        await db.query(`INSERT INTO public.property_viewings(shop_id, scheduled_at, status, meeting_type) VALUES ($1, now(), 'completed', 'existing_buyer')`, [shop]);
+        await expect(db.query(`INSERT INTO public.property_viewings(shop_id, scheduled_at, meeting_type) VALUES ($1, now(), 'existing_buyer_new')`, [shop]))
+            .rejects.toMatchObject(code('23514'));
+        await db.exec(buyerNew);
+        await db.exec(buyerNew); // Дахин ажиллуулж болно.
+        expect((await db.query<{ ok: boolean }>(migrationVerifyQuery('20261208120000'))).rows[0].ok).toBe(true);
+
+        await db.exec('SET ROLE service_role');
+        const lead = (await db.query<{ id: string }>(`INSERT INTO public.leads(shop_id, project_id, customer_name, customer_phone, status, sales_manager_name)
+            VALUES ($1, $2, 'Болд', '99112233', 'new', 'Бат') RETURNING id`, [shop, garden])).rows[0].id;
+        const create = async (meetingType: string) => (await db.query<{ result: { id: string } }>(
+            'SELECT public.create_scoped_sales_viewing($1,$2,$3,$4,$5,$6) AS result',
+            [shop, lead, batUser, 'Бат', [garden], JSON.stringify({ project_id: garden, walk_in: true, meeting_type: meetingType })])).rows[0].result;
+        const update = async (id: string, meetingType: string) => db.query('SELECT public.update_scoped_sales_viewing($1,$2,$3,$4,$5,$6)',
+            [shop, id, batUser, 'Бат', [garden], JSON.stringify({ meeting_type: meetingType })]);
+        const day = (await db.query<{ day: string }>(`SELECT ((now() - interval '2 days') AT TIME ZONE 'Asia/Ulaanbaatar')::date::text AS day`)).rows[0].day;
+        let phone = 99112240;
+        const record = async (meetingType: string) => (await db.query<{ result: { viewing_id: string } }>(
+            `SELECT public.record_daily_report_meeting(p_shop_id => $1::uuid, p_user_id => $2::uuid, p_actor_name => 'Бат',
+                p_actor_project_ids => $3::uuid[], p_manager_name => 'Бат', p_report_date => $4::date, p_input => $5::jsonb) AS result`,
+            [shop, batUser, [garden], day, JSON.stringify({ project_id: garden, customer_name: 'Сараа', customer_phone: String(phone++),
+                meeting_type: meetingType, scheduled_at: `${day}T10:00:00+08:00` })])).rows[0].result;
+        const typeOf = async (id: string) => (await db.query<{ meeting_type: string }>('SELECT meeting_type FROM public.property_viewings WHERE id = $1', [id])).rows[0].meeting_type;
+
+        const created = await create('existing_buyer_new');
+        expect(await typeOf(created.id)).toBe('existing_buyer_new');
+        await update(created.id, 'existing_buyer');
+        expect(await typeOf(created.id)).toBe('existing_buyer');
+        await update(created.id, 'existing_buyer_new');
+        expect(await typeOf(created.id)).toBe('existing_buyer_new');
+        const recorded = await record('existing_buyer_new');
+        expect(await typeOf(recorded.viewing_id)).toBe('existing_buyer_new');
+
+        // Танигдахгүй төрөл гурван RPC-д ч, шууд бичилтэд ч орохгүй.
+        for (const bad of ['buyer_new', 'existing_buyer_other', 'EXISTING_BUYER_NEW']) {
+            await expect(create(bad)).rejects.toMatchObject(code('22023'));
+            await expect(update(created.id, bad)).rejects.toMatchObject(code('22023'));
+            await expect(record(bad)).rejects.toMatchObject(code('22023'));
+        }
+        await expect(db.query(`UPDATE public.property_viewings SET meeting_type = 'buyer_new' WHERE id = $1`, [created.id])).rejects.toMatchObject(code('23514'));
+
+        // Хуучин мөр хэвээр; «Уулзалтын тайлан»-гийн «Захиалагч» хоёр утгыг хамт тоолно.
+        expect((await db.query(`SELECT meeting_type, count(*)::int AS n FROM public.property_viewings GROUP BY meeting_type ORDER BY meeting_type`)).rows)
+            .toEqual([{ meeting_type: 'existing_buyer', n: 1 }, { meeting_type: 'existing_buyer_new', n: 2 }]);
+        expect((await db.query(`SELECT sum(existing_buyer)::int AS buyers, sum(total_meetings)::int AS total FROM public.meeting_monthly_summary WHERE shop_id = $1`, [shop])).rows)
+            .toEqual([{ buyers: 3, total: 3 }]);
+    } finally { await db.close(); }
+});

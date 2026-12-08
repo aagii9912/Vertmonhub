@@ -4,6 +4,7 @@ import { unitCategoryLabel } from '@/lib/inventory/labels';
 import { getLeadWorkQueues } from '@/lib/leads/work-queue';
 import { formatMNT } from '@/lib/utils/currency';
 import { ubDateStr, ubMonthRange } from '@/lib/utils/date';
+import { isBuyerMeeting, MEETING_TYPES } from '@/lib/viewings/labels';
 import {
     isMonthlySalesCount, MONTHLY_SALES_LABELS, MONTHLY_SALES_METRICS, MonthlySalesBlocksSchema, monthlySalesAttainment,
     type MonthlySalesField, type MonthlySalesMonth,
@@ -255,13 +256,14 @@ export function buildOperationsReport(input: {
     }
     const periodViewings = input.viewings?.filter(v => !v.deleted_at && within(ubDateStr(new Date(v.scheduled_at))));
     const completedViewings = periodViewings?.filter(v => v.status === 'completed');
-    const classifiedTypes = ['new_customer', 'repeat_customer', 'existing_buyer'];
+    const classifiedTypes: readonly string[] = MEETING_TYPES;
     const meetings = periodViewings && completedViewings ? {
         count: periodViewings.length,
         completed: completedViewings.length,
         newCustomer: completedViewings.filter(v => v.meeting_type === 'new_customer').length,
         repeatCustomer: completedViewings.filter(v => v.meeting_type === 'repeat_customer').length,
-        existingBuyer: completedViewings.filter(v => v.meeting_type === 'existing_buyer').length,
+        // «Захиалагч» бүл: шинэ + бусад (хуучин `existing_buyer`) — эзэмшигчийн шийдвэр 2026-12-08.
+        existingBuyer: completedViewings.filter(v => isBuyerMeeting(v.meeting_type)).length,
         unclassified: completedViewings.filter(v => !classifiedTypes.includes(v.meeting_type || '')).length,
         scheduled: periodViewings.filter(v => v.status === 'scheduled').length,
         cancelled: periodViewings.filter(v => v.status === 'cancelled').length,
@@ -346,7 +348,7 @@ export function formatOperationsReportText(report: OperationsReport): string {
         ...(contracts.undatedCount ? [undatedContractsHint(contracts.undatedCount)] : []),
         ...(contracts.byProduct || []).map(product => `  ${product.label}: ${product.count} гэрээ · бүртгэлтэй дүн ${formatMNT(product.value)}${product.missingAmounts ? ` · дүн дутуу ${product.missingAmounts}` : ''}`),
         ...(meetings ? [
-            `Болсон уулзалтын бүртгэл: ${meetings.completed} · шинэ харилцагч ${meetings.classificationAvailable ? meetings.newCustomer : '—'} · давтан ${meetings.classificationAvailable ? meetings.repeatCustomer : '—'} · худалдан авагч ${meetings.classificationAvailable ? meetings.existingBuyer : '—'} · төрөл тодорхойгүй ${meetings.unclassified}`,
+            `Болсон уулзалтын бүртгэл: ${meetings.completed} · шинэ харилцагч ${meetings.classificationAvailable ? meetings.newCustomer : '—'} · давтан ${meetings.classificationAvailable ? meetings.repeatCustomer : '—'} · захиалагч ${meetings.classificationAvailable ? meetings.existingBuyer : '—'} · төрөл тодорхойгүй ${meetings.unclassified}`,
             `Тайлант хугацааны товлосон уулзалт: хүлээгдэж буй ${meetings.scheduled} · цуцалсан ${meetings.cancelled} · ирээгүй ${meetings.noShow} · төлөв тодорхойгүй ${meetings.unknownStatus}`,
             meetings.basis,
             ...(!meetings.classificationAvailable ? ['Уулзалтын төрлийн ангилал системд хараахан нэвтрээгүй. Болсон уулзалтыг төрөл тодорхойгүйгээр харуулав.'] : []),

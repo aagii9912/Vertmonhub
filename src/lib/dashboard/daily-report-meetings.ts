@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { DailyReportDateSchema } from '@/lib/dashboard/daily-report';
 import { ubDateStr, ubLocalToIso } from '@/lib/utils/date';
 import { normalizePhone } from '@/lib/utils/phone';
+import { MEETING_TYPES } from '@/lib/viewings/labels';
 
 /** Бүртгэлтэй менежер өнөөдрөөс хойш хэдэн өдрийн өмнөх уулзалтыг бүртгэж/тэмдэглэж болох. */
 export const DAILY_MEETING_BACKDATE_DAYS = 7;
@@ -29,7 +30,7 @@ export const DailyMeetingRecordSchema = z.object({
     date: DailyReportDateSchema,
     /** Уулзалтыг хэний нэр дээр бүртгэх — төслийн идэвхтэй менежерийн бүртгэлийн нэр. */
     manager: ManagerSchema,
-    meeting_type: z.enum(['new_customer', 'repeat_customer', 'existing_buyer']).default('new_customer'),
+    meeting_type: z.enum(MEETING_TYPES).default('new_customer'),
     /** УБ-ийн цаг «HH:mm»; заагаагүй бол өнөөдөр = одоо, өнгөрсөн өдөр = 12:00. */
     time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Цаг буруу байна').nullish(),
     customer_phone: z.string().trim().max(30).refine(value => !!dailyMeetingPhone(value), 'Утасны дугаараа бүтнээр оруулна уу'),

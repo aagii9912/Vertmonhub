@@ -19,6 +19,7 @@ import { formalManagerName } from '@/lib/dashboard/daily-report';
 import { isMissingReferralSchema, REFERRAL_UNAVAILABLE, resolveReferralSource } from '@/lib/sales/referral-sources-store';
 import type { ReferralSource } from '@/lib/sales/referral-sources';
 import { AdvancePaymentTermSchema, RemainderPaymentTermSchema } from '@/lib/viewings/payment-terms';
+import { MEETING_TYPES, type MeetingType } from '@/lib/viewings/labels';
 
 export interface Actor {
     userId: string | null;
@@ -34,7 +35,7 @@ export interface ViewingPatch {
     interest_level?: number | null;
     next_followup_at?: string | null;
     property_id?: string | null;
-    meeting_type?: 'new_customer' | 'repeat_customer' | 'existing_buyer';
+    meeting_type?: MeetingType;
     interests?: ViewingInterestInput[];
     /** «Сэжим (хаанаас ирсэн)»; null = цэвэрлэх. Засварт заавал биш. */
     referral_source_id?: string | null;
@@ -56,7 +57,7 @@ export const CreateViewingSchema = z.object({
     anonymous: z.boolean().default(false),
     property_id: z.guid().nullish(),
     scheduled_at: z.string().datetime({ offset: true }).nullish(),
-    meeting_type: z.enum(['new_customer', 'repeat_customer', 'existing_buyer']).default('new_customer'),
+    meeting_type: z.enum(MEETING_TYPES).default('new_customer'),
     notes: z.string().trim().max(4000).nullish(),
     walk_in: z.boolean().default(false),
     interest_level: z.number().int().min(1).max(5).nullish(),

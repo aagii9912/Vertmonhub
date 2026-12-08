@@ -111,6 +111,7 @@ describe('DailyReportDocument', () => {
                 { id: 'm1', manager: CHAN, type: 'new_customer', customer: 'Бат', property: null, notes: null, feedback: null, scheduled_at: '2026-10-19T02:00:00.000Z' },
                 { id: 'm2', manager: CHAN, type: 'existing_buyer', customer: 'Сараа', property: null, notes: null, feedback: null, scheduled_at: '2026-10-19T04:00:00.000Z' },
                 { id: 'm3', manager: KHON, type: 'new_customer', customer: 'Дулмаа', property: null, notes: null, feedback: null, scheduled_at: '2026-10-19T05:00:00.000Z' },
+                { id: 'm4', manager: KHON, type: 'existing_buyer_new', customer: 'Номин', property: null, notes: null, feedback: null, scheduled_at: '2026-10-19T06:00:00.000Z' },
             ],
         }));
         const { container } = render(<DailyReportDocument report={report} />);
@@ -119,12 +120,14 @@ describe('DailyReportDocument', () => {
         expect([...top.children].map(cell => cell.textContent)).toEqual(['Дугаар', 'Менежер', '7786', '8888/9008', 'Чат', 'Шинэ уулзалт', 'Давтан', 'Захиалагч', 'Нийт уулзалт']);
         expect(top.children[3].getAttribute('colspan')).toBe('2');
         expect(top.children[4].getAttribute('title')).toBe('Менежерийн чат');
-        expect([...sub.children].map(cell => cell.textContent)).toEqual(['Шинэ', 'Захиалагч, давтан']);
+        // «Захиалагч» Чат шиг дэд баганатай (2026-12-08): Шинэ = existing_buyer_new, Бусад = existing_buyer (хуучин мөр ч).
+        expect(top.children[7].getAttribute('colspan')).toBe('2');
+        expect([...sub.children].map(cell => cell.textContent)).toEqual(['Шинэ', 'Захиалагч, давтан', 'Шинэ', 'Бусад']);
         const cells = (name: string) => [...table.getByRole('rowheader', { name }).closest('tr')!.children].map(cell => cell.textContent);
-        expect(cells('Р. Чанцалдулам')).toEqual(['1', 'Р. Чанцалдулам', '4', '3', '', '', '1', '', '1', '2']);
-        expect(cells('М. Хонгорзул')).toEqual(['2', 'М. Хонгорзул', '0', '', '', '5', '1', '', '', '1']);
-        // Нийт: оруулсан тооны нийлбэр; хэн ч оруулаагүй багана хоосон (0 биш), уулзалт системээс тул тоо.
-        expect(cells('Нийт')).toEqual(['Нийт', '4', '3', '', '5', '2', '0', '1', '3']);
+        expect(cells('Р. Чанцалдулам')).toEqual(['1', 'Р. Чанцалдулам', '4', '3', '', '', '1', '', '', '1', '2']);
+        expect(cells('М. Хонгорзул')).toEqual(['2', 'М. Хонгорзул', '0', '', '', '5', '1', '', '1', '', '2']);
+        // Нийт: оруулсан тооны нийлбэр; хэн ч оруулаагүй багана хоосон (0 биш), уулзалт системээс тул тоо; «Нийт уулзалт» хоёр захиалагчийг багтаана.
+        expect(cells('Нийт')).toEqual(['Нийт', '4', '3', '', '5', '2', '0', '1', '1', '4']);
         expect(screen.queryByRole('region', { name: 'Товч дүгнэлт' })).toBeNull();
         expect(screen.queryByText(/дуудлага ирсэн/)).toBeNull();
         expect(screen.queryByRole('textbox', { name: /тайлбар/ })).toBeNull();
@@ -151,14 +154,14 @@ describe('DailyReportDocument', () => {
         }} />);
         const total = [...within(screen.getByRole('region', { name: 'Менежерийн үзүүлэлт' })).getByRole('rowheader', { name: 'Нийт' }).closest('tr')!.children].map(cell => cell.textContent);
         // Төслийн утас 7 + 2, Менежерийн дуудлага хоосон, Пэйж FB 2, Хувь чат хоосон, уулзалт 1 шинэ.
-        expect(total).toEqual(['Нийт', '9', '', '2', '', '1', '0', '0', '1']);
+        expect(total).toEqual(['Нийт', '9', '', '2', '', '1', '0', '0', '0', '1']);
     });
 
     it('adds an unassigned row only when a held meeting has no manager', () => {
         const meetings = [{ id: 'm9', manager: null, type: 'repeat_customer', customer: 'Нэргүй', property: null, notes: null, feedback: null, scheduled_at: '2026-10-19T02:00:00.000Z' }];
         render(<DailyReportDocument report={buildDailyReport(input({ meetings }))} />);
         const row = within(screen.getByRole('region', { name: 'Менежерийн үзүүлэлт' })).getByRole('rowheader', { name: 'Оноогдоогүй' }).closest('tr')!;
-        expect([...row.children].map(cell => cell.textContent)).toEqual(['', 'Оноогдоогүй', '', '', '', '', '', '1', '', '1']);
+        expect([...row.children].map(cell => cell.textContent)).toEqual(['', 'Оноогдоогүй', '', '', '', '', '', '1', '', '', '1']);
         cleanup();
         render(<DailyReportDocument report={buildDailyReport(input({ leads: [{ manager: null, source: 'website' }] }))} />);
         expect(within(screen.getByRole('region', { name: 'Менежерийн үзүүлэлт' })).queryByRole('rowheader', { name: 'Оноогдоогүй' })).toBeNull();

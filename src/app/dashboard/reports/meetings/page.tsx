@@ -67,7 +67,7 @@ export default function MeetingsReportPage() {
         { key: 'total_meetings', header: 'Нийт', align: 'right', cell: (m) => <span className="tabular-nums font-medium text-foreground">{m.total_meetings}</span> },
         { key: 'new_customer', header: 'Шинэ', align: 'right', cell: (m) => <span className="tabular-nums text-status-success">{m.new_customer}</span> },
         { key: 'repeat_customer', header: 'Давтан', align: 'right', cell: (m) => <span className="tabular-nums text-foreground">{m.repeat_customer}</span> },
-        { key: 'existing_buyer', header: 'Худ. авагч', align: 'right', cell: (m) => <span className="tabular-nums text-foreground">{m.existing_buyer}</span> },
+        { key: 'existing_buyer', header: 'Захиалагч', align: 'right', cell: (m) => <span className="tabular-nums text-foreground">{m.existing_buyer}</span> },
         { key: 'completed', header: 'Дуусгасан', align: 'right', cell: (m) => <span className="tabular-nums text-muted-foreground">{m.completed}</span> },
         { key: 'fin_bank_loan', header: 'Банк', align: 'right', cell: (m) => <span className="tabular-nums text-muted-foreground">{m.fin_bank_loan}</span> },
         { key: 'fin_cash', header: 'Бэлэн', align: 'right', cell: (m) => <span className="tabular-nums text-muted-foreground">{m.fin_cash}</span> },
@@ -102,7 +102,7 @@ export default function MeetingsReportPage() {
                 <StatTile label="Нийт уулзалт" value={t?.total ?? 0} icon={<CalendarDays className="w-4 h-4" />} accent="info" helper={`${t?.completed ?? 0} дуусгасан`} />
                 <StatTile label="Шинэ харилцагч" value={t?.new_customer ?? 0} icon={<UserPlus className="w-4 h-4" />} accent="success" />
                 <StatTile label="Давтан" value={t?.repeat_customer ?? 0} icon={<Repeat className="w-4 h-4" />} accent="brand" />
-                <StatTile label="Худалдан авагч" value={t?.existing_buyer ?? 0} icon={<KeyRound className="w-4 h-4" />} accent="warning" />
+                <StatTile label="Захиалагч" value={t?.existing_buyer ?? 0} icon={<KeyRound className="w-4 h-4" />} accent="warning" />
             </StatBar>
 
             {/* Financing channel breakdown */}

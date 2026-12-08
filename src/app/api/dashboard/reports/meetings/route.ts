@@ -7,7 +7,8 @@ import { logger } from '@/lib/utils/logger';
 // ============================================
 // GET /api/dashboard/reports/meetings
 // Сарын уулзалтын нэгтгэл (төрөл + санхүүжилтийн суваг)
-// meeting_monthly_summary view дээр
+// meeting_monthly_summary view дээр. `existing_buyer` = «Захиалагч» бүл: шинэ + бусад
+// (migration 20261208120000-аас хойш view хоёр утгыг хамт тоолно; эзэмшигчийн шийдвэр 2026-12-08).
 // ============================================
 export async function GET() {
     try {
