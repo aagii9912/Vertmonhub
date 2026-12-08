@@ -16,6 +16,8 @@ const state = vi.hoisted(() => ({
     rpc: vi.fn(),
     tables: {} as Record<string, Row[]>,
     tableErrors: {} as Record<string, { code: string; message: string }>,
+    /** Шууд await хийсэн уншилтын алдаа («Суваг»-ын баганын шалгалт) — range/maybeSingle-д нөлөөлөхгүй. */
+    awaitErrors: {} as Record<string, { code: string; message: string }>,
 }));
 
 vi.mock('@/lib/auth/require-permission', () => ({
@@ -49,6 +51,8 @@ vi.mock('@/lib/supabase', () => ({
                 not: (column: string) => { filters.push(row => row[column] !== null && row[column] !== undefined); return query; },
                 range: async (from: number, to: number) => { const r = result(); return r.error ? r : { data: r.data!.slice(from, to + 1), error: null }; },
                 maybeSingle: async () => { const r = result(); return r.error ? r : { data: r.data![0] ?? null, error: null }; },
+                then: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
+                    Promise.resolve(state.awaitErrors[table] ? { data: null, error: state.awaitErrors[table] } : result()).then(resolve, reject),
             };
             return query;
         },
@@ -101,6 +105,7 @@ beforeEach(() => {
     state.userId = 'user-1';
     state.project = 'project-1';
     state.tableErrors = {};
+    state.awaitErrors = {};
     state.scope.mockResolvedValue({ projectIds: null, managerName: null });
     state.rpc.mockResolvedValue({ data: { ok: true, replayed: false, import_id: 'import-1', inserted: 1, updated: 2, summary: { inserted: 1, updated: 2 } }, error: null });
     state.tables = {
@@ -293,6 +298,31 @@ describe('POST /api/dashboard/contracts/import — preview and commit', () => {
         expect((await response.json()).error).toContain('migration');
         state.tableErrors = { property_contracts: { code: '42703', message: 'column property_contracts.overdue_amount does not exist' } };
         expect((await preview()).status).toBe(503);
+    });
+
+    it('previews the «Суваг» of new contracts, and explains (503) a channel file before the migration', async () => {
+        const columns = [...CONTRACT_LIST_COLUMNS, 'Суваг'];
+        const rows = [hubRow({ 'Суваг': 'Пропертис' }), FILE_ROWS[1], { ...FILE_ROWS[2], 'Суваг': ' бартер ' }];
+        const body = await (await preview(await fileOf(rows, 'HUB data.xlsx', columns))).json();
+        expect(body.extraColumns).toContain('Суваг');
+        // Бүртгэлтэй гэрээ (Б1-16)-ний суваг өөрчлөгдөхгүй — зөвхөн шинэ Б2-231.
+        expect(body.inserts).toEqual([expect.objectContaining({ label: 'Б2-231', channel: 'barter' })]);
+        expect(body.counts).toMatchObject({ insert: 1, update: 2 });
+
+        state.awaitErrors.property_contracts = { code: '42703', message: 'column property_contracts.contract_channel does not exist' };
+        const missing = await preview(await fileOf(rows, 'HUB data.xlsx', columns));
+        expect(missing.status).toBe(503);
+        expect((await missing.json()).error).toContain('«Суваг»');
+        // Шинэ гэрээнд суваг хоосон бол багана шалгахгүй — migration-гүй ч оруулж болно.
+        const blank = await preview(await fileOf([FILE_ROWS[0], FILE_ROWS[1], { ...FILE_ROWS[2], 'Суваг': '' }], 'HUB data.xlsx', columns));
+        expect(blank.status).toBe(200);
+        expect(state.rpc).not.toHaveBeenCalled();
+    });
+
+    it('fails the file on an unknown «Суваг» word', async () => {
+        const response = await preview(await fileOf([hubRow({ 'Суваг': 'Онлайн' })], 'HUB data.xlsx', [...CONTRACT_LIST_COLUMNS, 'Суваг']));
+        expect(response.status).toBe(400);
+        expect((await response.json()).errors).toEqual(['Мөр 2: «Суваг» «Онлайн» танигдсангүй (Бартер / Пропертис)']);
     });
 
     it('hashes exactly the canonical plan of the report date, ops and stored rows', async () => {

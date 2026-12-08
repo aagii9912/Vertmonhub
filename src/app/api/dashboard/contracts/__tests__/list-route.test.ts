@@ -112,8 +112,8 @@ beforeEach(() => {
     state.previousHolderIds = [];
     state.tables = {
         property_contracts: [
-            contract('1', { overdue_amount: 2_000_000, overdue_as_of: '2026-10-22', payment_condition: 'Тусгай' }),
-            contract('2', { overdue_amount: 0, overdue_as_of: '2026-10-22', block_name: 'Б2', unit_label: 'Б2-2' }),
+            contract('1', { overdue_amount: 2_000_000, overdue_as_of: '2026-10-22', payment_condition: 'Тусгай', contract_channel: 'barter' }),
+            contract('2', { overdue_amount: 0, overdue_as_of: '2026-10-22', block_name: 'Б2', unit_label: 'Б2-2', contract_channel: 'properties' }),
             contract('3', { contract_status: 'cancelled', total_price: 50_000_000, overdue_amount: 0, overdue_as_of: '2026-10-22' }),
             contract('4', { contract_date: null, order_date: null, product_type: 'parking', legacy_unit_number: '110', overdue_days: 12 }),
             contract('5', { overdue_amount: 700_000, overdue_as_of: '2026-09-30', contract_status: 'closed', paid_amount: 100_000_000, balance: 0 }),
@@ -173,8 +173,24 @@ describe('GET /api/dashboard/contracts', () => {
         ['notInLatest=1', ['4', '5', '6']],
         ['from=2026-10-01&to=2026-10-01', ['1', '2', '3', '5']],
         ['search=110', ['4']],
+        // «Суваг» (2026-12-08): none = тодорхойгүй (хуучин гэрээ, NULL); танигдаагүй утгыг үл тооно.
+        ['contractChannel=barter', ['1']],
+        ['contractChannel=properties', ['2']],
+        ['contractChannel=none', ['3', '4', '5', '6']],
+        ['contractChannel=Бартер', ['1', '2', '3', '4', '5', '6']],
     ])('filters %s', async (query, expected) => {
         expect(ids((await list(`page=1&pageSize=25&${query}`)).body)).toEqual(expected);
+    });
+
+    it('explains a «Суваг» filter before the migration (503) but keeps other column errors generic', async () => {
+        state.errors.property_contracts = { code: '42703', message: 'column property_contracts.contract_channel does not exist' };
+        const missing = await list('page=1&pageSize=25&contractChannel=barter');
+        expect(missing.response.status).toBe(503);
+        expect(missing.body.error).toContain('migration 20261208130000');
+        state.errors.property_contracts = { code: '57014', message: 'timeout' };
+        const other = await list('page=1&pageSize=25&contractChannel=barter');
+        expect(other.response.status).toBe(500);
+        expect(other.body.error).toBe('Гэрээ татахад алдаа гарлаа');
     });
 
     it('finds a transferred contract by its previous holder', async () => {

@@ -14,7 +14,7 @@ import {
     type ContractRow, type PaymentRow,
 } from '@/hooks/useContracts';
 import { useDashboardMode } from '@/hooks/useDashboardMode';
-import { CONTRACT_STATUS_META, CONTRACT_TRANSFER_KIND_META, PAYMENT_STATUS_META, PAYMENT_METHOD_LABEL } from '@/lib/contracts/labels';
+import { CONTRACT_STATUS_META, CONTRACT_TRANSFER_KIND_META, PAYMENT_STATUS_META, PAYMENT_METHOD_LABEL, contractChannelLabel } from '@/lib/contracts/labels';
 import { isTransferableContract, latestTransferDate, summarizeContractTransfers } from '@/lib/contracts/transfer';
 import { isBarterChannel } from '@/lib/contracts/barter';
 import { HUB_STATUS_LABEL, contractUnitNumber } from '@/lib/contracts/list-format';
@@ -146,7 +146,9 @@ export function ContractDetail({ id }: { id: string }) {
                         <F label="Урьдчилгаа төлсөн"><span className="num">{c.prepayment_paid === null || c.prepayment_paid === undefined ? '—' : formatMNT(c.prepayment_paid)}</span></F>
                         <F label="Захиалгын нөхцөл">{c.payment_condition || <span className="text-muted-foreground">—</span>}</F>
                         <F label="Төлбөр хоцролт"><OverdueAmount contract={c} /></F>
-                        <F label="Суваг" wrap><BarterField contract={c} canEdit={canEditManager} /></F>
+                        {/* «Суваг» (2026-12-08): гэрээ үүсгэхэд л сонгогдоно, энд зөвхөн харагдана (PATCH хүлээж авахгүй). */}
+                        <F label="Суваг">{contractChannelLabel(c.contract_channel) ?? <span className="text-muted-foreground">—</span>}</F>
+                        <F label="Бартер тэмдэг" wrap><BarterField contract={c} canEdit={canEditManager} /></F>
                     </Panel>
 
                     <Panel title="Төлбөрийн график" sub={payments.length ? `${payments.length} төлөлт` : undefined}>
@@ -372,7 +374,8 @@ function OrderDateField({ contract: c, canWrite }: { contract: ContractRow; canW
 }
 
 /**
- * «Суваг»: хязгааргүй, бичих эрхтэй хэрэглэгч гэрээг «Бартер» гэж тэмдэглэнэ / тэмдгийг авна (HUB жагсаалтад суваг ирдэггүй).
+ * «Бартер тэмдэг» (`sales_channel`; 2026-12-08 хүртэл «Суваг» гэж нэрлэгддэг байв — шинэ «Суваг» нь `contract_channel`):
+ * хязгааргүй, бичих эрхтэй хэрэглэгч гэрээг «Бартер» гэж тэмдэглэнэ / тэмдгийг авна (HUB жагсаалтад суваг ирдэггүй).
  * Бартер гэрээ Лхагвын тайлан, төлөвлөгөөний биелэлтэд орохгүй (`lib/contracts/barter.ts`); сервер аудитад бичнэ.
  */
 function BarterField({ contract: c, canEdit }: { contract: ContractRow; canEdit: boolean }) {

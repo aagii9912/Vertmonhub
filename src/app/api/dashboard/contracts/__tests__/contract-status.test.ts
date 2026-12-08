@@ -172,4 +172,12 @@ describe('PATCH /api/dashboard/contracts/[id] — «Цуцлах» / «Сэрг�
         expect((await patch({ contract_status: status })).status).toBe(400);
         expect(contractWrites()).toEqual([]);
     });
+
+    // «Суваг» (2026-12-08) гэрээ үүсгэхэд л сонгогдоно — дараа нь засварлахгүй (allow-list-д байхгүй).
+    it.each([{ contract_channel: 'barter' }, { contract_channel: null }, { contract_status: 'cancelled', contract_channel: 'properties' }])('rejects a «Суваг» change %j', async (body) => {
+        const response = await patch(body);
+        expect(response.status).toBe(400);
+        expect(await response.json()).toMatchObject({ error: 'Гэрээний өгөгдөл буруу байна' });
+        expect(contractWrites()).toEqual([]);
+    });
 });

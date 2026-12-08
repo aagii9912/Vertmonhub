@@ -47,7 +47,7 @@ const stats = (extra: Partial<ContractStats> = {}): ContractStats => ({
 });
 
 const rows = [
-    contract('19', { unit_label: 'Б1-19 (B1)', floor: 'B1', overdue_amount: 397_977_420, hub_barter: 0, hub_cash_paid: 120_000_000 }),
+    contract('19', { unit_label: 'Б1-19 (B1)', floor: 'B1', overdue_amount: 397_977_420, hub_barter: 0, hub_cash_paid: 120_000_000, contract_channel: 'barter' }),
     contract('110', { product_type: 'parking', unit_label: 'Б1-110 (B1)', floor: 'B1', model: null, contracted_area: 13.25, price_per_sqm: null, total_price: 35_000_000, prepayment_due: null, overdue_amount: null, customer_first_name: null, customer_last_name: null, customer_name: 'Сарангэрэл.Сайнбаяр', contract_status: 'closed' }),
     contract('7', { overdue_amount: 0 }),
     contract('8', { overdue_amount: null, overdue_days: 12, order_date: null, contract_date: null }),
@@ -86,12 +86,12 @@ beforeEach(() => {
 });
 
 describe('ContractsPage — HUB view', () => {
-    it('shows the 16 columns of ERP\'s export in the file\'s order; «Төлөв», «Тоот», «Загвар» are not list columns', () => {
+    it('shows the 16 columns of ERP\'s export in the file\'s order, then the CRM\'s «Суваг»; «Төлөв», «Тоот», «Загвар» are not list columns', () => {
         render(<ContractsPage />);
         expect(screen.getByText('Гэрээнүүд', { selector: 'h1' })).toBeInTheDocument();
         expect(screen.getByText('ERP-ийн HUB загвараар')).toBeInTheDocument();
         expect(headers()).toEqual(['Блок', 'Төрөл', 'Давхар', 'Захиалгын нөхцөл', 'Урьдчилгааны нөхцөл', 'М.кв үнэ', 'Нийт дүн', 'Урьдчилгааны дүн',
-            'Бартер', 'Бэлэн төлөлт', 'Нийт үлдэгдэл', 'Төлбөр хоцролт', 'Захиалга өгсөн огноо', 'Нэр', 'Овог', 'РД']);
+            'Бартер', 'Бэлэн төлөлт', 'Нийт үлдэгдэл', 'Төлбөр хоцролт', 'Захиалга өгсөн огноо', 'Нэр', 'Овог', 'РД', 'Суваг']);
         expect(headers()).toEqual([...CONTRACT_LIST_VIEW_COLUMNS]);
         for (const hidden of CONTRACT_DETAIL_ONLY_COLUMNS) expect(headers()).not.toContain(hidden);
         expect(button('HUB загвар')).toHaveAttribute('aria-pressed', 'true');
@@ -101,7 +101,7 @@ describe('ContractsPage — HUB view', () => {
         render(<ContractsPage />);
         const flat = cellsOf(rowOf('РД19'));
         expect(flat.map((cell) => cell.textContent)).toEqual([
-            'Б1', 'Орон сууц', 'B1', 'Тусгай', '30%', '7,000,000', '450,310,000', '135,093,000', '0', '120,000,000', '315,217,000', '397,977,420', '2026-10-05', 'Болд', 'Батаа', 'РД19',
+            'Б1', 'Орон сууц', 'B1', 'Тусгай', '30%', '7,000,000', '450,310,000', '135,093,000', '0', '120,000,000', '315,217,000', '397,977,420', '2026-10-05', 'Болд', 'Батаа', 'РД19', 'Бартер',
         ]);
         expect(flat[11].querySelector('span')).toHaveClass('text-status-danger');
         // Бэлэн төлөлт: файлын огноотой, гэрээний төлсөн дүн биш.
@@ -122,6 +122,8 @@ describe('ContractsPage — HUB view', () => {
         expect(parking[11]).toHaveTextContent('—');
         expect(within(parking[13]).getByTitle('Нэр, овог салгаагүй — бүтэн нэр')).toHaveTextContent('Сарангэрэл.Сайнбаяр');
         expect(parking[14]).toHaveTextContent('—');
+        // Суваг сонгоогүй (хуучин гэрээ; migration-гүй үед талбар байхгүй) бол «—».
+        expect(parking[16]).toHaveTextContent('—');
         expect(screen.queryByText(/₮/, { selector: 'td, td *' })).not.toBeInTheDocument();
     });
 
@@ -268,6 +270,20 @@ describe('ContractsPage — filters', () => {
         expect(lastParams()).toMatchObject({ productType: 'parking', block: 'Б2', paymentCondition: 'Энгийн', notInLatest: true, from: '2026-10-01', to: '2026-10-31', page: 1 });
         fireEvent.click(button('Цэвэрлэх'));
         expect(lastParams()).toMatchObject({ productType: 'all', block: 'all', paymentCondition: 'all', notInLatest: false, from: undefined, to: undefined });
+    });
+
+    it('filters by «Суваг»: Бүгд / Бартер / Пропертис / Тодорхойгүй, and clears it', () => {
+        render(<ContractsPage />);
+        const channel = screen.getByLabelText('Суваг');
+        expect(Array.from(channel.querySelectorAll('option')).map((o) => [o.getAttribute('value'), o.textContent])).toEqual([
+            ['all', 'Бүгд'], ['barter', 'Бартер'], ['properties', 'Пропертис'], ['none', 'Тодорхойгүй'],
+        ]);
+        fireEvent.change(channel, { target: { value: 'none' } });
+        expect(lastParams()).toMatchObject({ contractChannel: 'none', page: 1 });
+        fireEvent.change(channel, { target: { value: 'properties' } });
+        expect(lastParams()).toMatchObject({ contractChannel: 'properties' });
+        fireEvent.click(button('Цэвэрлэх'));
+        expect(lastParams()).toMatchObject({ contractChannel: 'all' });
     });
 
     it('labels statuses with the HUB words in the HUB view', () => {

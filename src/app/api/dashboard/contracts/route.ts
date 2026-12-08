@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { withRoute } from '@/lib/api/route';
+import { withRoute, type RouteContext } from '@/lib/api/route';
 import { supabaseAdmin } from '@/lib/supabase';
 import { fetchAllRows } from '@/lib/utils/pagination';
 import { contractIdsByPreviousHolder } from '@/lib/services/ContractService';
@@ -7,6 +7,7 @@ import { summarizeContracts, type ContractSummaryRow } from '@/lib/contracts/sum
 import { loadLatestContractListImport } from '@/lib/contracts/live';
 import { loadHubListAmounts, sumHubAmounts, type HubListAmounts } from '@/lib/contracts/hub-amounts-load';
 import { loadReferralNames } from '@/lib/sales/referral-sources-store';
+import { CONTRACT_CHANNEL_NONE, CONTRACT_CHANNEL_UNAVAILABLE, isContractChannel, isMissingContractChannel } from '@/lib/contracts/labels';
 
 /** `?sortBy=` — зөвхөн эдгээр багана (өмнө нь дурын нэр `.order()`-т орж 500 өгдөг байв). */
 const SORTABLE = new Set([
@@ -51,7 +52,15 @@ function contractFacets(rows: Row[]) {
 // GET /api/dashboard/contracts
 // Жагсаалт + статистик (төслийн бүх гэрээ) + хөлийн нийлбэр (шүүсэн гэрээ)
 // ============================================
-export const GET = withRoute({ module: 'contracts', error: 'Гэрээ татахад алдаа гарлаа' }, async ({ request, shop }) => {
+export const GET = withRoute({ module: 'contracts', error: 'Гэрээ татахад алдаа гарлаа' }, (ctx) => listContracts(ctx).catch((error: unknown) => {
+    // «Суваг»-аар шүүхэд багана (migration 20261208130000) ороогүй бол тайлбартай 503; шүүлтгүй жагсаалт (`*`) хэвээр ажиллана.
+    if (ctx.request.nextUrl.searchParams.has('contractChannel') && isMissingContractChannel(error as { code?: string; message?: string })) {
+        return NextResponse.json({ error: CONTRACT_CHANNEL_UNAVAILABLE }, { status: 503 });
+    }
+    throw error;
+}));
+
+async function listContracts({ request, shop }: RouteContext<Record<string, never>>) {
     const supabase = supabaseAdmin();
     const shopId = shop.id;
     const sp = request.nextUrl.searchParams;
@@ -62,6 +71,9 @@ export const GET = withRoute({ module: 'contracts', error: 'Гэрээ тата�
     const status = filterText(sp.get('status')); // active | closed | cancelled | transferred
     const manager = filterText(sp.get('manager'));
     const channel = filterText(sp.get('channel'));
+    // «Суваг» (2026-12-08): barter | properties | none (= тодорхойгүй, NULL); бусад утгыг үл тооно.
+    const contractChannelParam = sp.get('contractChannel');
+    const contractChannel = isContractChannel(contractChannelParam) || contractChannelParam === CONTRACT_CHANNEL_NONE ? contractChannelParam : null;
     const productType = filterText(sp.get('productType'));
     const block = filterText(sp.get('block'));
     const paymentCondition = filterText(sp.get('paymentCondition'));
@@ -90,7 +102,7 @@ export const GET = withRoute({ module: 'contracts', error: 'Гэрээ тата�
         return amounts ? { ...row, hub_cash_paid: amounts.cash, hub_barter: amounts.barter } : row;
     }) : rows;
     const latestDate = latestImport?.report_date ?? null;
-    const filtered = !!(search || status || manager || channel || productType || block || paymentCondition || overdueOnly || undatedOnly
+    const filtered = !!(search || status || manager || channel || contractChannel || productType || block || paymentCondition || overdueOnly || undatedOnly
         || (notInLatest && latestDate) || dateFrom || dateTo);
 
     const baseQuery = (select: string, withCount = false) => supabase
@@ -105,6 +117,8 @@ export const GET = withRoute({ module: 'contracts', error: 'Гэрээ тата�
         if (status) q = q.eq('contract_status', status);
         if (manager) q = q.eq('sales_manager', manager);
         if (channel) q = q.eq('sales_channel', channel);
+        if (contractChannel === CONTRACT_CHANNEL_NONE) q = q.is('contract_channel', null);
+        else if (contractChannel) q = q.eq('contract_channel', contractChannel);
         if (productType) q = q.eq('product_type', productType);
         if (block) q = q.eq('block_name', block);
         if (paymentCondition) q = q.eq('payment_condition', paymentCondition);
@@ -189,4 +203,4 @@ export const GET = withRoute({ module: 'contracts', error: 'Гэрээ тата�
         ...(withStats ? { stats: summarizeContracts(contracts as ContractSummaryRow[], { latestImportDate: latestDate }) } : {}),
         latestImport,
     });
-});
+}

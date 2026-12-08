@@ -25,6 +25,7 @@
  * цуцалсан мөр амьд гэрээг цуцална (шалгах). Нэг байранд хоёр амьд гэрээ үүсгэхгүй.
  */
 import { CONTRACT_LIST_COLUMNS, HUB_STATUS_LABEL, HUB_TYPE_LABEL, dbFloor, hubContractStatus, hubProductType } from '@/lib/contracts/list-format';
+import { parseContractChannel, type ContractChannel } from '@/lib/contracts/labels';
 import { contractUnitColumns, pricePerSqmOrNull, roundMoney } from '@/lib/erp/product-contracts';
 import { erpNumber } from '@/lib/erp/records';
 import { toDateStr } from '@/lib/admin/import/mappers';
@@ -33,8 +34,11 @@ import { ubDateStr } from '@/lib/utils/date';
 
 // ---------------------------------------------------------------- Файл задлах
 
-/** Нэмэлтээр танигдах багана (гэрээнд төлсөн дүн, бартер ХЭЗЭЭ Ч бичигдэхгүй — зөвхөн мөрийн түүхэнд). */
-export const CONTRACT_LIST_EXTRA_COLUMNS = ['Гэрээний дугаар', 'Борлуулалтын менежер', 'Бэлэн төлөлт', 'Нийт төлсөн дүн', 'Бартер'] as const;
+/**
+ * Нэмэлтээр танигдах багана (гэрээнд төлсөн дүн, бартер ХЭЗЭЭ Ч бичигдэхгүй — зөвхөн мөрийн түүхэнд). «Суваг» (эзэмшигч
+ * баталсан 2026-12-08): Бартер / Пропертис, зөвхөн ШИНЭ гэрээнд `contract_channel` болно; байгаа гэрээний сувгийг солихгүй.
+ */
+export const CONTRACT_LIST_EXTRA_COLUMNS = ['Гэрээний дугаар', 'Борлуулалтын менежер', 'Бэлэн төлөлт', 'Нийт төлсөн дүн', 'Бартер', 'Суваг'] as const;
 /** Мөрийн төлсөн дүнгийн багана (эхний байгаа нь): «Бэлэн төлөлт» — бартер ороогүй бэлэн; хуучин экспортын «Нийт төлсөн дүн». */
 const PAID_COLUMNS = ['Бэлэн төлөлт', 'Нийт төлсөн дүн'] as const;
 /**
@@ -81,6 +85,8 @@ export interface HubRow {
     paidTotal: number | null;
     /** «Бартер» — бартераар тооцсон дүн, мөнгө биш; тусдаа хадгална, гэрээнд бичихгүй. */
     barterTotal: number | null;
+    /** «Суваг» (багана байгаа файлд л; хоосон = null) — зөвхөн шинэ гэрээний `contract_channel`. Бартерын дүнтэй хамааралгүй. */
+    channel?: ContractChannel | null;
 }
 
 export interface ContractListSheet { name: string; columns: string[]; rows: Record<string, unknown>[] }
@@ -227,6 +233,9 @@ export function parseContractList(sheets: readonly ContractListSheet[], options:
         const overdue = money('Төлбөр хоцролт');
         const paidTotal = paidColumn ? money(paidColumn) : null;
         const barterTotal = keyOf.has('Бартер') ? money('Бартер') : null;
+        const channelText = cellText(get(source, 'Суваг'));
+        const channel = parseContractChannel(channelText);
+        if (channel === undefined) fail(`«Суваг» «${channelText}» танигдсангүй (Бартер / Пропертис)`);
 
         const orderDate = toDateStr(typeof dateRaw === 'string' ? dateRaw.trim() : dateRaw);
         if (!orderDate) fail(`«Захиалга өгсөн огноо» буруу (${cellText(dateRaw) ?? 'огноо'})`);
@@ -255,6 +264,8 @@ export function parseContractList(sheets: readonly ContractListSheet[], options:
             salesManager: cellText(get(source, 'Борлуулалтын менежер')),
             paidTotal,
             barterTotal,
+            // Баганагүй файлын мөр хуучин хэлбэрээрээ (хадгалах мөр, hash өөрчлөгдөхгүй).
+            ...(keyOf.has('Суваг') ? { channel: channel ?? null } : {}),
         });
     });
     return { found: true, sheetName: sheet.name, rows: errors.length ? [] : rows, errors: capErrors(errors), extraColumns, ignoredColumns, missingColumns, skipped };
@@ -418,7 +429,7 @@ export type ContractListOp =
 export interface ContractListChange { field: ContractListField; label: string; from: Value; to: Value }
 export interface ContractListReviewItem { contractId: string; label: string; row: number; changes: ContractListChange[] }
 export interface ContractListUpdateGroup { field: ContractListField; label: string; count: number; items: Array<{ contractId: string; label: string; from: Value; to: Value }> }
-export interface ContractListInsertItem { label: string; row: number; status: ContractListStatus; orderDate: string; total: number; name: string | null }
+export interface ContractListInsertItem { label: string; row: number; status: ContractListStatus; orderDate: string; total: number; name: string | null; channel?: ContractChannel | null }
 export interface ContractListMissingItem { contractId: string; label: string; status: string | null; orderDate: string | null; total: number | null; undated: boolean }
 /** «Тоот» 0 ирсэн мөрийн давхар, загвараар таньсан байр — батлахын өмнө хүн шалгана. */
 export interface ContractListInferredUnit { row: number; label: string; block: string; floor: string | null; model: string | null }
@@ -749,7 +760,8 @@ export function planContractListImport(input: ContractListPlanInput): ContractLi
             const fields = insertFields(row, unit, reportDate, notes);
             ops.push({ op: 'insert', fields, label, review: false });
             if (typeof fields.contract_number === 'string') numberWrites.push({ number: fields.contract_number, row: row.row, label });
-            inserts.push({ label, row: row.row, status: row.status, orderDate: row.orderDate, total: row.total, name: fields.customer_name as string | null });
+            inserts.push({ label, row: row.row, status: row.status, orderDate: row.orderDate, total: row.total, name: fields.customer_name as string | null,
+                ...(row.channel !== undefined ? { channel: row.channel } : {}) });
         }
         // Импортын дараах байдал (байрны төлвийн зөрүүнд): амьд мөр, эсвэл файлд байхгүй хэвээр үлдэх амьд гэрээ.
         finalLive.set(key, liveOnUnit || free(liveDb).length > 0);
@@ -1010,6 +1022,8 @@ function insertFields(row: HubRow, unit: ContractListUnit, reportDate: string, n
         contract_number: row.contractNumber,
         sales_manager: row.salesManager,
         notes,
+        // «Суваг» зөвхөн шинэ гэрээнд (diffPair үүнийг хэзээ ч бичихгүй — байгаа гэрээний суваг хэвээр).
+        contract_channel: row.channel ?? null,
     };
     return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== null && value !== undefined));
 }
