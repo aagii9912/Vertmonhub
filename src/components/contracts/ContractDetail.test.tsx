@@ -211,6 +211,18 @@ describe('ContractDetail HUB fields', () => {
         expect(screen.queryByRole('button', { name: /Огноо оруулах/ })).not.toBeInTheDocument();
     });
 
+    it('shows «Суваг» read-only (no edit control), «—» for an older contract, apart from the barter mark', () => {
+        mocks.contract = loaded({ contract: { ...hub, contract_channel: 'properties', sales_channel: 'Бартер' } });
+        const { unmount } = render(<ContractDetail id="contract-1" />);
+        expect(field('Суваг')).toHaveTextContent(/^Пропертис$/);
+        expect(within(field('Суваг')).queryByRole('button')).not.toBeInTheDocument();
+        expect(field('Бартер тэмдэг')).toHaveTextContent('Бартер');
+        unmount();
+        mocks.contract = loaded({ contract: hub });
+        render(<ContractDetail id="contract-1" />);
+        expect(field('Суваг')).toHaveTextContent(/^—$/);
+    });
+
     it('shows «—» for an unknown overdue amount and price, never 0₮', () => {
         mocks.contract = loaded({ contract: { ...hub, overdue_amount: null, overdue_as_of: null, total_price: null } });
         render(<ContractDetail id="contract-1" />);

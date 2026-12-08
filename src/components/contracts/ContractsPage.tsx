@@ -11,7 +11,7 @@ import { formatShortDate } from '@/lib/utils/date';
 import { useContractsList, type ContractRow, type ContractStats, type ContractsListResult } from '@/hooks/useContracts';
 import { useModuleAccess } from '@/hooks/useModuleAccess';
 import { useDashboardMode } from '@/hooks/useDashboardMode';
-import { CONTRACT_STATUS_META } from '@/lib/contracts/labels';
+import { CONTRACT_CHANNEL_LABEL, CONTRACT_CHANNEL_NONE, CONTRACT_STATUS_META, contractChannelLabel } from '@/lib/contracts/labels';
 import {
     CONTRACT_LIST_VIEW_COLUMNS, HUB_STATUS_LABEL, HUB_TYPE_LABEL, contractListNames, contractListPricePerSqm, contractListRemainder, contractUnitNumber, hubFloor,
     isDerivedPricePerSqm, type ContractListViewColumn,
@@ -59,12 +59,15 @@ const HUB_COLUMN_META: Record<ContractListViewColumn, { width?: number; sort?: s
     'Захиалга өгсөн огноо': { width: 104, sort: 'contract_date' },
     'Нэр': { width: 128, sort: 'customer_first_name' },
     'Овог': { width: 128, sort: 'customer_last_name' },
-    'РД': { sort: 'customer_registration' },
+    'РД': { width: 120, sort: 'customer_registration' },
+    'Суваг': { title: 'Гэрээ үүсгэхэд сонгосон суваг — дараа нь өөрчлөгдөхгүй' },
 };
 /** Наалттай багануудын сүүлийнх (хажуу тийш гүйлгэхэд зүүн талд үлдэнэ). */
 const HUB_LAST_STICKY: ContractListViewColumn = 'Давхар';
-const HUB_TABLE_MIN_WIDTH = 1664;
-const OVERDUE_DAYS_RULE = 'Системийн тооцоо: гэрээний огнооноос 90 хоногийн дараа үлдэгдэлтэй бол хоцорсон хоног тоологдоно. ₮ дүн HUB файлаас орно.';
+const HUB_TABLE_MIN_WIDTH = 1760;
+/** «Суваг» шүүлт (2026-12-08): Бүгд (FilterChip-ийн 'all') / Бартер / Пропертис / Тодорхойгүй (хоосон, хуучин гэрээ). */
+const CHANNEL_OPTIONS: [string, string][] = [...Object.entries(CONTRACT_CHANNEL_LABEL), [CONTRACT_CHANNEL_NONE, 'Тодорхойгүй']];
+const OVERDUE_DAYS_RULE ='Системийн тооцоо: гэрээний огнооноос 90 хоногийн дараа үлдэгдэлтэй бол хоцорсон хоног тоологдоно. ₮ дүн HUB файлаас орно.';
 
 const toNumber = (value: unknown): number | null => {
     if (value === null || value === undefined || value === '') return null;
@@ -107,6 +110,7 @@ function ContractsWorkspace({ initialFilter }: { initialFilter: string | null })
     const [manager, setManager] = useState('all');
     const [productType, setProductType] = useState('all');
     const [block, setBlock] = useState('all');
+    const [contractChannel, setContractChannel] = useState('all');
     const [paymentCondition, setPaymentCondition] = useState('all');
     const [overdue, setOverdue] = useState(initialFilter === 'overdue');
     const [undated, setUndated] = useState(initialFilter === 'undated');
@@ -138,9 +142,9 @@ function ContractsWorkspace({ initialFilter }: { initialFilter: string | null })
     }, [qInput]);
 
     const params = useMemo(() => ({
-        search: q, status, manager, productType, block, paymentCondition, overdue, undated, notInLatest,
+        search: q, status, manager, productType, block, contractChannel, paymentCondition, overdue, undated, notInLatest,
         from: from || undefined, to: to || undefined, sortBy, sortOrder, page, pageSize,
-    }), [q, status, manager, productType, block, paymentCondition, overdue, undated, notInLatest, from, to, sortBy, sortOrder, page, pageSize]);
+    }), [q, status, manager, productType, block, contractChannel, paymentCondition, overdue, undated, notInLatest, from, to, sortBy, sortOrder, page, pageSize]);
     const { data, isLoading, isFetching, error, refetch } = useContractsList(params);
     const { data: managers = [] } = useManagers();
 
@@ -155,10 +159,10 @@ function ContractsWorkspace({ initialFilter }: { initialFilter: string | null })
     const toRow = Math.min(page * pageSize, total);
 
     const withReset = <T,>(setter: (value: T) => void) => (value: T) => { setter(value); setPage(1); };
-    const filtered = status !== 'all' || manager !== 'all' || productType !== 'all' || block !== 'all' || paymentCondition !== 'all'
+    const filtered = status !== 'all' || manager !== 'all' || productType !== 'all' || block !== 'all' || contractChannel !== 'all' || paymentCondition !== 'all'
         || overdue || undated || notInLatest || !!from || !!to || !!qInput;
     const clearFilters = () => {
-        setStatus('all'); setManager('all'); setProductType('all'); setBlock('all'); setPaymentCondition('all');
+        setStatus('all'); setManager('all'); setProductType('all'); setBlock('all'); setContractChannel('all'); setPaymentCondition('all');
         setOverdue(false); setUndated(false); setNotInLatest(false); setFrom(''); setTo(''); setQInput(''); setQ(''); setPage(1);
     };
     const toggleSort = (key: string) => {
@@ -215,6 +219,7 @@ function ContractsWorkspace({ initialFilter }: { initialFilter: string | null })
                 showClear={filtered} onClear={clearFilters}>
                 <FilterChip value={productType} onChange={withReset(setProductType)} label="Төрөл" options={typeOptions} />
                 {((facets?.blocks.length ?? 0) > 1 || block !== 'all') && <FilterChip value={block} onChange={withReset(setBlock)} label="Блок" options={(facets?.blocks ?? [block]).map((b) => [b, b])} />}
+                <FilterChip value={contractChannel} onChange={withReset(setContractChannel)} label="Суваг" options={CHANNEL_OPTIONS} />
                 <FilterChip value={status} onChange={withReset(setStatus)} label="Төлөв" options={statusOptions} />
                 {((facets?.paymentConditions.length ?? 0) > 0 || paymentCondition !== 'all') && <FilterChip value={paymentCondition} onChange={withReset(setPaymentCondition)} label="Захиалгын нөхцөл" options={(facets?.paymentConditions ?? [paymentCondition]).map((c) => [c, c])} />}
                 {managers.length > 0 && <FilterChip value={manager} onChange={withReset(setManager)} label="Менежер" options={managers.map((m) => [m.name, m.name])} />}
@@ -432,6 +437,7 @@ function HubTable({ rows, footer, total, latestImportDate, hubPaid, loading, fet
                             </td>
                             <td className={cn(cell('Овог'), 'truncate')} title={names.last ?? undefined}>{names.last ?? <Muted />}</td>
                             <td className={cn(cell('РД'), 'mono-label truncate')}>{c.customer_registration || <Muted />}</td>
+                            <td className={cell('Суваг')}>{contractChannelLabel(c.contract_channel) ?? <Muted />}</td>
                         </RowLink>
                     );
                 })}
@@ -447,7 +453,7 @@ function HubTable({ rows, footer, total, latestImportDate, hubPaid, loading, fet
                         <td className="num text-right">{money(hubPaid?.totals?.cash) ?? '—'}</td>
                         <td className="num text-right">{money(remainderTotal) ?? '—'}</td>
                         <td className={cn('num text-right', (footer.overdue_amount ?? 0) > 0 && 'text-status-danger')}>{money(footer.overdue_amount) ?? '—'}</td>
-                        <td colSpan={4} />
+                        <td colSpan={5} />
                     </tr>
                 </tfoot>
             )}

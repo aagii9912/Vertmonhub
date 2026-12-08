@@ -602,3 +602,52 @@ describe('«Гэрээлсэн талбай» баганагүй файл: ба�
         expect(updateOf(plan({ rows: [row()], units, contracts: [existing] }).ops, existing.id)?.set.contracted_area).toBeUndefined();
     });
 });
+
+describe('«Суваг» багана (эзэмшигчийн шийдвэр 2026-12-08)', () => {
+    const columns = [...HEADERS, 'Суваг'];
+
+    it('reads Бартер / Пропертис case- and whitespace-insensitively, an empty cell as null, and fails the file on any other word', () => {
+        const parsed = parseContractList([sheet([
+            fileRow({ 'Суваг': ' бартер ' }),
+            fileRow({ 'Тоот': 16, 'Блок': 'Б1', 'Суваг': 'ПРОПЕРТИС' }),
+            fileRow({ 'Тоот': 152, 'Суваг': '' }),
+        ], columns)], { reportDate: '2026-10-22' });
+        expect(parsed.errors).toEqual([]);
+        expect(parsed.extraColumns).toContain('Суваг');
+        expect(parsed.rows.map(row => row.channel)).toEqual(['barter', 'properties', null]);
+
+        const bad = parseContractList([sheet([fileRow(), fileRow({ 'Тоот': 16, 'Суваг': 'Онлайн' })], columns)], { reportDate: '2026-10-22' });
+        expect(bad.rows).toEqual([]);
+        expect(bad.errors).toEqual(['Мөр 3: «Суваг» «Онлайн» танигдсангүй (Бартер / Пропертис)']);
+    });
+
+    it('keeps rows of a file without the column unchanged (no channel key, same stored rows and plan)', () => {
+        const parsed = parseContractList([sheet([fileRow()])], { reportDate: '2026-10-22' });
+        expect(parsed.rows[0]).not.toHaveProperty('channel');
+        const result = plan({ rows: parsed.rows });
+        expect(inserts(result.ops)[0].fields).not.toHaveProperty('contract_channel');
+        expect(result.inserts[0]).not.toHaveProperty('channel');
+    });
+
+    it('writes the channel only on new contracts and never changes an existing contract channel', () => {
+        const rows = [
+            hub({ block: 'Б2', unitNumber: '231', floor: '22', model: 'A', channel: 'barter' }),
+            hub({ row: 3, block: 'Б2', unitNumber: '152', floor: '10', model: 'E', channel: null }),
+            // Бүртгэлтэй гэрээ (Б1-16): файлд суваг байсан ч update-д орохгүй.
+            hub({ row: 4, channel: 'properties' }),
+        ];
+        const contracts = [contract(1, { order_date: '2026-10-15', contract_date: '2026-10-15', payment_condition: 'Энгийн', overdue_amount: 0, overdue_as_of: '2026-10-22',
+            customer_first_name: 'Тэмүүлэн', customer_last_name: 'Болд' })];
+        const result = plan({ rows, contracts });
+        expect(result.errors).toEqual([]);
+        const byLabel = Object.fromEntries(inserts(result.ops).map(op => [op.label, op.fields]));
+        expect(byLabel['Б2-231']).toMatchObject({ contract_channel: 'barter' });
+        expect(byLabel['Б2-152']).not.toHaveProperty('contract_channel');
+        expect(result.inserts.map(item => [item.label, item.channel])).toEqual([['Б2-152', null], ['Б2-231', 'barter']]);
+        expect(result.ops.filter(op => op.op === 'update')).toEqual([]);
+        expect(result.counts).toMatchObject({ insert: 2, update: 0, unchanged: 1 });
+        // Суваг мөнгөн дүн, бартерын дүнд нөлөөлөхгүй.
+        expect(byLabel['Б2-231']).toMatchObject({ total_price: 452400000, prepayment_due: 135720000 });
+        expect(result.rows.find(row => row.unitNumber === '231')).toMatchObject({ barterTotal: null, paidTotal: null });
+    });
+});

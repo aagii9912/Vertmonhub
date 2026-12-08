@@ -10,7 +10,7 @@ import { getManagerPerformance } from '@/lib/reports/manager-performance';
 import { fetchAllRows } from '@/lib/utils/pagination';
 import { leadCategoryLabel, leadDisplayName, sourceLabel, statusLabel } from '@/lib/leads/labels';
 import { UNIT_STATUS_LABEL, unitCategoryLabel } from '@/lib/inventory/labels';
-import { contractStatusLabel } from '@/lib/contracts/labels';
+import { contractChannelLabel, contractStatusLabel } from '@/lib/contracts/labels';
 import { CONTRACT_LIST_COLUMNS, CONTRACT_LIST_COL_WIDTHS, CONTRACT_LIST_NUMFMT, contractListRow, contractUnitNumber } from '@/lib/contracts/list-format';
 import { leadsReportInstants, resolveLeadsReportRange } from '@/lib/reports/leads-summary';
 import { loadContractTransferSummaries } from '@/lib/services/ContractService';
@@ -198,6 +198,8 @@ export async function GET(request: NextRequest) {
                     'Үлдэгдэл': amountOrNull(c.balance),
                     'Төлөв': contractStatusLabel(c.contract_status as string | null),
                     'Менежер': c.sales_manager || '-',
+                    // «Суваг» (2026-12-08): хоосон / migration-гүй бол '-'.
+                    'Суваг': contractChannelLabel(c.contract_channel) || '-',
                     'Худалдан авагч': c.customer_name || '-',
                     'Регистр': c.customer_registration || '-',
                     'Анхны худалдан авагч': transfer?.originalHolder || '-',

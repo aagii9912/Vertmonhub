@@ -70,6 +70,14 @@ describe('contracts Excel export (Дэлгэрэнгүй)', () => {
         expect(byCode['A-3']).toMatchObject({ 'Худалдан авагч': 'Тулга Ганбаатар', 'Анхны худалдан авагч': '-', 'Шилжүүлсэн огноо': '-' });
     });
 
+    it('writes the «Суваг» label, and «-» for a contract without one', async () => {
+        state.db.tables.property_contracts = [{ ...contract('CH-1', 'Сараа'), contract_channel: 'barter' }, contract('CH-2', 'Бат')];
+        const { rows } = await exportType('contracts');
+        const byCode = Object.fromEntries(rows.map(row => [row['Код'], row]));
+        expect(byCode['CH-1']['Суваг']).toBe('Бартер');
+        expect(byCode['CH-2']['Суваг']).toBe('-');
+    });
+
     it('writes an unknown (NULL) paid amount, balance and ₮/m² as an empty cell, never 0, and keeps a real 0', async () => {
         state.db.tables.property_contracts = [
             { ...contract('ERP-1', 'Сараа'), paid_amount: null, balance: null, price_per_sqm: null },

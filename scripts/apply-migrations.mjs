@@ -29,6 +29,13 @@ const [from, to] = args.filter((arg) => /^\d{14}$/.test(arg));
 
 // Энэ хувилбаруудын оруулсны дараах шалгалт (объект бий эсэх). Бусад хувилбарт шалгалтгүй.
 const VERIFY = {
+    '20261208130000': `SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'property_contracts'
+            AND column_name = 'contract_channel' AND data_type = 'text' AND is_nullable = 'YES')
+        AND EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_contracts_contract_channel' AND conrelid = 'public.property_contracts'::regclass)
+        AND position('contract_channel' in pg_get_functiondef('public.import_contract_list(uuid,uuid,date,text,text,text,jsonb,jsonb,jsonb,boolean,uuid,text)'::regprocedure)) > 0
+        AND has_function_privilege('service_role', 'public.import_contract_list(uuid,uuid,date,text,text,text,jsonb,jsonb,jsonb,boolean,uuid,text)', 'EXECUTE')
+        AND NOT has_function_privilege('authenticated', 'public.import_contract_list(uuid,uuid,date,text,text,text,jsonb,jsonb,jsonb,boolean,uuid,text)', 'EXECUTE')
+        AND NOT has_function_privilege('anon', 'public.import_contract_list(uuid,uuid,date,text,text,text,jsonb,jsonb,jsonb,boolean,uuid,text)', 'EXECUTE') AS ok`,
     '20261207120000': `SELECT (SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public'
             AND ((table_name = 'role_permissions' AND column_name = 'level') OR (table_name = 'roles' AND column_name = 'data_scope'))) = 2
         AND (SELECT count(*) FROM pg_proc WHERE proname = 'save_role' AND pronamespace = 'public'::regnamespace) = 1

@@ -56,6 +56,8 @@ export interface ContractsListParams {
     manager?: string;
     productType?: string;
     block?: string;
+    /** «Суваг»: barter | properties | none (тодорхойгүй). */
+    contractChannel?: string;
     paymentCondition?: string;
     overdue?: boolean;
     /** Огноогүй амьд гэрээ (сарын гүйцэтгэлд ороогүй). */
@@ -93,6 +95,7 @@ export function contractsListSearch(p: ContractsListParams): string {
     if (selected(p.manager)) sp.set('manager', p.manager!);
     if (selected(p.productType)) sp.set('productType', p.productType!);
     if (selected(p.block)) sp.set('block', p.block!);
+    if (selected(p.contractChannel)) sp.set('contractChannel', p.contractChannel!);
     if (selected(p.paymentCondition)) sp.set('paymentCondition', p.paymentCondition!);
     if (p.overdue) sp.set('overdue', '1');
     if (p.undated) sp.set('undated', '1');

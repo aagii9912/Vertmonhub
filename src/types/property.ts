@@ -266,6 +266,8 @@ export interface PropertyContract {
 
     // Борлуулалт
     sales_channel: string | null;
+    /** «Суваг» (barter | properties) — гэрээ үүсэхэд л; migration 20261208130000-аас өмнө байхгүй (undefined). */
+    contract_channel?: string | null;
     sales_manager: string | null;
     bank_status: string | null;
     barter_status: string | null;

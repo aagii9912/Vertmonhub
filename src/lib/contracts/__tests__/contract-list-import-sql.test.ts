@@ -408,3 +408,46 @@ describe('import_contract_list with the planner (lib/contracts/list-import)', ()
         expect(again).toMatchObject({ ops: [], paidUpdate: null });
     });
 });
+
+describe('20261208130000 migration («Суваг»: contract_channel)', () => {
+    const channelMigration = readFileSync('supabase/migrations/20261208130000_contract_sales_channel.sql', 'utf8');
+    const newContract = (fields: Record<string, unknown> = {}, label = 'Б1-60') =>
+        ({ op: 'insert', label, fields: { product_type: 'residential', unit_label: label, contract_status: 'active', order_date: '2026-10-01', ...fields } });
+    const channels = async () => Object.fromEntries((await db.query<{ unit_label: string; contract_channel: string | null }>(
+        'SELECT unit_label, contract_channel FROM property_contracts WHERE deleted_at IS NULL ORDER BY unit_label')).rows.map(row => [row.unit_label, row.contract_channel]));
+
+    beforeEach(async () => {
+        await db.exec('RESET ROLE');
+        await db.exec(channelMigration);
+        await db.exec(channelMigration); // Дахин ажиллуулж болно.
+        await db.exec('SET ROLE service_role');
+    });
+
+    it('adds a nullable column limited to the two keys, leaves existing contracts NULL and keeps the RPC service-role only', async () => {
+        await db.exec('RESET ROLE');
+        expect((await db.query<{ ok: boolean }>(verifySql('20261208130000'))).rows[0].ok).toBe(true);
+        expect(Object.values(await channels()).every(value => value === null)).toBe(true);
+        await expect(db.query("INSERT INTO property_contracts (shop_id, contract_channel) VALUES ($1, 'Бартер')", [shop])).rejects.toMatchObject({ code: '23514' });
+        await db.exec('SET ROLE authenticated');
+        await expect(call()).rejects.toMatchObject({ code: '42501' });
+    });
+
+    it('stores the channel on new contracts only; a new contract without one stays NULL', async () => {
+        const result = await call({ ops: [newContract({ contract_channel: 'barter' }), newContract({}, 'Б1-61'), newContract({ contract_channel: 'properties' }, 'Б1-62')] });
+        expect(result).toMatchObject({ ok: true, inserted: 3, updated: 0 });
+        expect(await channels()).toMatchObject({ 'Б1-60': 'barter', 'Б1-61': null, 'Б1-62': 'properties', 'Б1-16': null });
+    });
+
+    it('refuses an unknown channel value and any update of a channel, writing nothing', async () => {
+        const before = await snapshot();
+        const cases: CallArgs[] = [
+            { ops: [newContract({ contract_channel: 'Бартер' })] },
+            { ops: [newContract({ contract_channel: 'online' })] },
+            { ops: [newContract({ contract_channel: 1 })] },
+            { ops: [{ op: 'update', id: contract(1), label: 'Б1-16', set: { contract_channel: 'barter' }, expect: { contract_channel: null } }] },
+        ];
+        for (const args of cases) await expect(call(args), JSON.stringify(args)).rejects.toMatchObject({ code: '22023' });
+        expect(await snapshot()).toEqual(before);
+        expect(Object.values(await channels()).every(value => value === null)).toBe(true);
+    });
+});

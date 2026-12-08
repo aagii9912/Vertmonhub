@@ -18,6 +18,7 @@ import { fetchAllRows } from '@/lib/utils/pagination';
 import { logger } from '@/lib/utils/logger';
 import { loadTransferredContractIds } from '@/lib/services/ContractService';
 import { isMissingContractListSchema, readLatestContractListImport, type LatestContractListImport } from '@/lib/contracts/live';
+import { CONTRACT_CHANNEL_UNAVAILABLE, isMissingContractChannel } from '@/lib/contracts/labels';
 import {
     CONTRACT_LIST_CONTRACT_FIELDS, CONTRACT_LIST_UNIT_FIELDS, contractListConflictMessage, contractListHasWork, parseContractList, planContractListImport,
     type ContractListContract, type ContractListImportPlan, type ContractListParse, type ContractListUnit,
@@ -148,6 +149,12 @@ async function buildPlan(ctx: ContractListImportContext, file: ContractListImpor
     });
     if (plan.errors.length) return fail(400, `Файлд ${plan.errors.length} алдаа байна — засаад дахин оруулна уу`, { errors: plan.errors });
     if (plan.ops.length > RPC_ROW_LIMIT) return fail(400, 'Нэг импорт 10,000 өөрчлөлтөөс ихгүй байна');
+    // «Суваг»-тай шинэ гэрээ: багана (migration 20261208130000) ороогүй бол урьдчилан харахад л тайлбарлана (RPC хуучин бол татгалзана).
+    if (plan.ops.some(op => op.op === 'insert' && 'contract_channel' in op.fields)) {
+        const probe = await ctx.db.from('property_contracts').select('contract_channel').eq('shop_id', ctx.shopId).limit(1);
+        if (isMissingContractChannel(probe.error)) return fail(503, `${CONTRACT_CHANNEL_UNAVAILABLE} Эсвэл «Суваг» баганыг файлаас хасаад оруулна уу.`);
+        if (probe.error) throw new Error(`Гэрээ уншиж чадсангүй: ${probe.error.message}`);
+    }
     return { parse, plan, hash: createHash('sha256').update(plan.canonical).digest('hex'), latest: state.latest };
 }
 

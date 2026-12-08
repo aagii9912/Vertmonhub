@@ -19,7 +19,7 @@ import { Spinner } from '@/components/ui/Spinner';
 import { confirmToast } from '@/components/ui/Toast';
 import { cn } from '@/lib/utils';
 import { ubDateStr } from '@/lib/utils/date';
-import { HUB_STATUS_LABEL } from '@/lib/contracts/labels';
+import { HUB_STATUS_LABEL, contractChannelLabel } from '@/lib/contracts/labels';
 import type {
     ContractListBlockingItem, ContractListCounts, ContractListFileTotal, ContractListInferredUnit, ContractListInfoItem, ContractListInsertItem,
     ContractListMissingItem, ContractListPaidUpdate, ContractListReviewItem, ContractListUnitMismatch, ContractListUpdateGroup,
@@ -403,8 +403,8 @@ function ReviewStep({ preview, busy, acceptReview, onAcceptReview, allowOlder, o
 
             {preview.inserts.length > 0 && (
                 <SectionCard title="Шинэ гэрээ" description="Төлсөн дүн, үлдэгдэлгүй (мэдэгдэхгүй) бүртгэгдэнэ. Цуцлагдсан мөр түүх болж хадгалагдана.">
-                    <Table head={['Байр', 'Төлөв', 'Захиалга өгсөн огноо', 'Нийт дүн', 'Эзэмшигч']} numeric={[3]}
-                        rows={preview.inserts.map(item => [item.label, HUB_STATUS_LABEL[item.status], item.orderDate, money(item.total), item.name ?? '—'])} />
+                    <Table head={['Байр', 'Төлөв', 'Захиалга өгсөн огноо', 'Нийт дүн', 'Эзэмшигч', 'Суваг']} numeric={[3]}
+                        rows={preview.inserts.map(item => [item.label, HUB_STATUS_LABEL[item.status], item.orderDate, money(item.total), item.name ?? '—', contractChannelLabel(item.channel) ?? '—'])} />
                 </SectionCard>
             )}
 
@@ -426,7 +426,7 @@ function ReviewStep({ preview, busy, acceptReview, onAcceptReview, allowOlder, o
             {(preview.skipped.length > 0 || preview.ignoredColumns.length > 0 || preview.extraColumns.length > 0) && (
                 <SectionCard title="Импортлоогүй">
                     {preview.ignoredColumns.length > 0 && <p className="mt-2 text-sm">Импортлохгүй багана: {preview.ignoredColumns.join(', ')}</p>}
-                    {preview.extraColumns.length > 0 && <p className="mt-2 text-sm text-muted-foreground">Нэмэлт багана танигдлаа: {preview.extraColumns.join(', ')}. Төлсөн дүн («Бэлэн төлөлт», эс бөгөөс «Нийт төлсөн дүн») ба «Бартер» гэрээнд бичигдэхгүй — импортын түүхэнд хадгалагдаж, «Төлөвлөгөөний биелэлт»-ийн орсон мөнгө (бартер ороогүй) ба илтгэлийн «Урьдчилгаа»-г тооцоход ашиглагдана.</p>}
+                    {preview.extraColumns.length > 0 && <p className="mt-2 text-sm text-muted-foreground">Нэмэлт багана танигдлаа: {preview.extraColumns.join(', ')}. Төлсөн дүн («Бэлэн төлөлт», эс бөгөөс «Нийт төлсөн дүн») ба «Бартер» гэрээнд бичигдэхгүй — импортын түүхэнд хадгалагдаж, «Төлөвлөгөөний биелэлт»-ийн орсон мөнгө (бартер ороогүй) ба илтгэлийн «Урьдчилгаа»-г тооцоход ашиглагдана.{preview.extraColumns.includes('Суваг') && ' «Суваг» зөвхөн шинэ гэрээнд бичигдэнэ — бүртгэлтэй гэрээний суваг өөрчлөгдөхгүй.'}</p>}
                     {preview.skipped.length > 0 && <Table head={['Мөр', 'Шалтгаан']} rows={preview.skipped.map(item => [String(item.row), item.reason])} />}
                 </SectionCard>
             )}
