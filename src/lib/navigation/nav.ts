@@ -135,8 +135,9 @@ const CONTRACTS: NavItem = {
         { name: 'Жагсаалт', href: '/dashboard/contracts' },
         { name: 'Гэрээ үүсгэх', href: '/dashboard/contracts/generate' },
         { name: 'Excel импорт', href: '/dashboard/contracts/import' },
+        { name: 'Орлого импорт', href: '/dashboard/contracts/payments-import' },
     ],
-    keywords: ['contract', 'төлбөр', 'hub', 'excel'],
+    keywords: ['contract', 'төлбөр', 'hub', 'excel', 'орлого', 'банк'],
 };
 
 const CUSTOMERS: NavItem = {

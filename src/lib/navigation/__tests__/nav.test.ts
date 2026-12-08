@@ -32,6 +32,7 @@ describe('nav v3 — бүтэц', () => {
         expect(getRouteModule('/dashboard/reports/erp')).toBe('erp-imports');
         // HUB импорт «Гэрээ»-ний, төлөвлөгөөний биелэлт «Тайлан»-гийн эрхээр (API нэмж erp-imports / хязгаарыг шалгана).
         expect(getRouteModule('/dashboard/contracts/import')).toBe('contracts');
+        expect(getRouteModule('/dashboard/contracts/payments-import')).toBe('contracts');
         expect(getRouteModule('/dashboard/reports/plan')).toBe('reports');
     });
 
@@ -148,6 +149,10 @@ describe('findNavItem / getBreadcrumb / getNavTitle / getDocumentTitle', () => {
         expect(getBreadcrumb('/dashboard/contracts/import')).toEqual([
             { name: 'Гэрээ', href: '/dashboard/contracts' },
             { name: 'Excel импорт', href: '/dashboard/contracts/import' },
+        ]);
+        expect(getBreadcrumb('/dashboard/contracts/payments-import')).toEqual([
+            { name: 'Гэрээ', href: '/dashboard/contracts' },
+            { name: 'Орлого импорт', href: '/dashboard/contracts/payments-import' },
         ]);
         expect(getBreadcrumb('/dashboard/reports/plan')).toEqual([
             { name: 'Тайлан', href: '/dashboard/reports' },
