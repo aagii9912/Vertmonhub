@@ -511,6 +511,8 @@ body {
   --status-success: #13784A; --status-success-soft: #E5F5EC;
   --status-danger: #C0362C; --status-danger-soft: #FCEBE9;
   --status-info: #0B6E8F; --status-info-soft: #E3F4F8;
+  /* Цайвар темийн графикийн өнгө: өдрийн тайлангийн бүлгийн тунгалаг өнгө цаасан дээр бараан темийн цайвар өнгөөр бүдгэрэхгүй. */
+  --chart-1: #2D5FDD; --chart-2: #0F9D8A; --chart-3: #D98A00; --chart-4: #7A5AF8; --chart-5: #E0487A;
   color-scheme: light;
   color: var(--fg); background: var(--bg);
 }
@@ -526,8 +528,9 @@ body {
     width: 100%; max-width: 100%;
   }
   .weekly-report section { break-inside: avoid; }
-  /* Өдрийн тайлан: нэг А4 хуудсанд багтаахаар нягт. */
-  .daily-report { font-size: 12px; }
+  /* Өдрийн тайлан: нэг А4 хуудсанд багтаахаар нягт. Бүлгийн өнгө, «Нийт»-ийн дэвсгэр (2026-12-08) браузерын «Background graphics»
+     тохиргооноос үл хамааран хэвлэгдэнэ. */
+  .daily-report { font-size: 12px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .daily-report section, .daily-report section > div { break-inside: avoid; }
   .daily-report [role="region"] { overflow: visible; }
   .weekly-report > section > header { break-after: avoid; }

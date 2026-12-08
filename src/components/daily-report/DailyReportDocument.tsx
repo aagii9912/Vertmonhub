@@ -136,7 +136,7 @@ export function DailyReportDocument({ report, editing, forImage = false, meeting
                 {(phoneChecks.length > 0 || report.leads) && (
                     <section className={cn('grid items-start gap-4', forImage ? 'grid-cols-2' : 'lg:grid-cols-2 print:grid-cols-2 print:gap-3')} aria-label="Нэмэлт үзүүлэлт">
                         {phoneChecks.length > 0 && <PhoneLeadCheckTable checks={phoneChecks} managers={managers} />}
-                        {report.leads && <CountTable title="Шинэ лид" caption="Системээс · эх үүсвэрээр" section={report.leads} managers={managers} />}
+                        {report.leads && <CountTable title="Шинэ лид" caption="Системээс · эх үүсвэрээр" section={report.leads} managers={managers} tone="lead" />}
                     </section>
                 )}
                 {marked && (
@@ -264,6 +264,21 @@ function PendingMeetings({ items, actions, titleOf }: {
 /** Хүснэгтийн баганын гарчиг: «Шинэ уулзалт»; бусад төрөл товч нэрээрээ (Давтан, Захиалагч, Ангилаагүй). */
 const MEETING_COLUMN_LABEL: Partial<Record<string, string>> = { new_customer: 'Шинэ уулзалт' };
 
+/**
+ * Бүлгийн өнгө (эзний шийдвэр 2026-12-08, Mandala Garden-ий хүсэлт «Өдөр тутмын тайлангийн хэсэг дээр өнгө нэмье»): дуудлага /
+ * утасны шугам цэнхэр, чат нил ягаан, уулзалт ногоон, шинэ лид дулаан шар. Графикийн `--chart-*` (төлөвөөс тусдаа) токеныг
+ * тунгалагаар тул бараан, цайвар темд хоёуланд уншигдана; хэвлэх, зурагт `paper-theme` цайвар утгыг нь өгч, өнгө нь цаасан
+ * дээр ч гарна (globals.css). `head` — бүлгийн ба дэд гарчиг, `total` — «Нийт» мөр, багана (арай тод). Зөвхөн загвар — тоо,
+ * байрлал өөрчлөгдөхгүй.
+ */
+const TONE = {
+    call: { head: 'bg-chart-1/15', total: 'bg-chart-1/25' },
+    chat: { head: 'bg-chart-4/15', total: 'bg-chart-4/25' },
+    meeting: { head: 'bg-chart-2/15', total: 'bg-chart-2/25' },
+    lead: { head: 'bg-chart-3/15', total: 'bg-chart-3/25' },
+} as const;
+type Tone = keyof typeof TONE;
+
 interface TeamColumn {
     /** Үзүүлэлт (`call.l1.new`, `chat.page`) эсвэл уулзалтын төрөл. */
     key: string;
@@ -274,20 +289,20 @@ interface TeamColumn {
     entered: boolean;
 }
 /** Толгойн нүд: ангилалтай шугам, олон сувагтай чат нь доороо дэд баганатай (`split`). */
-interface TeamGroup { key: string; label: string; hint?: string; split: boolean; columns: TeamColumn[] }
+interface TeamGroup { key: string; label: string; hint?: string; split: boolean; tone: Tone; columns: TeamColumn[] }
 
 function teamGroups(report: DailyReport): TeamGroup[] {
     const entered = (group: string, row: DailyGridRow): TeamColumn => ({ key: row.key, name: `${group} · ${row.label}`, row, entered: true });
     const [onlyChat] = report.chats.rows;
     return [
-        ...report.lines.map(line => ({ key: `line.${line.key}`, label: line.label, split: line.categories.length > 0, columns: line.rows.map(row => entered(line.label, row)) })),
+        ...report.lines.map(line => ({ key: `line.${line.key}`, label: line.label, split: line.categories.length > 0, tone: 'call' as const, columns: line.rows.map(row => entered(line.label, row)) })),
         ...(report.chats.rows.length ? [{
             key: 'chats', label: 'Чат', hint: report.chats.rows.length === 1 ? onlyChat.label : undefined,
-            split: report.chats.rows.length > 1, columns: report.chats.rows.map(row => entered('Чат', row)),
+            split: report.chats.rows.length > 1, tone: 'chat' as const, columns: report.chats.rows.map(row => entered('Чат', row)),
         }] : []),
         ...report.meetings.rows.map(row => {
             const label = MEETING_COLUMN_LABEL[row.key] ?? row.label;
-            return { key: `meeting.${row.key}`, label, split: false, columns: [{ key: row.key, name: label, row, entered: false }] };
+            return { key: `meeting.${row.key}`, label, split: false, tone: 'meeting' as const, columns: [{ key: row.key, name: label, row, entered: false }] };
         }),
     ];
 }
@@ -330,14 +345,14 @@ function TeamTable({ report, editing, showAuthors, footer }: {
                             <th scope="col" rowSpan={headerSpan} className={cn(head, 'w-10')}><span className="sr-only">Дугаар</span></th>
                             <th scope="col" rowSpan={headerSpan} className={cn(head, 'px-3 text-left')}>Менежер</th>
                             {groups.map(group => (group.split
-                                ? <th key={group.key} scope="colgroup" colSpan={group.columns.length} className={head}>{group.label}</th>
-                                : <th key={group.key} scope="col" rowSpan={headerSpan} title={group.hint} className={head}>{group.label}</th>))}
-                            <th scope="col" rowSpan={headerSpan} className={cn(head, 'bg-surface-3 font-bold text-foreground')}>Нийт уулзалт</th>
+                                ? <th key={group.key} scope="colgroup" colSpan={group.columns.length} className={cn(head, TONE[group.tone].head, 'text-fg-2')}>{group.label}</th>
+                                : <th key={group.key} scope="col" rowSpan={headerSpan} title={group.hint} className={cn(head, TONE[group.tone].head, 'text-fg-2')}>{group.label}</th>))}
+                            <th scope="col" rowSpan={headerSpan} className={cn(head, TONE.meeting.total, 'font-bold text-foreground')}>Нийт уулзалт</th>
                         </tr>
                         {twoRows && (
                             <tr>
                                 {groups.filter(group => group.split).flatMap(group => group.columns.map(column => (
-                                    <th key={column.key} scope="col" className={cn(head, 'py-1.5 font-normal')}>{column.row.label}</th>
+                                    <th key={column.key} scope="col" className={cn(head, TONE[group.tone].head, 'py-1.5 font-normal text-fg-2')}>{column.row.label}</th>
                                 )))}
                             </tr>
                         )}
@@ -374,14 +389,16 @@ function TeamTable({ report, editing, showAuthors, footer }: {
                                             </td>
                                         );
                                     })}
-                                    <td className="num border border-border bg-surface-2 px-3 py-1.5 text-center text-[15px] font-semibold text-foreground">{report.meetings.byManager[manager.name] ?? 0}</td>
+                                    <td className={cn('num border border-border px-3 py-1.5 text-center text-[15px] font-bold text-foreground', TONE.meeting.head)}>{report.meetings.byManager[manager.name] ?? 0}</td>
                                 </tr>
                             );
                         })}
-                        <tr className="border-t-2 border-border-strong bg-surface-2 text-[15px] font-bold text-foreground">
+                        <tr className="border-t-2 border-border-strong bg-surface-3 text-[15px] font-bold text-foreground">
                             <th scope="row" colSpan={2} className="border border-border px-3 py-2 text-left">Нийт</th>
-                            {columns.map(column => <td key={column.key} className="num border border-border px-1.5 py-2 text-center">{columnTotal(column) ?? ''}</td>)}
-                            <td className="num border border-border bg-surface-3 px-3 py-2 text-center text-lg">{report.meetings.total}</td>
+                            {groups.flatMap(group => group.columns.map(column => (
+                                <td key={column.key} className={cn('num border border-border px-1.5 py-2 text-center', TONE[group.tone].total)}>{columnTotal(column) ?? ''}</td>
+                            )))}
+                            <td className={cn('num border border-border px-3 py-2 text-center text-lg', TONE.meeting.total)}>{report.meetings.total}</td>
                         </tr>
                     </tbody>
                 </table>
@@ -413,7 +430,7 @@ function PhoneLeadCheckTable({ checks, managers }: { checks: readonly DailyPhone
 }
 
 /** Уншихад зориулсан менежерийн хүснэгт (мөр = үзүүлэлт, багана = менежер): шинэ лид, утасны лидийн шалгалт. */
-function CountTable({ title, caption, section, managers, footer, totalRow = true, flags, screenOnly = false }: {
+function CountTable({ title, caption, section, managers, footer, totalRow = true, flags, screenOnly = false, tone }: {
     title: string;
     caption: string;
     section: DailyGridSection;
@@ -425,12 +442,15 @@ function CountTable({ title, caption, section, managers, footer, totalRow = true
     flags?: Record<string, string>;
     /** Зөвхөн дэлгэцэд (хэвлэхэд нуугдана). */
     screenOnly?: boolean;
+    /** Бүлгийн өнгө (`TONE`); байхгүй бол саарал. */
+    tone?: Tone;
 }) {
     const showTotalRow = totalRow && section.rows.length > 1;
     // «Оноогдоогүй» багана зөвхөн тоотой хүснэгтэд (хариуцагчгүй лид).
     const columns = managers.filter(manager => manager.name !== UNASSIGNED || (section.byManager[UNASSIGNED] ?? 0) > 0);
     // Нэг мөртэй хүснэгтийн мөр нь өөрөө нийт дүн.
     const single = section.rows.length === 1;
+    const tint = tone ? TONE[tone] : { head: 'bg-surface-2', total: 'bg-surface-3' };
     return (
         <div className={cn('min-w-0 rounded-2xl border border-border', screenOnly && 'print:hidden')}>
             <div className="flex items-baseline justify-between gap-3 border-b border-border px-4 py-2.5">
@@ -440,7 +460,7 @@ function CountTable({ title, caption, section, managers, footer, totalRow = true
             {/* Доод мөрийн өнгө картын бөөрөнхий булангаас гарахгүй (хөлгүй үед). */}
             <div className={cn('overflow-x-auto', !footer && 'rounded-b-[15px]')} role="region" aria-label={title} tabIndex={0}>
                 <table className="w-full text-[13px]">
-                    <thead className="bg-surface-2 text-xs text-muted-foreground">
+                    <thead className={cn('text-xs', tint.head, tone ? 'text-fg-2' : 'text-muted-foreground')}>
                         <tr>
                             <th scope="col" className="px-3 py-2 text-left font-medium"><span className="sr-only">Мөр</span></th>
                             {columns.map(manager => (
@@ -448,7 +468,7 @@ function CountTable({ title, caption, section, managers, footer, totalRow = true
                                     <abbr className="no-underline" title={manager.title}>{manager.short}</abbr>
                                 </th>
                             ))}
-                            <th scope="col" className="bg-surface-3 px-3 py-2 text-right text-[13px] font-bold text-foreground">Нийт</th>
+                            <th scope="col" className={cn('px-3 py-2 text-right text-[13px] font-bold text-foreground', tint.total)}>Нийт</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -465,14 +485,14 @@ function CountTable({ title, caption, section, managers, footer, totalRow = true
                                         </td>
                                     );
                                 })}
-                                <td className={cn('num px-3 py-1.5 text-right text-foreground', single ? 'bg-surface-3 text-lg font-bold' : 'bg-surface-2 text-[15px] font-semibold')}>{row.total}</td>
+                                <td className={cn('num px-3 py-1.5 text-right text-foreground', single ? cn(tint.total, 'text-lg font-bold') : cn(tint.head, 'text-[15px] font-semibold'))}>{row.total}</td>
                             </tr>
                         ))}
                         {showTotalRow && (
-                            <tr className="border-t-2 border-border-strong bg-surface-2 text-[15px] font-bold text-foreground">
+                            <tr className={cn('border-t-2 border-border-strong text-[15px] font-bold text-foreground', tint.head)}>
                                 <th scope="row" className="px-3 py-2 text-left">Нийт</th>
                                 {columns.map(manager => <td key={manager.name} className="num px-1.5 py-2 text-center">{section.byManager[manager.name] || ''}</td>)}
-                                <td className="num bg-surface-3 px-3 py-2 text-right text-lg">{section.total}</td>
+                                <td className={cn('num px-3 py-2 text-right text-lg', tint.total)}>{section.total}</td>
                             </tr>
                         )}
                     </tbody>

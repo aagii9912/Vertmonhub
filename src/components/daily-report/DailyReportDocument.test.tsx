@@ -130,6 +130,21 @@ describe('DailyReportDocument', () => {
         expect(screen.queryByRole('textbox', { name: /тайлбар/ })).toBeNull();
     });
 
+    it('colours each header group (calls blue, chat violet, meetings green) and tints the totals a step stronger', () => {
+        const { container } = render(<DailyReportDocument report={buildDailyReport(input())} />);
+        const tone = (cell: Element) => cell.className.match(/bg-chart-\d\/\d+/)?.[0] ?? null;
+        const [top, sub] = container.querySelectorAll('thead tr');
+        expect([...top.children].map(tone)).toEqual([null, null, 'bg-chart-1/15', 'bg-chart-1/15', 'bg-chart-4/15', 'bg-chart-2/15', 'bg-chart-2/15', 'bg-chart-2/15', 'bg-chart-2/25']);
+        expect([...sub.children].map(tone)).toEqual(['bg-chart-4/15', 'bg-chart-4/15']);
+        const table = within(screen.getByRole('region', { name: 'Менежерийн үзүүлэлт' }));
+        const total = table.getByRole('rowheader', { name: 'Нийт' }).closest('tr')!;
+        expect([...total.children].map(tone)).toEqual([null, 'bg-chart-1/25', 'bg-chart-1/25', 'bg-chart-4/25', 'bg-chart-4/25', 'bg-chart-2/25', 'bg-chart-2/25', 'bg-chart-2/25', 'bg-chart-2/25']);
+        // «Нийт уулзалт» багана тод бичигтэй, уулзалтын өнгөтэй.
+        const own = table.getByRole('rowheader', { name: 'Р. Чанцалдулам' }).closest('tr')!.lastElementChild!;
+        expect(own.className).toContain('bg-chart-2/15');
+        expect(own.className).toContain('font-bold');
+    });
+
     it('keeps the total row in step with the numbers being entered', () => {
         render(<DailyReportDocument report={buildDailyReport(input())} editing={{
             editable: new Set([CHAN, KHON]), own: null, draft: { [`${CHAN}\u0000call.l1.total`]: '7', [`${KHON}\u0000chat.page`]: '2' }, onCell: vi.fn(), notes: null, onNotes: vi.fn(),
