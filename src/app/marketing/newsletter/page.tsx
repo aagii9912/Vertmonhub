@@ -71,7 +71,7 @@ function NewsletterWorkspace({ shopId, projectId, brand, canWrite }: { shopId: s
     }
     const data = overview.data;
     return <div className="min-w-0 space-y-4">
-        <PageHeader title="Email / Newsletter" subtitle="Захиалагчдадаа мэдээллийн товхимол бэлтгэж, Resend-ээр илгээнэ." secondaryActions={<Button href="/marketing" variant="secondary">Маркетинг</Button>} />
+        <PageHeader title="Email / Newsletter" subtitle="Захиалагчдадаа мэдээллийн товхимол бэлтгэж, Resend-ээр илгээнэ." />
         {overview.isLoading && <Spinner />}{overview.isError && <Alert variant="danger">{overview.error.message} <Button size="sm" onClick={() => void overview.refetch()}>Дахин оролдох</Button></Alert>}
         {data && <>
             <Alert variant={data.configured ? 'info' : 'warning'}>{data.configured ? `Илгээгч: ${data.from}. ${data.connected ? 'Захиалагчийн бүлэг холбогдсон.' : 'Захиалагчийн бүлэг үүсгэнэ үү.'}` : 'Resend холболт дутуу. Төслийн илгээгчийг тохируулж, домэйныг Resend-д баталгаажуулна. Ноорог одоо хадгалж болно.'}</Alert>

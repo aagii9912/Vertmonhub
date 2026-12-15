@@ -184,6 +184,11 @@ function deliveryOf(rows: readonly { spend: number; spendMnt: number | null; imp
 }
 
 const formatAmount = (amount: number, currency: string) => currency === 'MNT' ? formatMNT(amount) : formatChannelValue(amount, 'money', currency);
+/** «245.3 USD» — зарын дансны эх валютаар нийт зардал (ханштай эсэхээс үл хамааран); бүртгэлгүй бол «—». */
+export function formatMetaNative(spend: MetaSpend | null | undefined): string {
+    if (!hasMetaSpend(spend)) return '—';
+    return Object.entries(spend.native).map(([currency, amount]) => formatAmount(amount, currency)).join(', ');
+}
 /** «12.5 USD, 3 EUR» — ханшгүй эх валютын дүнгүүд. */
 export function formatMetaPending(spend: MetaSpend): string {
     return Object.entries(spend.pending).map(([currency, amount]) => formatAmount(amount, currency)).join(', ');
@@ -258,7 +263,7 @@ export function buildMetaAdsReport(input: {
 
     const spend = finalizeSpend(total);
     const notes: string[] = [];
-    if (!spend.complete) notes.push(`Ханшгүй зардал ${formatMetaPending(spend)} — төгрөгийн нийтэд ороогүй. Ханшийг /marketing → «Бүртгэл» → «Meta автомат зардал» хэсэгт оруулна.`);
+    if (!spend.complete) notes.push(`Ханшгүй зардал ${formatMetaPending(spend)} — төгрөгийн нийтэд ороогүй. Ханшийг Маркетинг → Өгөөж (ROI) → «Бүртгэл» → «Meta автомат зардал» хэсэгт оруулна.`);
     if (!coverage.insightsReady) notes.push('Meta-гийн дэлгэрэнгүй үр дүн (ad set × өдөр) хараахан идэвхжээгүй — зөвхөн зардал харагдана.');
     else if (coverage.spendDaysWithoutInsights > 0) {
         notes.push(`Зардалтай ${coverage.spendDays} өдрийн ${coverage.spendDaysWithoutInsights}-д ad set-ийн дэлгэрэнгүй өгөгдөл алга (файлаар оруулсан эсвэл дэлгэрэнгүй синк хийгээгүй) — харагдалт, үр дүн, нэг үр дүнгийн өртөг зөвхөн өгөгдөлтэй өдрүүдээс.`);

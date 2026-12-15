@@ -95,7 +95,7 @@ function rateRow(ads: MarketingConnections['ads']): ConnectionRow {
     if (!ads.currency) return { key: 'rate', label, status: 'Тодорхойгүй', detail: 'Дансны валют тодорхойгүй — Meta зардлын синк хийгдээгүй', tone: 'warn' };
     if (ads.currency === 'MNT') return { key: 'rate', label, status: 'Шаардлагагүй (MNT данс)', detail: null, tone: 'ok' };
     if (metaRateSaved(ads)) return { key: 'rate', label, status: 'Оруулсан', detail: `1 ${ads.currency} = ${Math.round(ads.mntPerUnit!).toLocaleString('en-US')}₮ (тооцооны ханш)`, tone: 'ok' };
-    return { key: 'rate', label, status: 'Оруулаагүй', detail: 'Ханшгүй зардал ₮-д орохгүй — /marketing → «Бүртгэл» → «Meta автомат зардал»', tone: 'warn' };
+    return { key: 'rate', label, status: 'Оруулаагүй', detail: 'Ханшгүй зардал ₮-д орохгүй — Маркетинг → Өгөөж (ROI) → «Бүртгэл» → «Meta автомат зардал»', tone: 'warn' };
 }
 
 /** Хэрэглэгчийн токен дуусах хугацааны бичлэг (мөр ба хэлэлцэх асуудал ижил). */
@@ -155,7 +155,7 @@ export function connectionDiscussionItems(c: MarketingConnections): { title: str
     }
     // Валют тодорхойгүй (зардлын синк хийгдээгүй) бол ханш хэрэгтэй эсэх нь ч тодорхойгүй — таамаглахгүй.
     if (ads.accountId && ads.currency && !metaRateSaved(ads)) {
-        items.push({ title: 'Төгрөгийн ханш оруулаагүй', detail: `Meta-гийн ${ads.currency} зардал ₮-д хөрвөхгүй, төсвийн гүйцэтгэлд орохгүй. /marketing → «Бүртгэл» → «Meta автомат зардал» хэсэгт тооцооны ханшаа оруулах.`, href: '/marketing' });
+        items.push({ title: 'Төгрөгийн ханш оруулаагүй', detail: `Meta-гийн ${ads.currency} зардал ₮-д хөрвөхгүй, төсвийн гүйцэтгэлд орохгүй. Маркетинг → Өгөөж (ROI) → «Бүртгэл» → «Meta автомат зардал» хэсэгт тооцооны ханшаа оруулах.`, href: '/marketing/performance?tab=records' });
     }
     return items;
 }

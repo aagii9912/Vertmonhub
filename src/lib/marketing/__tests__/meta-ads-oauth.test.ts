@@ -204,7 +204,7 @@ describe('callback result page and failure logging', () => {
         const { request } = await oauth();
         tokens();
         const location = new URL((await callback(request())).headers.get('location')!);
-        expect(location.pathname).toBe('/marketing');
+        expect(location.pathname).toBe('/marketing/performance');
         expect(Object.fromEntries(location.searchParams)).toEqual({ tab: 'records', meta_ads: 'connected' });
         expect(mocks.warn).not.toHaveBeenCalled();
         expect(mocks.error).not.toHaveBeenCalled();

@@ -360,7 +360,7 @@ function WeeklyReview({ initial }: { initial: Initial }) {
                     hint: 'Шинэ лид, гэрээ, уулзалтын тоо зөв эсэхийг шалгана. Буруу бол лид, уулзалт, гэрээний бүртгэлээ засаад «Шинэчлэх» дарна.' },
                 { id: 'contracts', title: 'Гэрээ, үлдэгдэл', body: salesDetails, href: can('erp-imports') ? '/dashboard/reports/erp' : undefined, warn: !!weeklySalesQuery.error,
                     hint: 'Долоо хоногийн гэрээ, мөнгөн орлого, давхрын зураглал эхний алхамд оруулсан файлаас гарна. Эх сурвалжийн огноо хуучин бол «ERP мэдээлэл оруулах» алхам руу буцаж шинэ файл оруулна.' },
-                ...(can('marketing-roi') ? [{ id: 'leads', title: 'Лидийн эх сурвалж', body: leadSources, href: `/marketing?${params}`, warn: !!marketingQuery.error,
+                ...(can('marketing-roi') ? [{ id: 'leads', title: 'Лидийн эх сурвалж', body: leadSources, href: `/marketing/performance?${params}`, warn: !!marketingQuery.error,
                     hint: 'Аль сувгаас хэдэн лид ирж, менежерт шилжиж, гэрээ болсныг шалгана.' }] : []),
                 workPlanStep,
                 { id: 'slides', title: 'Нэмэлт слайд', body: salesSlides,
@@ -555,7 +555,7 @@ function WeeklyReview({ initial }: { initial: Initial }) {
                         </section>}
 
                         {can('marketing-roi') && <section className="break-inside-avoid space-y-4">
-                            <ReportHeading number="01·3" title="Лидийн эх сурвалж, хөрвөлт" href={`/marketing?${params}`} />
+                            <ReportHeading number="01·3" title="Лидийн эх сурвалж, хөрвөлт" href={`/marketing/performance?${params}`} />
                             {leadSources}
                         </section>}
 

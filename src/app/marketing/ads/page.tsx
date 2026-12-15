@@ -59,7 +59,7 @@ function AdsReport({ initialRange }: { initialRange: MetaAdsRange }) {
                 subtitle="Meta зарын зардал, харагдалт, үр дүн төрлөөр — өдрийн бүртгэлээс"
                 secondaryActions={<>
                     <Button href="/dashboard/marketing-roi" variant="secondary">ROI</Button>
-                    <Button href="/marketing?tab=records" variant="secondary"><RefreshCw className="w-4 h-4" />Meta зардал татах</Button>
+                    <Button href="/marketing/performance?tab=records" variant="secondary"><RefreshCw className="w-4 h-4" />Meta зардал татах</Button>
                 </>}
             />
             <MetaRangeFilter range={range} onChange={setRange} />

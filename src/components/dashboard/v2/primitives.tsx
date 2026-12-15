@@ -24,7 +24,7 @@ export function Panel({
     children: React.ReactNode;
 }) {
     return (
-        <section className={cn('flex min-w-0 flex-col rounded-2xl border border-border bg-surface', className)}>
+        <section className={cn('flex min-w-0 flex-col rounded-xl border border-border bg-surface', className)}>
             {(title || right) && (
                 <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-2 border-b border-border px-4 py-3">
                     {title && <h2 className="text-[14px] font-semibold text-foreground">{title}</h2>}
@@ -99,7 +99,7 @@ export function Pill({
         neutral: 'bg-surface-2 text-fg-2',
     } as const;
     return (
-        <span className={cn('inline-flex h-5 items-center gap-1.5 whitespace-nowrap rounded-full px-2 text-[11.5px] font-medium', tones[tone], className)}>
+        <span className={cn('inline-flex h-5 items-center gap-1.5 whitespace-nowrap rounded-full px-2 text-2xs font-medium', tones[tone], className)}>
             {children}
         </span>
     );

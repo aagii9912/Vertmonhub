@@ -1,9 +1,9 @@
 /**
- * «Meta Ads холбох» OAuth callback-ийн үр дүн: callback нь `/marketing?tab=records&meta_ads=<код>` руу
+ * «Meta Ads холбох» OAuth callback-ийн үр дүн: callback нь `/marketing/performance?tab=records&meta_ads=<код>` руу
  * буцаана (MetaSpendSync «Бүртгэл» табд байрладаг), MetaSpendSync кодыг доорх мессежээр харуулна.
  * Клиентэд аюулгүй — серверийн импортгүй.
  */
-export const META_ADS_OAUTH_RETURN = { path: '/marketing', tab: 'records', param: 'meta_ads' } as const;
+export const META_ADS_OAUTH_RETURN = { path: '/marketing/performance', tab: 'records', param: 'meta_ads' } as const;
 
 type Notice = { tone: 'success' | 'info' | 'danger'; message: string };
 const RETRY = '«Meta Ads холбох» товчоос дахин эхлүүлнэ үү.';

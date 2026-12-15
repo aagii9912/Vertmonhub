@@ -307,16 +307,16 @@ export function DataTable<T>({
 
       {/* Table shell */}
       <div className="overflow-x-auto rounded-md border border-border bg-surface">
-        <table className="w-full border-collapse text-[12.5px]">
+        <table className="w-full border-collapse text-[13px]">
           <caption className="sr-only">{caption}</caption>
 
-          <thead className="sticky top-0 z-10 bg-surface-2">
+          <thead className="sticky top-0 z-10 bg-surface">
             <tr className="border-b border-border">
               {selectable && (
                 <th
                   scope="col"
                   className={cn(
-                    "w-px bg-surface-2 text-fg-2",
+                    "w-px bg-surface text-fg-2",
                     densityHead[density]
                   )}
                 >
@@ -350,7 +350,7 @@ export function DataTable<T>({
                     }
                     style={col.width ? { width: col.width } : undefined}
                     className={cn(
-                      "bg-surface-2 text-[11px] font-medium tracking-[0.03em] text-muted-foreground whitespace-nowrap",
+                      "bg-surface text-2xs font-medium text-muted-foreground whitespace-nowrap",
                       alignClass[align],
                       densityHead[density],
                       col.className
@@ -361,7 +361,7 @@ export function DataTable<T>({
                         type="button"
                         onClick={() => handleSort(col.key)}
                         className={cn(
-                          "group inline-flex items-center gap-1 rounded-md text-[11px] font-medium tracking-[0.03em] transition-colors hover:text-foreground",
+                          "group inline-flex items-center gap-1 rounded-md text-2xs font-medium transition-colors hover:text-foreground",
                           "outline-none",
                           isActive ? "text-foreground" : "text-muted-foreground",
                           align === "right" && "flex-row-reverse"
@@ -486,7 +486,8 @@ export function DataTable<T>({
       </div>
 
       {/* Pager */}
-      {!hidePagination && !loading && totalCount > 0 && (
+      {/* Нэг хуудсанд багтах жагсаалтад хуудаслалт хэрэггүй. */}
+      {!hidePagination && !loading && pageCount > 1 && (
         <div className="flex flex-col items-center justify-between gap-3 sm:flex-row">
           <p className="text-sm text-muted-foreground tabular-nums">
             Нийт {totalCount}

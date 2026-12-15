@@ -73,6 +73,14 @@ export interface NavItem {
 export interface NavChild {
     name: string;
     href: string;
+    /** Хэсгийн табын богино нэр (байхгүй бол `name`). */
+    tab?: string;
+    /** Хэсгийн табад харуулахгүй (жишээ: өөр табын дэд хуудас). */
+    hiddenTab?: boolean;
+    /** Хэсгийн табын «Бусад» цэсэнд. */
+    more?: boolean;
+    /** Энэ табыг идэвхтэй болгох нэмэлт замууд. */
+    alsoActive?: string[];
 }
 
 /** Sidebar дээр амьд тоо харуулах түлхүүрүүд (useNavCounts-аас ирнэ). */
@@ -221,17 +229,25 @@ const MARKETING: NavItem = {
     href: '/marketing',
     icon: Megaphone,
     module: 'marketing-roi',
+    // Ажлын давтамжаар: өдөр бүрийн контент, сошиал, зар эхэнд; тайлан, хэрэгслүүд араас (аудит 2026-12-15).
     children: [
         { name: 'Тойм', href: '/marketing' },
+        { name: 'Контент календарь', tab: 'Календарь', href: '/marketing/calendar' },
+        { name: 'Сошиал медиа', tab: 'Сошиал', href: '/marketing/social' },
+        { name: 'Зар сурталчилгаа', tab: 'Зар', href: '/marketing/ads' },
         { name: 'Төсөв', href: '/marketing/budget' },
-        { name: 'Өгөөж (ROI)', href: '/dashboard/marketing-roi' },
-        { name: 'Сувгууд', href: '/marketing/sources' },
-        { name: 'Кампанит ажил', href: '/marketing/campaigns' },
-        { name: 'Имэйл товхимол', href: '/marketing/newsletter' },
+        { name: 'Өгөөж (ROI)', href: '/dashboard/marketing-roi', alsoActive: ['/marketing/performance'] },
+        { name: 'Лид ба гэрээ', href: '/marketing/performance', hiddenTab: true },
+        { name: 'Имэйл товхимол', tab: 'Имэйл', href: '/marketing/newsletter' },
         { name: 'Экспорт импорт', href: '/marketing/channel-reports' },
+        { name: 'Сувгийн гэрээ', href: '/marketing/sources', more: true },
+        { name: 'Кампанит ажил', href: '/marketing/campaigns', more: true },
     ],
     keywords: ['marketing', 'meta', 'зар'],
 };
+
+/** Маркетингийн хэсгийн табууд (`MarketingNav`): цэсний ганц эх сурвалжаас. */
+export const MARKETING_TABS: NavChild[] = MARKETING.children!.filter((c) => !c.hiddenTab);
 
 /* ------------------------------------------------------------------ */
 /* Удирдлага — super_admin, үндсэн shell дотор (өмнө тусдаа /admin апп). */
@@ -293,6 +309,9 @@ export const SECONDARY_ROUTES: SecondaryRoute[] = [
     { name: 'Контентийн календарь', href: '/marketing/calendar', icon: Calendar, module: 'marketing-roi', group: 'Маркетинг' },
     { name: 'Сошиал', href: '/marketing/social', icon: Share2, module: 'marketing-roi', group: 'Маркетинг' },
     { name: 'Имэйл товхимол', href: '/marketing/newsletter', icon: Mail, module: 'marketing-roi', group: 'Маркетинг', keywords: ['newsletter', 'resend', 'имэйл'] },
+    { name: 'Лид ба гэрээ (маркетинг)', href: '/marketing/performance', icon: Target, module: 'marketing-roi', group: 'Маркетинг', keywords: ['lead', 'лид', 'гэрээ', 'kpi', 'зорилт', 'зардал', 'бүртгэл'] },
+    { name: 'Сувгийн гэрээ', href: '/marketing/sources', icon: Megaphone, module: 'marketing-roi', group: 'Маркетинг', keywords: ['billboard', 'сувгийн гэрээ', 'суваг'] },
+    { name: 'Кампанит ажил', href: '/marketing/campaigns', icon: Megaphone, module: 'marketing-roi', group: 'Маркетинг', keywords: ['campaign', 'акц'] },
     { name: 'Сувгийн экспорт импорт', href: '/marketing/channel-reports', icon: FileSpreadsheet, module: 'marketing-roi', group: 'Маркетинг', keywords: ['meta', 'facebook', 'callpro', 'sms', 'экспорт', 'импорт', 'excel', 'csv', 'дуудлага', 'хурал'] },
 
     { name: 'AI туслах', href: '/dashboard/ai-assistant', icon: Sparkles, module: 'ai-assistant', group: 'AI', keywords: ['ai', 'туслах', 'chat'] },

@@ -5,8 +5,8 @@ import { cn } from "@/lib/utils"
 import { Card } from "@/components/ui/Card"
 
 /**
- * SectionCard — гарчигтай тохиргооны хэсгийн карт. Зүүн талдаа дугуй дэвсгэртэй
- * lucide дүрс (заавал биш), хажууд нь гарчиг + тайлбар, доор нь агуулга.
+ * SectionCard — гарчигтай хэсгийн карт (v3 картын 14px радиус). Гарчгийн өмнө саарал
+ * lucide дүрс (заавал биш, өнгөт дэвсгэргүй), доор нь тайлбар, агуулга.
  */
 type SectionCardProps = {
   /** Хэсгийн гарчиг (Монголоор). */
@@ -30,20 +30,18 @@ function SectionCard({
   contentClassName,
 }: SectionCardProps) {
   return (
-    <Card className={cn("min-w-0 rounded-2xl", className)}>
+    <Card className={cn("min-w-0", className)}>
       <div className={cn("p-4 md:p-5", contentClassName)}>
         <div className="flex items-start gap-3">
           {Icon ? (
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-fg-2">
-              <Icon className="size-4" />
-            </span>
+            <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
           ) : null}
           <div className="min-w-0 flex-1">
             <h3 className="text-sm font-semibold text-foreground">
               {title}
             </h3>
             {description ? (
-              <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+              <p className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
                 {description}
               </p>
             ) : null}

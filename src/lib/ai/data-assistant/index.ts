@@ -67,7 +67,7 @@ interface ToolCall {
 async function marketingPerformanceTool({ shopId, args, scope }: ToolCall) {
     try {
         const { report } = await loadMarketingPerformance(supabaseAdmin(), shopId, args, scope);
-        return { ...report, departmentKpis: buildDepartmentKpis(report), url: '/marketing', guidance: 'Зөвхөн энэ тайлангийн тоонд тулгуурлан дүгнэ. Үүссэн лидийн бүлгийн Sales/Deal хувийг хугацааны нийт гэрээтэй андуурахгүй. Менежерт шилжүүлэлтийг Qualified Lead гэж үзэхгүй. Албаны KPI-ийн жин нь нийлбэр үнэлгээ биш; дутуу шалгуур, зорилт, онооны дүрмийг зохиохгүй. Хоосон зорилт, дутуу холбоосыг 0 гүйцэтгэл гэж тайлбарлахгүй. Дуусаагүй сарыг бүтэн сартай харьцуулсныг дурд. Шалтгааныг нотолгоогүй бүү зохио.' };
+        return { ...report, departmentKpis: buildDepartmentKpis(report), url: '/marketing/performance', guidance: 'Зөвхөн энэ тайлангийн тоонд тулгуурлан дүгнэ. Үүссэн лидийн бүлгийн Sales/Deal хувийг хугацааны нийт гэрээтэй андуурахгүй. Менежерт шилжүүлэлтийг Qualified Lead гэж үзэхгүй. Албаны KPI-ийн жин нь нийлбэр үнэлгээ биш; дутуу шалгуур, зорилт, онооны дүрмийг зохиохгүй. Хоосон зорилт, дутуу холбоосыг 0 гүйцэтгэл гэж тайлбарлахгүй. Дуусаагүй сарыг бүтэн сартай харьцуулсныг дурд. Шалтгааныг нотолгоогүй бүү зохио.' };
     } catch (error) {
         logger.error('[AI Marketing Performance] Read failed', { error });
         return { error: error instanceof ZodError ? 'Огноо, төслийн сонголт буруу байна.' : 'Маркетингийн тайлан бүрэн уншигдсангүй. Тоо таамаглаж дүгнэх боломжгүй.' };
