@@ -63,12 +63,41 @@ describe('finalizeDeck — the downloaded pptx', () => {
         const raw = await JSZip.loadAsync(rawBuffer);
         const blob = await finalizeDeck(rawBuffer);
         const fixed = await JSZip.loadAsync(await blob.arrayBuffer());
-        const parts = Object.keys(raw.files).filter(name => !raw.files[name].dir && !name.startsWith('ppt/embeddings/'));
-        expect(Object.keys(fixed.files).filter(name => !fixed.files[name].dir && !name.startsWith('ppt/embeddings/'))).toEqual(parts);
-        for (const name of parts) expect(await fixed.file(name)!.async('string'), name).toBe(await raw.file(name)!.async('string'));
+        const files = (zip: JSZip) => Object.keys(zip.files).filter(name => !zip.files[name].dir && !name.startsWith('ppt/embeddings/'));
+        // Ижил байттай зураг нэг файл болно (`dedupeMedia`) — бусад хэсэг бүгд хэвээр, холбоос (.rels) л үлдсэн файл руу заана.
+        const dropped = files(raw).filter(name => !fixed.file(name));
+        expect(dropped.every(name => name.startsWith('ppt/media/'))).toBe(true);
+        const parts = files(raw).filter(name => !dropped.includes(name));
+        expect(files(fixed)).toEqual(parts);
+        for (const name of parts.filter(part => !part.endsWith('.rels'))) expect(await fixed.file(name)!.async('string'), name).toBe(await raw.file(name)!.async('string'));
+        for (const name of parts.filter(part => part.endsWith('.rels'))) {
+            const [before, after] = await Promise.all([raw.file(name)!.async('string'), fixed.file(name)!.async('string')]);
+            expect(after.replace(/Target="\.\.\/media\/[^"]+"/g, ''), name).toBe(before.replace(/Target="\.\.\/media\/[^"]+"/g, ''));
+            for (const [, target] of after.matchAll(/Target="\.\.\/media\/([^"]+)"/g)) expect(fixed.file(`ppt/media/${target}`), `${name} → ${target}`).not.toBeNull();
+        }
         for (const name of parts.filter(part => part.endsWith('.xml') || part.endsWith('.rels'))) await expectWellFormed(fixed, name);
         // pptxgenjs шахалтгүй (STORE) бичдэг — DEFLATE-ээр хэд дахин багасна.
         expect(blob.size).toBeLessThan(rawBuffer.byteLength / 3);
+    });
+
+    it('stores the project background once: identical images of both masters become one file, every link still resolves', async () => {
+        const pres = new PptxGenJS();
+        const bytes = Buffer.concat([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'), Buffer.alloc(4096, 7)]);
+        const background = { data: `image/png;base64,${bytes.toString('base64')}`, width: 1920, height: 1080 };
+        buildTeamDeck(pres, teamInput({ coverImage: background, logo: null, slides: [], images: {} }));
+        const raw = await pres.write({ outputType: 'arraybuffer' }) as ArrayBuffer;
+        const media = (zip: JSZip) => Object.keys(zip.files).filter(name => /^ppt\/media\/[^/]+$/.test(name));
+        const same = async (zip: JSZip) => (await Promise.all(media(zip).map(name => zip.file(name)!.async('nodebuffer')))).filter(file => file.equals(bytes)).length;
+        const before = await JSZip.loadAsync(raw);
+        expect(await same(before)).toBe(2);
+        const fixed = await JSZip.loadAsync(await (await finalizeDeck(raw)).arrayBuffer());
+        expect(await same(fixed)).toBe(1);
+        expect(media(before).length - media(fixed).length).toBe(1);
+        const layoutRels = Object.keys(fixed.files).filter(name => /^ppt\/slideLayouts\/_rels\/.+\.rels$/.test(name));
+        const targets = (await Promise.all(layoutRels.map(name => fixed.file(name)!.async('string')))).flatMap(rels => [...rels.matchAll(/Target="\.\.\/media\/([^"]+)"/g)].map(match => match[1]));
+        expect(targets).toHaveLength(2);
+        expect(new Set(targets).size).toBe(1);
+        expect(fixed.file(`ppt/media/${targets[0]}`)).not.toBeNull();
     });
 
     it('leaves a deck without charts intact', async () => {

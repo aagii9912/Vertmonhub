@@ -124,13 +124,14 @@ export async function exportWeeklyDeck(input: WeeklyDeckExportInput): Promise<{ 
     const contentImages = marketing && input.contentPlan
         ? input.contentPlan.week.items.filter(item => item.status === 'published' || item.status === 'ready').flatMap(item => item.image_paths) : [];
     const skipped = Promise.resolve<Settled<null>>({ data: null, error: null });
-    const [budget, channels, social, connections, monthSales, media, { default: PptxGenJS }] = await Promise.all([
+    const [budget, channels, social, connections, monthSales, media, branding, { default: PptxGenJS }] = await Promise.all([
         marketing ? settle(dashboardJson<BudgetResponse>(`/api/marketing/budget?year=${year}`)) : skipped,
         marketing ? settle(dashboardJson<{ latest: ChannelReportMatches }>(`/api/marketing/channel-reports?from=${input.range.from}&to=${input.range.to}`).then(response => response.latest)) : skipped,
         marketing ? settle(dashboardJson<SocialWeekResponse>(`/api/dashboard/marketing/social-week?meetingDate=${input.meetingDate}`)) : skipped,
         marketing ? settle(dashboardJson<{ connections: MarketingConnections }>('/api/dashboard/marketing/connections').then(response => response.connections)) : skipped,
         input.kind === 'sales' && input.canReports ? dashboardJson<OperationsReport>(`/api/dashboard/reports/operations?${new URLSearchParams(month)}`).catch(() => undefined) : undefined,
         loadImages([...slides.flatMap(slide => slide.image_paths), ...contentImages]),
+        loadBranding(false),
         import('pptxgenjs'),
     ]);
     const failed: Partial<Record<MarketingDeckSource, string>> = {};
@@ -148,11 +149,11 @@ export async function exportWeeklyDeck(input: WeeklyDeckExportInput): Promise<{ 
         // Төсвийн хүснэгт суулгаагүй (`available: false`) нь алдаа биш — төсвийн мөргүй.
         budget: budget.data?.available && budget.data.overview ? { year, month: Number(reportMonth.slice(5, 7)), overview: budget.data.overview, spendStatus: budget.data.spendStatus } : null,
         channels: channels.data, social: social.data?.week ?? null, instagram: social.data?.instagram ?? null, connections: connections.data, failed,
-        slides, images: media.images, updates: input.updates,
+        slides, images: media.images, background: branding.cover, updates: input.updates,
     });
     const fileName = weeklyDeckFileName(input.projectName, input.meetingDate, input.kind);
     await saveDeck(pres, fileName);
-    return { fileName, failedImages: media.failed, failedSources: Object.keys(failed).length };
+    return { fileName, failedImages: media.failed + branding.failed, failedSources: Object.keys(failed).length };
 }
 
 /** Үүсгэсэн илтгэлийг хөтөчөөр татуулна (графикийн Excel-ийг засаж, шахсан — `finalizeDeck`). */
@@ -182,19 +183,20 @@ export interface TeamDeckExportInput {
 
 
 /**
- * Илтгэлийн брэнд ба нүүрний зураг, лого. 403/404, хүснэгт алга (`available: false`) эсвэл бусад алдаа — брэндгүй
- * (анхдагч загвар), илтгэлийг унагаахгүй. Зураг ачаалж чадаагүй бол тэр зураггүй.
+ * Илтгэлийн брэнд ба нүүрний зураг (= слайдын дэвсгэр болох төслийн зураг), лого. 403/404, хүснэгт алга
+ * (`available: false`) эсвэл бусад алдаа — брэндгүй (анхдагч загвар), илтгэлийг унагаахгүй. Зураг ачаалж чадаагүй бол
+ * тэр зураггүй. `withLogo: false` — зөвхөн дэвсгэр зураг хэрэглэдэг илтгэл (борлуулалт, маркетинг) логог татахгүй.
  */
-async function loadBranding(): Promise<{ branding: ReportBranding | null; cover: DeckImage | null; logo: DeckImage | null; failed: number }> {
+async function loadBranding(withLogo = true): Promise<{ branding: ReportBranding | null; cover: DeckImage | null; logo: DeckImage | null; failed: number }> {
     // Брэнд заавал биш: алдааг нүүрний тэмдэглэл («брэнд тохируулаагүй эсвэл уншиж чадаагүй») л илэрхийлнэ.
     const response = await dashboardJson<ReportBrandingResponse>('/api/dashboard/report-branding').catch(() => null);
     const branding = response?.available ? response.branding : null;
-    const paths = [branding?.coverImagePath, branding?.logoPath].filter((path): path is string => !!path);
+    const paths = [branding?.coverImagePath, withLogo ? branding?.logoPath : null].filter((path): path is string => !!path);
     const media = paths.length ? await loadImages(paths, path => brandingImageUrl(path) ?? '') : { images: {}, failed: 0 };
     return {
         branding,
         cover: branding?.coverImagePath ? media.images[branding.coverImagePath] ?? null : null,
-        logo: branding?.logoPath ? media.images[branding.logoPath] ?? null : null,
+        logo: withLogo && branding?.logoPath ? media.images[branding.logoPath] ?? null : null,
         failed: media.failed,
     };
 }

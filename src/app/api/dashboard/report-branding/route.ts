@@ -4,18 +4,18 @@ import { getUserId } from '@/lib/auth/supabase-auth';
 import { supabaseAdmin } from '@/lib/supabase';
 import { logger } from '@/lib/utils/logger';
 import { REPORT_MEDIA_BUCKET } from '@/lib/dashboard/report-media';
-import { ReportBrandingSaveSchema } from '@/lib/dashboard/report-branding';
+import { REPORT_BRANDING_READ_MODULES, ReportBrandingSaveSchema } from '@/lib/dashboard/report-branding';
 import { readReportBranding, saveReportBranding } from '@/lib/dashboard/report-branding-store';
 
 /**
  * GET /api/dashboard/report-branding — төслийн илтгэлийн брэнд (харагдах нэр, хөл бичвэр, нүүрний зураг, лого).
- * Унших: reports (илтгэл бэлтгэгч) эсвэл settings (тохиргооны хуудсанд засагч). Хүснэгт байхгүй бол бүх талбар null.
+ * Унших: reports, marketing-roi (илтгэл бэлтгэгч) эсвэл settings (тохиргооны хуудсанд засагч). Хүснэгт байхгүй бол бүх талбар null.
  * PUT — бүх талбарыг солино (settings write, strict Zod, `expectedUpdatedAt`-аар зэрэг засварыг 409; одоогийнхоос
  * өөр зураг storage-д байхгүй бол 400 — устгагдсан зургийн замыг бичихгүй).
  */
 const headers = { 'Cache-Control': 'private, no-store' };
 
-export const GET = withRoute({ module: ['reports', 'settings'], error: 'Илтгэлийн брэндийг уншиж чадсангүй.' }, async ({ shop }) => {
+export const GET = withRoute({ module: [...REPORT_BRANDING_READ_MODULES], error: 'Илтгэлийн брэндийг уншиж чадсангүй.' }, async ({ shop }) => {
     const result = await readReportBranding(supabaseAdmin(), shop.id);
     return NextResponse.json(result, { headers });
 });

@@ -8,6 +8,7 @@ import {
     brandingMediaUrl, parseBrandingMediaPath, REPORT_MEDIA_BUCKET, REPORT_MEDIA_TYPES, sniffReportImage,
 } from '@/lib/dashboard/report-media';
 import { WEEKLY_SLIDE_LIMITS } from '@/lib/dashboard/weekly-slides';
+import { REPORT_BRANDING_READ_MODULES } from '@/lib/dashboard/report-branding';
 
 /**
  * Илтгэлийн брэнд зураг (нүүрний зураг, лого) — хувийн `report-media` bucket, `branding/<shop_id>/<uuid>.<jpg|png>`.
@@ -39,7 +40,7 @@ export async function GET(request: NextRequest) {
         const parsed = params.length === 1 ? parseBrandingMediaPath(params[0]) : null;
         if (!parsed) return NextResponse.json({ error: 'Зургийн хаяг буруу байна' }, { status: 400 });
         if (!await assertShopAccess(parsed.shopId)) return NextResponse.json({ error: 'Зураг олдсонгүй' }, { status: 404 });
-        const allowed = access.role === 'super_admin' || ['reports', 'settings'].some(module => access.permissions.modules.includes(module));
+        const allowed = access.role === 'super_admin' || REPORT_BRANDING_READ_MODULES.some(module => access.permissions.modules.includes(module));
         if (!allowed) return NextResponse.json({ error: 'Зураг харах эрх танд алга' }, { status: 403 });
         const { data, error } = await supabaseAdmin().storage.from(REPORT_MEDIA_BUCKET).download(parsed.path);
         if (error || !data) return NextResponse.json({ error: 'Зураг олдсонгүй' }, { status: 404 });

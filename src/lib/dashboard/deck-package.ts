@@ -4,6 +4,8 @@
  *    `ref="A1:D5'"` гэж илүү тэмдэгттэй мужаар бичдэг, толгойн A1 нүд хоосон байхад баганыг «Column1» гэж нэрлэдэг —
  *    PowerPoint-ийн «Edit Data» Excel-ийг файл засахыг асуулгана. Мужийг цэвэрлэж, хоосон толгойн нүдэнд баганын
  *    нэрийг бичнэ (графикийн цуврал, ангиллын мужид толгойн A1 ордоггүй).
+ *  • pptxgenjs base64-ээр өгсөн ижил зургийг хэрэглэсэн газар бүрд тусад нь хадгалдаг (төслийн дэвсгэр зураг нүүр ба
+ *    агуулгын мастерт) — ижил байттай зургийг нэг файл болгож, холбоосыг (`.rels`) түүн рүү заана.
  *  • `pres.write({ outputType })` шахалтгүй (STORE) бичдэг — илтгэл ба суулгасан Excel-ийг DEFLATE-ээр шахна.
  */
 import type JSZip from 'jszip';
@@ -78,6 +80,31 @@ async function repairWorkbook(Zip: typeof JSZip, data: ArrayBuffer): Promise<Arr
     return workbook.generateAsync({ type: 'arraybuffer', compression: 'DEFLATE' });
 }
 
+/**
+ * Ижил байттай зургийг (`ppt/media/*`) нэг файл болгоно: давхардсаныг устгаж, `.rels`-ийн `../media/<нэр>` холбоосыг
+ * үлдсэн файл руу заана. Буцаах: устгасан файлын тоо.
+ */
+export async function dedupeMedia(deck: JSZip): Promise<number> {
+    const kept = new Map<string, { path: string; bytes: Uint8Array }[]>();
+    const renamed = new Map<string, string>();
+    for (const path of Object.keys(deck.files).filter(name => /^ppt\/media\/[^/]+$/.test(name)).sort()) {
+        const bytes = await deck.file(path)!.async('uint8array');
+        const key = `${path.slice(path.lastIndexOf('.'))}:${bytes.length}`;
+        const same = (kept.get(key) ?? []).find(item => item.bytes.every((byte, index) => byte === bytes[index]));
+        if (same) renamed.set(path.slice('ppt/media/'.length), same.path.slice('ppt/media/'.length));
+        else kept.set(key, [...(kept.get(key) ?? []), { path, bytes }]);
+    }
+    if (!renamed.size) return 0;
+    for (const path of Object.keys(deck.files).filter(name => name.endsWith('.rels'))) {
+        const xml = await deck.file(path)!.async('string');
+        const next = xml.replace(/(Target="\.\.\/media\/)([^"]+)(")/g, (match, open: string, name: string, close: string) =>
+            renamed.has(name) ? `${open}${renamed.get(name)}${close}` : match);
+        if (next !== xml) deck.file(path, next);
+    }
+    for (const name of renamed.keys()) deck.remove(`ppt/media/${name}`);
+    return renamed.size;
+}
+
 /** pptxgenjs-ийн бичсэн илтгэл → татах файл: графикийн Excel засагдсан, бүхэлдээ DEFLATE-ээр шахагдсан. */
 export async function finalizeDeck(data: ArrayBuffer): Promise<Blob> {
     const { default: Zip } = await import('jszip');
@@ -85,5 +112,6 @@ export async function finalizeDeck(data: ArrayBuffer): Promise<Blob> {
     for (const path of Object.keys(deck.files).filter(name => /^ppt\/embeddings\/[^/]+\.xlsx$/.test(name))) {
         deck.file(path, await repairWorkbook(Zip, await deck.file(path)!.async('arraybuffer')));
     }
+    await dedupeMedia(deck);
     return deck.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: PPTX_MIME });
 }

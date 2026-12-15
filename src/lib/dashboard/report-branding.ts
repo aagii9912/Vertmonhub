@@ -3,10 +3,12 @@ import { brandingMediaUrl, parseBrandingMediaPath } from './report-media';
 
 /**
  * Төслийн илтгэлийн брэнд (W17, client-safe): харагдах нэр («ЭЛИЗИУМ»), хөл бичвэр («ВЕРТМОН ПРОПЕРТИС»), нүүрний
- * зураг ба лого (хувийн `report-media` bucket, `branding/<shop_id>/…`). Лхагвын багийн загварын илтгэлд (sales-team)
- * хэрэглэнэ; одоогийн борлуулалт, маркетингийн илтгэлийн мастер, нүүрийг өөрчлөхгүй.
- * Унших = reports (эсвэл тохиргоо засах settings), бичих = settings write (`/api/dashboard/report-branding`).
+ * зураг ба лого (хувийн `report-media` bucket, `branding/<shop_id>/…`). Нэр, хөл бичвэр, лого нь Лхагвын багийн
+ * загварын илтгэлд (sales-team); нүүрний зураг (= төслийн зураг) нь Лхагвын гурван илтгэлийн (борлуулалт, албаны
+ * загвар, маркетинг) бүх слайдын дэвсгэр (2026-12-15, `defineLayouts`).
+ * Унших = reports, marketing-roi (илтгэл бэлтгэгч) эсвэл settings; бичих = settings write (`/api/dashboard/report-branding`).
  */
+export const REPORT_BRANDING_READ_MODULES = ['reports', 'marketing-roi', 'settings'] as const;
 export const REPORT_BRANDING_LIMITS = { displayName: 80, footerText: 120 } as const;
 export { brandingMediaUrl, parseBrandingMediaPath, REPORT_BRANDING_MEDIA_ENDPOINT } from './report-media';
 

@@ -1,6 +1,6 @@
 import type PptxGenJS from 'pptxgenjs';
 import {
-    area, bodyCell, BOTTOM, C, clip, content, count, COVER, customSlide, CW, defineLayouts, dot, floorMapSlides, FONT, footerSum,
+    area, bodyCell, BOTTOM, C, clip, content, count, COVER, coverScrim, customSlide, CW, defineLayouts, dot, floorMapSlides, FONT, footerSum,
     H, headCell, inventorySourceNote, M, managerShort, money, note, stat, tableSlides, TOP, W, WEEKLY_DECK_LABEL, type DeckImage,
 } from './weekly-deck';
 import type { ReportContractLine, WeeklySalesReport } from './weekly-sales';
@@ -153,9 +153,7 @@ function coverSlide(pres: PptxGenJS, ctx: Ctx) {
     const slide = pres.addSlide({ masterName: COVER });
     const period = teamDeckPeriod(input.range);
     if (input.coverImage) {
-        const ratio = input.coverImage.width > 0 && input.coverImage.height > 0 ? input.coverImage.height / input.coverImage.width : H / W;
-        slide.addImage({ data: input.coverImage.data, x: 0, y: 0, w: W, h: W * ratio, sizing: { type: 'cover', w: W, h: H }, altText: 'Илтгэлийн нүүрний зураг' });
-        // Бичвэр уншигдахаар доод хэсэгт хагас тунгалаг хар хөх зурвас.
+        // Зураг нь мастерын дэвсгэр (`defineLayouts`) — энд давтаж нэмэхгүй. Бичвэр уншигдахаар доод хэсэгт хагас тунгалаг хар хөх зурвас.
         slide.addShape('rect', { x: 0, y: H - 1.7, w: W, h: 1.7, fill: { color: C.navy, transparency: 20 }, line: { color: C.navy, transparency: 100 } });
         slide.addText([
             ...(input.logo ? [] : [{ text: ctx.name, options: { fontSize: 30, bold: true, color: C.white, breakLine: true } }]),
@@ -932,6 +930,7 @@ function planWorkSlides(pres: PptxGenJS, ctx: Ctx) {
 // 17. Төгсгөл.
 function closingSlide(pres: PptxGenJS, ctx: Ctx) {
     const slide = pres.addSlide({ masterName: COVER });
+    if (ctx.input.coverImage) coverScrim(slide);
     if (ctx.input.logo) placeImage(slide, ctx.input.logo, { x: M, y: 1.2, w: CW, h: 1.4 }, 'center', 'Лого');
     slide.addText('Анхаарал хандуулсанд баярлалаа.', { x: M + 0.2, y: 2.9, w: CW - 0.4, h: 1.1, fontFace: FONT, fontSize: 36, bold: true, color: C.white, align: 'center', margin: 0, valign: 'middle', isTextBox: true });
     slide.addText(`${ctx.name} · ${teamDeckPeriod(ctx.input.range)}`, { x: M + 0.2, y: 4.05, w: CW - 0.4, h: 0.5, fontFace: FONT, fontSize: 16, color: C.navy2, align: 'center', margin: 0, isTextBox: true });
@@ -947,7 +946,7 @@ export function buildTeamDeck(pres: PptxGenJS, input: TeamDeckInput): PptxGenJS 
     pres.title = `${name} · ${label} · Лхагва гарагийн хурал ${input.meetingDate}`;
     pres.subject = `Тайлант хугацаа ${input.range.from} – ${input.range.to}`;
     pres.theme = { headFontFace: FONT, bodyFontFace: FONT };
-    defineLayouts(pres, input.branding?.footerText?.trim() || TEAM_DECK_FOOTER);
+    defineLayouts(pres, input.branding?.footerText?.trim() || TEAM_DECK_FOOTER, input.coverImage);
     const monthDay = reportMonthDay(input.range);
     const month = monthDay.slice(0, 7);
     const ctx: Ctx = {

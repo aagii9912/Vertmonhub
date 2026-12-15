@@ -294,6 +294,26 @@ describe('weekly meeting deck (.pptx)', () => {
         expect(index('Банкны зээлийн хариу')).toBe(xml.length - 2);
     });
 
+    it('project image as the background: washed behind content slides, scrimmed on the cover and closing, absent without an image', async () => {
+        const PNG = 'image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+        const layoutsOf = (zip: JSZip) => Promise.all(Object.keys(zip.files).filter(name => /slideLayout\d+\.xml$/.test(name)).map(name => zip.file(name)!.async('string')));
+        for (const kind of ['sales', 'marketing'] as const) {
+            const { zip, xml } = await render(input({ kind, background: { data: PNG, width: 1920, height: 1080 } }));
+            await validXml(zip);
+            const layouts = await layoutsOf(zip);
+            // Зураг хоёр мастерт (нүүр, агуулга) — слайд бүрд давтагдахгүй; агуулгад зураг дээр цагаан бүрхүүл.
+            expect(layouts.filter(layout => layout.includes('<p:pic>'))).toHaveLength(2);
+            const contentLayout = layouts.find(layout => layout.includes('VERTMON HUB'))!;
+            expect([...contentLayout.matchAll(/<a:srgbClr val="FFFFFF"><a:alpha val="(\d+)"\/>/g)].map(match => Number(match[1])).filter(Boolean)).toEqual([80000, 93000]);
+            // Нүүр, төгсгөл: цагаан бичвэр уншигдахаар хар хөх бүрхүүл; агуулгын слайдад нэмэлт бүрхүүлгүй.
+            for (const slide of [xml[0], xml.at(-1)!]) expect(slide).toContain('<a:srgbClr val="0E1A3A"><a:alpha val="70000"/>');
+            expect(xml.slice(1, -1).join(' ')).not.toContain('<a:alpha val="70000"/>');
+        }
+        const plain = await render(input());
+        expect((await layoutsOf(plain.zip)).join(' ')).not.toMatch(/<p:pic>|<a:alpha/);
+        expect(plain.xml[0] + plain.xml.at(-1)).not.toContain('<a:alpha');
+    });
+
     it('sales deck: a period chosen on the meeting page is named «хугацаа», not «7 хоног», and compared with the previous period of the same length', async () => {
         const period = { from: '2026-09-30', to: '2026-10-13' };
         const sales = { ...weeklySales(), ...buildWeeklySales({ range: period, sales: { info: { date: range.to, source: 'Elysium гэрээ' }, rows: [sale('EL-1|Б1-1', {})] }, previousSales: null, crmContracts: null, inventory: null, monthTarget: null }) };

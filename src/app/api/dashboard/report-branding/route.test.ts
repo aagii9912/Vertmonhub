@@ -155,8 +155,12 @@ describe('report branding media', () => {
         expect(state.uploads).toHaveLength(1);
     });
 
-    it('serves branding images to members with reports or settings, never to other shops', async () => {
+    it('serves branding images to members with reports, marketing-roi or settings, never to other shops', async () => {
         state.stored.set(image(4), new Blob([PNG], { type: 'image/png' }));
+        // Маркетингийн илтгэл ч төслийн зургийг дэвсгэр болгоно.
+        state.modules = ['marketing-roi'];
+        expect((await media(image(4))).status).toBe(200);
+        expect((await get()).status).toBe(200);
         state.modules = ['reports'];
         const ok = await media(image(4));
         expect(ok.status).toBe(200);
