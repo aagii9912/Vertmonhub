@@ -64,7 +64,7 @@ export function ReportBrandingSettings() {
 
     return (
         <SectionCard title="Тайлангийн брэнд" icon={Palette}
-            description="Лхагвын хурлын илтгэлд гарах төслийн нэр, бичвэр, зураг. Нүүрний зураг нь гурван илтгэлийн слайдын дэвсгэр болно (бэлэн зургийн багцтай төсөлд зөвхөн нүүрт); нэр, хөл бичвэр, лого нь албаны загварт. Хоосон бол Hub-ийн анхдагч загвар.">
+            description="Лхагвын хурлын илтгэлд гарах төслийн нэр, бичвэр, зураг. Нүүрний зураг нь гурван илтгэлийн нүүр, төгсгөл, слайдын гарчгийн зурваст гарна (бэлэн зургийн багцтай төсөлд зөвхөн нүүрт); нэр, хөл бичвэр, лого нь албаны загварт. Хоосон бол Hub-ийн анхдагч загвар.">
             {query.isPending ? <Skeleton className="h-40" />
                 : query.isError ? <Alert variant="danger">Брэндийг ачаалж чадсангүй. {query.error.message}</Alert>
                 : unavailable ? <Alert variant="info">Тайлангийн брэнд хадгалах хэсэг хараахан идэвхжээгүй байна. Админд хандаж шинэчлэлийг суулгана уу.</Alert>
@@ -80,7 +80,7 @@ export function ReportBrandingSettings() {
                         </FormField>
                     </div>
                     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                        <BrandingImage label="Нүүрний зураг" hint="Төслийн рендер, хэвтээ (16:9 орчим) — слайдын дэвсгэр болно" path={draft.coverImagePath} editable={editable}
+                        <BrandingImage label="Нүүрний зураг" hint="Төслийн рендер, хэвтээ (16:9 орчим) — нүүр ба гарчгийн зурваст" path={draft.coverImagePath} editable={editable}
                             onChange={path => patch({ coverImagePath: path })} setUploading={setUploading} />
                         <BrandingImage label="Лого" hint="Тунгалаг дэвсгэртэй PNG тохиромжтой" path={draft.logoPath} editable={editable}
                             onChange={path => patch({ logoPath: path })} setUploading={setUploading} />

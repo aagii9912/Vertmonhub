@@ -503,24 +503,27 @@ describe('team-format Wednesday deck (.pptx)', () => {
         expect(layouts.join(' ')).toContain('ВЕРТМОН ПРОПЕРТИС ХХК');
         expect(branded.text[0]).toContain(teamDeckPeriod(range));
         expect(branded.text[0]).toBe('2026 оны 10.14-10.20 хүртэлх тайлан');
-        // Нүүрний зураг = нүүр, төгсгөл, агуулгын мастерын дэвсгэр (слайд бүрд давтагдахгүй); нүүрэнд зөвхөн лого, төгсгөлд лого.
+        // Нүүрний зураг = нүүр, төгсгөл, агуулгын мастерт (слайд бүрд давтагдахгүй); нүүрэнд зөвхөн лого, төгсгөлд лого.
         expect(branded.xml[0].match(/<p:pic>/g)).toHaveLength(1);
-        const pictured = layouts.filter(layout => layout.includes('<p:pic>'));
-        expect(pictured).toHaveLength(3);
-        // 4:3 зургийг 16:9 слайдад дүүргэхдээ дээд, доод талаас тайрна.
-        for (const layout of pictured) {
-            const crop = layout.match(/<a:srcRect l="(\d+)" r="(\d+)" t="(\d+)" b="(\d+)"\/>/)!;
-            expect(crop.slice(1).map(Number)).toEqual([0, 0, 12499, 12499]);
-        }
-        const veils = (layout: string, color: string) => [...layout.matchAll(new RegExp(`<a:srgbClr val="${color}"><a:alpha val="(\\d+)"\\/>`, 'g'))].map(match => Number(match[1])).filter(Boolean);
-        // Агуулгын мастер: зураг дээр цагаан бүрхүүл (гарчгийн зурвас, бие) — хүснэгт, тоо уншигдана.
+        const crops = (layout: string) => [...layout.matchAll(/<a:srcRect l="(\d+)" r="(\d+)" t="(\d+)" b="(\d+)"\/>/g)].map(match => match.slice(1).map(Number));
         const contentLayout = layouts.find(layout => layout.includes('ВЕРТМОН ПРОПЕРТИС ХХК'))!;
-        expect(veils(contentLayout, 'FFFFFF')).toEqual([80000, 93000]);
-        expect(contentLayout.indexOf('<p:pic>')).toBeLessThan(contentLayout.indexOf('<a:alpha val="80000"/>'));
-        // Төгсгөлийн мастер: хар хөх бүрхүүл; нүүрний мастер бүрхүүлгүй (зураг бүтнээрээ), нүүрний слайдад доод зурвас л.
-        expect(pictured.filter(layout => veils(layout, '0E1A3A').join() === '70000')).toHaveLength(1);
-        expect(pictured.filter(layout => !veils(layout, '0E1A3A').length && !veils(layout, 'FFFFFF').length)).toHaveLength(1);
-        expect(branded.xml[0]).toContain('<a:srgbClr val="0E1A3A"><a:alpha val="80000"/>');
+        const full = layouts.filter(layout => layout !== contentLayout && layout.includes('<p:pic>'));
+        expect(full).toHaveLength(2);
+        // Нүүр, төгсгөл: 4:3 зургийг 16:9 слайдад дүүргэхдээ дээд, доод талаас тайрна.
+        for (const layout of full) expect(crops(layout)[0]).toEqual([0, 0, 12499, 12499]);
+        // Агуулгын мастер: зургийн хэвтээ зурвас (өндөр 1.25") гарчгийн ард — бие цагаан; зурвас дээр градиент бүрхүүл (PNG), алтлаг шугам.
+        const [strip] = crops(contentLayout);
+        expect(strip.slice(0, 2)).toEqual([0, 0]);
+        expect(Math.abs(100000 - strip[2] - strip[3] - 12500)).toBeLessThanOrEqual(2);
+        expect(contentLayout.match(/<p:pic>/g)).toHaveLength(2);
+        expect(contentLayout).toContain('<a:srgbClr val="D9B978"/>');
+        expect(contentLayout).toContain('<a:off x="0" y="0"/><a:ext cx="12191695" cy="1143000"/>');
+        // Төгсгөлийн мастер: зураг дээр жигд хар хөх бүрхүүл; нүүрний мастер: зүүн талын градиент ба доод сүүдэр (2 PNG).
+        const closing = full.find(layout => layout.includes('<a:srgbClr val="0E1A3A"><a:alpha val="76000"/>'))!;
+        expect(closing.match(/<p:pic>/g)).toHaveLength(1);
+        expect(full.find(layout => layout !== closing)!.match(/<p:pic>/g)).toHaveLength(3);
+        // Гарчиг зурвас дээр цагаан, ангилал алтлаг.
+        expect(branded.xml[1]).toMatch(/<a:solidFill><a:srgbClr val="D9B978"\/><\/a:solidFill>[\s\S]*?<a:t>ЭЛИЗИУМ<\/a:t>/);
         expect(branded.xml.at(-1)!.match(/<p:pic>/g)).toHaveLength(1);
         expect(branded.text.at(-1)).toContain('ЭЛИЗИУМ · 2026 оны 10.14-10.20 хүртэлх тайлан');
 
@@ -532,8 +535,8 @@ describe('team-format Wednesday deck (.pptx)', () => {
         expect(plain.xml[0]).not.toContain('<p:pic>');
         // Зураггүй төсөл: өмнөх цагаан / хар хөх дэвсгэр, бүрхүүлгүй.
         expect(plainLayouts.join(' ')).not.toContain('<p:pic>');
-        expect(plainLayouts.join(' ')).not.toContain('<a:alpha');
-        expect(plain.xml.at(-1)).not.toContain('<a:alpha');
+        // Ижил бүтэц: гарчгийн зурвас хар хөх өнгөөр, алтлаг шугамтай.
+        expect(plainLayouts.find(layout => layout.includes('ВЕРТМОН ПРОПЕРТИС'))).toContain('<a:srgbClr val="D9B978"/>');
 
         // Зургийн багц (`deck-themes.ts`): хэсэг бүр өөр дэвсгэртэй мастер; хэрэглээгүй зураг файлд орохгүй.
         const shot = (n: number): DeckImage => ({ data: PNG, width: 1600 + n, height: 900 });
@@ -544,11 +547,10 @@ describe('team-format Wednesday deck (.pptx)', () => {
         // Төлөвлөгөөний слайдууд нэг дэвсгэртэй; бусад хэсэг тус тусын.
         expect(block).toBe(monthPlan);
         expect(new Set([contracts, block, calls, meetings, floors]).size).toBe(5);
-        // Нүүр: багцын зураг дээр доод зурваст бичвэр (брэндийн нүүрний зураг оруулаагүй ч).
-        expect(themed.xml[0]).toContain('<a:srgbClr val="0E1A3A"><a:alpha val="80000"/>');
         // Зурагтай нэмэлт слайд алга → тэр хэсгийн зураг мастер болохгүй (файлд орохгүй): нүүр + төгсгөл + 7 хэсэг.
+        const blips = (layout: string) => (layout.match(/<p:pic>/g) ?? []).length;
         const themedLayouts = await Promise.all(Object.keys(themed.zip.files).filter(name => /slideLayout\d+\.xml$/.test(name)).map(name => themed.zip.file(name)!.async('string')));
-        expect(themedLayouts.filter(layout => layout.includes('<p:pic>'))).toHaveLength(9);
+        expect(themedLayouts.filter(layout => blips(layout) > 0)).toHaveLength(9);
         expect(at(plain.text, 'ДАВХРЫН ЗУРАГЛАЛ — ELYSIUM RESIDENCE Б1 БЛОК')).toBeTruthy();
     });
 

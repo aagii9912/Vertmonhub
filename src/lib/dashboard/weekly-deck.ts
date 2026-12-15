@@ -1,4 +1,5 @@
 import type PptxGenJS from 'pptxgenjs';
+import { gradientPng } from './deck-gradient';
 import type { OperationsReport } from './operations-report';
 import { floorSoldLabel, floorTone, type FloorCell, type FloorTone, type WeeklySalesReport } from './weekly-sales';
 import { arialWidth } from './arial-metrics';
@@ -112,10 +113,13 @@ export const C = {
     brand: '2D5FDD', brandSoft: 'EBF0FD', navy: '0E1A3A', navy2: 'A9B8E8',
     success: '13784A', successSoft: 'E5F5EC', pending: '9A5A00', pendingSoft: 'FDF2DF',
     danger: 'C0362C', dangerSoft: 'FCEBE9', neutralSoft: 'E6E9EE', gold: 'A9823F',
+    /** Хар хөх дэвсгэр дээрх алтлаг өргөлт ба цайвар бичвэр. */
+    goldLight: 'D9B978', onNavy: 'C9D3EE',
 } as const;
 export const CONTENT = 'VH_CONTENT';
 export const COVER = 'VH_COVER';
 export const CLOSING = 'VH_CLOSING';
+export const PLAIN = 'VH_PLAIN';
 export const TOP = 1.7;
 export const BOTTOM = 6.85;
 
@@ -177,11 +181,22 @@ type Slide = PptxGenJS.Slide;
 type Cell = PptxGenJS.TableCell;
 
 /**
- * Төслийн зургийг дэвсгэр болгох: агуулгын слайдад зураг дээр цагаан бүрхүүл (хүснэгт, тоо уншигдахаар; гарчгийн
- * зурваст зураг арай тод), нүүр / төгсгөлд хар хөх бүрхүүл. Утга = бүрхүүлийн тунгалаг байдал (%): бага байх тусам
- * зураг бүдэг. Зураггүй бол өмнөх цагаан / хар хөх дэвсгэр.
+ * Илтгэлийн загвар (эзний хүсэлт 2026-12-15: «энгийн загвар биш, premium, ойлгомжтой»):
+ *  • Агуулгын слайд: дээрээ төслийн зургийн зурвас (хар хөх бүрхүүл, зүүнээс баруун тийш сийрэгжинэ) дээр алтлаг ангилал,
+ *    цагаан гарчиг; доор нь нарийн алтлаг шугам. Бие цэвэр цагаан — хүснэгт, тоо зурган дээр биш (уншигдах нь чухал).
+ *  • Нүүр: бүтэн зураг, зүүн талдаа хар хөх градиент дээр бичвэр. Төгсгөл: зураг дээр жигд хар хөх бүрхүүл.
+ *  • Зураггүй төсөл: ижил бүтэц, зурвас ба нүүр нь хар хөх өнгөөр.
+ * Утгууд инчээр.
  */
-export const DECK_BACKGROUND = { headerWash: 20, bodyWash: 7, coverScrim: 30, headerH: 1.5 } as const;
+export const DECK_STYLE = {
+    bandH: 1.25, ruleH: 0.035,
+    /** Гарчгийн зурвасын хар хөх бүрхүүл (тунгалаг бус байдал 0–1): зүүн (гарчгийн доор) → баруун (зураг тод). */
+    bandScrim: [0.88, 0.5],
+    /** Нүүрний зүүн талын градиент (бичвэрийн доор бараан → зураг бүтнээрээ), хамрах өргөн (слайдын хувь) ба доод сүүдэр. */
+    coverScrim: [0.96, 0], coverScrimW: 0.78, coverFloor: 0.5,
+    /** Төгсгөлийн жигд бүрхүүлийн тунгалаг байдал (%). */
+    closingScrim: 24,
+} as const;
 
 /**
  * Илтгэлийн дэвсгэр зургууд: нүүр, төгсгөл, агуулгын хэсгүүд (`sectionBackground(pres, n)` → `content[n % урт]`).
@@ -190,75 +205,118 @@ export const DECK_BACKGROUND = { headerWash: 20, bodyWash: 7, coverScrim: 30, he
 export interface DeckBackgrounds { cover: DeckImage | null; closing: DeckImage | null; content: DeckImage[] }
 export const singleBackground = (image?: DeckImage | null): DeckBackgrounds | null => image ? { cover: image, closing: image, content: [image] } : null;
 
+const ratioOf = (image: DeckImage) => image.width > 0 && image.height > 0 ? image.height / image.width : H / W;
+
 /** Бүтэн слайдыг дүүргэх зураг: харьцааг хадгалж, илүү гарсан захыг тайрна. */
 export function fullBleed(image: DeckImage, altText: string): PptxGenJS.ImageProps {
-    const ratio = image.width > 0 && image.height > 0 ? image.height / image.width : H / W;
-    return { data: image.data, x: 0, y: 0, w: W, h: W * ratio, sizing: { type: 'cover', w: W, h: H }, altText };
+    return { data: image.data, x: 0, y: 0, w: W, h: W * ratioOf(image), sizing: { type: 'cover', w: W, h: H }, altText };
 }
 
-const veil = (y: number, h: number, color: string, transparency: number): PptxGenJS.ShapeProps => ({ x: 0, y, w: W, h, fill: { color, transparency }, line: { color, transparency: 100 } });
-const picture = (image: DeckImage | null | undefined) => image ? [{ image: fullBleed(image, 'Төслийн зураг (дэвсгэр)') }] : [];
+/**
+ * Гарчгийн зурвасын зураг: слайдын өргөнөөр, зургийн `focus` (0 дээд – 1 доод) орчмын хэвтээ хэсгийг тайрч авна
+ * (цамхгийн орой, тэнгэр — газрын түвшний жижиг деталь биш).
+ */
+export function bandImage(image: DeckImage, focus = 0.36): PptxGenJS.ImageProps {
+    const band = DECK_STYLE.bandH;
+    const scale = Math.max(1, band / (W * ratioOf(image)));
+    const w = W * scale;
+    const h = W * ratioOf(image) * scale;
+    const y = Math.min(Math.max(0, h * focus - band / 2), h - band);
+    return { data: image.data, x: 0, y: 0, w, h, sizing: { type: 'crop', x: (w - W) / 2, y, w: W, h: band }, altText: 'Төслийн зураг' };
+}
 
-/** Зурагтай нүүрний слайдад цагаан бичвэр уншигдахаар хар хөх бүрхүүл (зураггүй бол хэрэггүй). */
-export function coverScrim(slide: Slide) {
-    slide.addShape('rect', veil(0, H, C.navy, DECK_BACKGROUND.coverScrim));
+const veil = (x: number, y: number, w: number, h: number, color: string, transparency: number): PptxGenJS.ShapeProps =>
+    ({ x, y, w, h, fill: { color, transparency }, line: { color, transparency: 100 } });
+
+/** Градиент бүрхүүл (`deck-gradient.ts`-ийн тунгалаг PNG-г хайрцагт сунгана): `from` → `to` = тунгалаг бус байдал 0–1. */
+function gradient(box: { x: number; y: number; w: number; h: number }, color: string, from: number, to: number, axis: 'x' | 'y' = 'x'): { image: PptxGenJS.ImageProps } {
+    return { image: { data: gradientPng(color, from, to, axis), ...box, altText: '' } };
+}
+
+/** Богино алтлаг шугам — нүүр, төгсгөл, хэсгийн гарчгийн өргөлт. */
+export function goldRule(slide: Slide, x: number, y: number, w = 0.9) {
+    slide.addShape('rect', { x, y, w, h: 0.05, fill: { color: C.goldLight }, line: { color: C.goldLight, transparency: 100 } });
 }
 
 /** Илтгэл бүрийн агуулгын мастерууд: зураг бүрд нэг мастер, анх хэрэглэхэд л тодорхойлно (хэрэглээгүй зураг файлд орохгүй). */
-interface DeckLayouts { footer: string; content: DeckImage[]; defined: Set<number>; index: number }
+interface DeckLayouts { footer: string; content: DeckImage[]; defined: Set<number>; plain: boolean; index: number }
 const layouts = new WeakMap<PptxGenJS, DeckLayouts>();
 const contentMaster = (index: number) => index ? `${CONTENT}_${index + 1}` : CONTENT;
 
+/** Хөл: нарийн шугам, зүүнд төсөл / байгууллага, баруунд слайдын дугаар. */
+const footerObjects = (footer: string) => [
+    { rect: veil(M, 6.96, CW, 0.012, C.line, 0) },
+    { text: { text: footer, options: { x: M, y: 7.05, w: 8, h: 0.28, fontFace: FONT, fontSize: 8.5, bold: true, color: C.muted, charSpacing: 1.5, margin: 0 } } },
+];
+const slideNumber: PptxGenJS.SlideNumberProps = { x: W - M - 0.6, y: 7.05, w: 0.6, h: 0.28, fontFace: FONT, fontSize: 9, bold: true, color: C.ink2, align: 'right' };
+
 function defineContent(pres: PptxGenJS, state: DeckLayouts, index: number) {
     const image = state.content[index];
+    const band = DECK_STYLE.bandH;
     pres.defineSlideMaster({
         title: contentMaster(index),
         background: { color: C.white },
         objects: [
-            ...picture(image),
-            ...(image ? [
-                { rect: veil(0, DECK_BACKGROUND.headerH, C.white, DECK_BACKGROUND.headerWash) },
-                { rect: veil(DECK_BACKGROUND.headerH, H - DECK_BACKGROUND.headerH, C.white, DECK_BACKGROUND.bodyWash) },
-            ] : []),
-            { text: { text: state.footer, options: { x: M, y: 7.02, w: 8, h: 0.3, fontFace: FONT, fontSize: 9, color: C.muted, margin: 0 } } },
+            { rect: veil(0, 0, W, band, C.navy, 0) },
+            ...(image ? [{ image: bandImage(image) }, gradient({ x: 0, y: 0, w: W, h: band }, C.navy, DECK_STYLE.bandScrim[0], DECK_STYLE.bandScrim[1])] : []),
+            { rect: veil(0, band, W, DECK_STYLE.ruleH, C.goldLight, 0) },
+            ...footerObjects(state.footer),
         ],
-        slideNumber: { x: W - M - 0.6, y: 7.02, w: 0.6, h: 0.3, fontFace: FONT, fontSize: 9, color: C.muted, align: 'right' },
+        slideNumber,
     });
     state.defined.add(index);
 }
 
 /**
  * Нүүр, төгсгөл (хар хөх) ба агуулгын мастер; агуулгын слайдын хөлд `footer` бичвэр ба слайдын дугаар. `backgrounds`
- * (төслийн зургууд) өгвөл мастеруудын дэвсгэр болно — зураг файлд мастер бүрд нэг л удаа (слайд бүрд давтагдахгүй).
+ * (төслийн зургууд) өгвөл мастеруудад орно — зураг файлд мастер бүрд нэг л удаа (слайд бүрд давтагдахгүй).
  */
 export function defineLayouts(pres: PptxGenJS, footer: string, backgrounds?: DeckBackgrounds | null) {
-    pres.defineSlideMaster({ title: COVER, background: { color: C.navy }, objects: picture(backgrounds?.cover) });
+    pres.defineSlideMaster({
+        title: COVER, background: { color: C.navy },
+        objects: backgrounds?.cover ? [
+            { image: fullBleed(backgrounds.cover, 'Төслийн зураг') },
+            gradient({ x: 0, y: 0, w: W * DECK_STYLE.coverScrimW, h: H }, C.navy, DECK_STYLE.coverScrim[0], DECK_STYLE.coverScrim[1]),
+            gradient({ x: 0, y: H - 2.2, w: W, h: 2.2 }, C.navy, 0, DECK_STYLE.coverFloor, 'y'),
+        ] : [],
+    });
     pres.defineSlideMaster({
         title: CLOSING, background: { color: C.navy },
-        objects: backgrounds?.closing ? [...picture(backgrounds.closing), { rect: veil(0, H, C.navy, DECK_BACKGROUND.coverScrim) }] : [],
+        objects: backgrounds?.closing ? [{ image: fullBleed(backgrounds.closing, 'Төслийн зураг') }, { rect: veil(0, 0, W, H, C.navy, DECK_STYLE.closingScrim) }] : [],
     });
-    const state: DeckLayouts = { footer, content: backgrounds?.content ?? [], defined: new Set(), index: 0 };
+    const state: DeckLayouts = { footer, content: backgrounds?.content ?? [], defined: new Set(), plain: false, index: 0 };
     layouts.set(pres, state);
     defineContent(pres, state, 0);
 }
 
-/** Дараагийн агуулгын слайдуудын дэвсгэр: хэсгийн дугаар → `content[n % урт]` (ганц зурагтай / зураггүй бол өөрчлөлтгүй). */
+/** Дараагийн агуулгын слайдуудын зураг: хэсгийн дугаар → `content[n % урт]` (ганц зурагтай / зураггүй бол өөрчлөлтгүй). */
 export function sectionBackground(pres: PptxGenJS, section: number) {
     const state = layouts.get(pres);
     if (state?.content.length) state.index = section % state.content.length;
 }
 
-/** Агуулгын хоосон слайд — одоогийн хэсгийн дэвсгэртэй мастераар. */
+/** Агуулгын хоосон слайд (гарчгийн зурвастай) — одоогийн хэсгийн зурагтай мастераар. */
 export function contentSlide(pres: PptxGenJS): Slide {
     const state = layouts.get(pres);
     if (state && !state.defined.has(state.index)) defineContent(pres, state, state.index);
     return pres.addSlide({ masterName: contentMaster(state?.index ?? 0) });
 }
 
+/** Гарчгийн зурвасгүй цагаан слайд (зөвхөн зурагтай слайд бүтэн талбайг авна) — хөл, дугаартай. */
+export function plainSlide(pres: PptxGenJS): Slide {
+    const state = layouts.get(pres);
+    if (state && !state.plain) {
+        pres.defineSlideMaster({ title: PLAIN, background: { color: C.white }, objects: footerObjects(state.footer), slideNumber });
+        state.plain = true;
+    }
+    return pres.addSlide({ masterName: state ? PLAIN : CONTENT });
+}
+
+/** Гарчгийн зурвас дээр: алтлаг ангилал, цагаан гарчиг, цайвар дэд гарчиг. */
 export function header(slide: Slide, kicker: string, title: string, subtitle?: string) {
-    slide.addText(kicker.toUpperCase(), { x: M, y: 0.38, w: CW, h: 0.28, fontFace: FONT, fontSize: 11, bold: true, color: C.brand, charSpacing: 1, margin: 0, isTextBox: true });
-    slide.addText(title, { x: M, y: 0.68, w: CW, h: 0.6, fontFace: FONT, fontSize: 26, bold: true, color: C.ink, margin: 0, valign: 'middle', fit: 'shrink', isTextBox: true });
-    if (subtitle) slide.addText(subtitle, { x: M, y: 1.28, w: CW, h: 0.3, fontFace: FONT, fontSize: 12, color: C.muted, margin: 0, isTextBox: true });
+    slide.addText(kicker.toUpperCase(), { x: M, y: 0.21, w: CW, h: 0.26, fontFace: FONT, fontSize: 10, bold: true, color: C.goldLight, charSpacing: 2, margin: 0, isTextBox: true });
+    slide.addText(title, { x: M, y: subtitle ? 0.44 : 0.52, w: CW, h: 0.54, fontFace: FONT, fontSize: 26, bold: true, color: C.white, margin: 0, valign: 'middle', fit: 'shrink', isTextBox: true });
+    if (subtitle) slide.addText(subtitle, { x: M, y: 0.95, w: CW, h: 0.24, fontFace: FONT, fontSize: 11.5, color: C.onNavy, margin: 0, isTextBox: true });
 }
 
 export function content(pres: PptxGenJS, kicker: string, title: string, subtitle?: string): Slide {
@@ -272,15 +330,27 @@ export function note(slide: Slide, lines: (string | false | null | undefined)[])
     if (text) slide.addNotes(text);
 }
 
-/** Тоон карт: шошго, том тоо, доор тайлбар. */
-export function stat(slide: Slide, x: number, y: number, w: number, h: number, label: string, value: string, helper?: string, tone?: 'danger' | 'gold') {
-    slide.addShape('roundRect', { x, y, w, h, fill: { color: C.surface }, line: { color: C.surface }, rectRadius: 0.08 });
-    slide.addText(label, { x: x + 0.22, y: y + 0.16, w: w - 0.44, h: 0.3, fontFace: FONT, fontSize: 11, color: C.muted, margin: 0, isTextBox: true });
+/**
+ * Тоон карт: цагаан дэвсгэр, нарийн хүрээ, зүүн талын өнгөт зурвас (төлөвлөгөө = алтлаг, анхаарах = улаан, бусад = хөх),
+ * шошго, том тоо, доор тайлбар. `progress` (0–1+, null = тодорхойгүй) өгвөл доод талд биелэлтийн зураас (100%+ = алтлаг).
+ */
+export function stat(slide: Slide, x: number, y: number, w: number, h: number, label: string, value: string, helper?: string, tone?: 'danger' | 'gold', progress?: number | null) {
+    const accent = tone === 'danger' ? C.danger : tone === 'gold' ? C.gold : C.brand;
+    slide.addShape('rect', { x, y, w, h, fill: { color: C.white }, line: { color: C.line, width: 0.75 } });
+    slide.addShape('rect', { x, y, w: 0.06, h, fill: { color: accent }, line: { color: accent, transparency: 100 } });
+    slide.addText(label, { x: x + 0.22, y: y + 0.16, w: w - 0.44, h: 0.3, fontFace: FONT, fontSize: 10.5, bold: true, color: C.muted, charSpacing: 0.5, margin: 0, isTextBox: true });
     // Хэмжээг өргөнөөр нь сонгоно («12,345.67 USD» 26pt-д 2 мөр болж доорх тайлбарыг дардаг).
     let size = value.length > 14 ? 20 : 26;
     while (size > 14 && arialWidth(value, size, true) * 1.03 > w - 0.44) size -= 2;
-    slide.addText(value, { x: x + 0.22, y: y + 0.46, w: w - 0.44, h: 0.62, fontFace: FONT, fontSize: size, bold: true, color: tone === 'danger' ? C.danger : tone === 'gold' ? C.gold : C.ink, margin: 0, valign: 'middle', fit: 'shrink', isTextBox: true });
+    slide.addText(value, { x: x + 0.22, y: y + 0.46, w: w - 0.44, h: 0.62, fontFace: FONT, fontSize: size, bold: true, color: tone === 'danger' ? C.danger : tone === 'gold' ? C.gold : C.navy, margin: 0, valign: 'middle', fit: 'shrink', isTextBox: true });
     if (helper) slide.addText(helper, { x: x + 0.22, y: y + 1.08, w: w - 0.44, h: Math.max(0.3, h - 1.2), fontFace: FONT, fontSize: 10, color: C.muted, margin: 0, valign: 'top', isTextBox: true });
+    if (progress !== undefined) {
+        const track = { x: x + 0.22, y: y + h - 0.2, w: w - 0.44, h: 0.07 };
+        slide.addShape('rect', { ...track, fill: { color: C.neutralSoft }, line: { color: C.neutralSoft, transparency: 100 } });
+        const share = progress === null ? 0 : Math.min(1, Math.max(0, progress));
+        const fill = progress !== null && progress >= 1 ? C.gold : C.brand;
+        if (share > 0) slide.addShape('rect', { ...track, w: track.w * share, fill: { color: fill }, line: { color: fill, transparency: 100 } });
+    }
 }
 
 export function statRow(slide: Slide, y: number, items: { label: string; value: string; helper?: string; tone?: 'danger' | 'gold' }[], h = 1.55) {
@@ -289,7 +359,12 @@ export function statRow(slide: Slide, y: number, items: { label: string; value: 
     items.forEach((item, index) => stat(slide, M + index * (w + gap), y, w, h, item.label, item.value, item.helper, item.tone));
 }
 
-export const headCell = (text: string, align: 'left' | 'right' | 'center' = 'left'): Cell => ({ text, options: { bold: true, color: C.muted, fill: { color: C.surface }, align } });
+/** Хүснэгтийн толгой: хар хөх дэвсгэр, цагаан бичвэр. */
+export const headCell = (text: string, align: 'left' | 'right' | 'center' = 'left'): Cell => ({ text, options: { bold: true, color: C.white, fill: { color: C.navy }, align } });
+/** Хүснэгтийн хүрээ: зөвхөн хэвтээ нарийн шугам (босоо шугамгүй — мөрөөр уншина). `GRID_BORDER` = нүд бүр хүрээтэй (давхрын зураглал). */
+const HAIRLINE: PptxGenJS.BorderProps = { type: 'solid', pt: 0.5, color: C.line };
+export const TABLE_BORDER: [PptxGenJS.BorderProps, PptxGenJS.BorderProps, PptxGenJS.BorderProps, PptxGenJS.BorderProps] = [HAIRLINE, { type: 'none' }, HAIRLINE, { type: 'none' }];
+export const GRID_BORDER: PptxGenJS.BorderProps = HAIRLINE;
 export const bodyCell = (text: string, align: 'left' | 'right' | 'center' = 'left', extra: PptxGenJS.TableCellProps = {}): Cell => ({ text, options: { color: C.ink, align, ...extra } });
 
 const TABLE_MARGIN: [number, number, number, number] = [0.04, 0.08, 0.04, 0.08];
@@ -333,7 +408,7 @@ export function tableSlides(pres: PptxGenJS, opts: {
         const last = page === pages.length - 1;
         slide.addTable([opts.head, ...rows, ...(last && opts.footer ? [opts.footer] : [])], {
             x: M, y, w: CW, colW: opts.colW, fontFace: FONT, fontSize,
-            border: { type: 'solid', pt: 0.5, color: C.line }, valign: 'middle', margin: [...TABLE_MARGIN], autoPage: false,
+            border: TABLE_BORDER, valign: 'middle', margin: [...TABLE_MARGIN], autoPage: false,
         });
         note(slide, opts.notes ?? []);
     });
@@ -341,15 +416,17 @@ export function tableSlides(pres: PptxGenJS, opts: {
 
 function coverSlide(pres: PptxGenJS, input: WeeklyDeckInput) {
     const slide = pres.addSlide({ masterName: COVER });
-    if (input.backgrounds?.cover) coverScrim(slide);
-    slide.addText(input.kind === 'marketing' ? 'МАРКЕТИНГИЙН АЛБА · ЛХАГВА ГАРАГИЙН ХУРАЛ' : 'БОРЛУУЛАЛТЫН АЛБА · ЛХАГВА ГАРАГИЙН ХУРАЛ', { x: M + 0.2, y: 1.6, w: CW - 0.4, h: 0.4, fontFace: FONT, fontSize: 14, bold: true, color: C.navy2, charSpacing: 2, margin: 0, isTextBox: true });
-    slide.addText(input.projectName, { x: M + 0.2, y: 2.1, w: CW - 0.4, h: 1.3, fontFace: FONT, fontSize: 44, bold: true, color: C.white, margin: 0, valign: 'middle', fit: 'shrink', isTextBox: true });
-    slide.addText(input.kind === 'marketing' ? 'Контент төлөвлөгөө ба гүйцэтгэл, долоо хоногийн тайлан' : 'Долоо хоногийн борлуулалтын тайлан', { x: M + 0.2, y: 3.45, w: CW - 0.4, h: 0.5, fontFace: FONT, fontSize: 20, color: C.white, margin: 0, isTextBox: true });
+    const x = M + 0.2;
+    const w = 8.2;
+    slide.addText(input.kind === 'marketing' ? 'МАРКЕТИНГИЙН АЛБА · ЛХАГВА ГАРАГИЙН ХУРАЛ' : 'БОРЛУУЛАЛТЫН АЛБА · ЛХАГВА ГАРАГИЙН ХУРАЛ', { x, y: 1.75, w, h: 0.4, fontFace: FONT, fontSize: 13, bold: true, color: C.goldLight, charSpacing: 3, margin: 0, isTextBox: true });
+    slide.addText(input.projectName, { x, y: 2.2, w, h: 1.35, fontFace: FONT, fontSize: 50, bold: true, color: C.white, margin: 0, valign: 'middle', fit: 'shrink', isTextBox: true });
+    slide.addText(input.kind === 'marketing' ? 'Контент төлөвлөгөө ба гүйцэтгэл, долоо хоногийн тайлан' : 'Долоо хоногийн борлуулалтын тайлан', { x, y: 3.6, w, h: 0.5, fontFace: FONT, fontSize: 20, color: C.white, margin: 0, isTextBox: true });
+    goldRule(slide, x, 4.42);
     slide.addText([
         { text: `Тайлант хугацаа: ${span(input.range)}`, options: { breakLine: true } },
         { text: `Хурал: ${dot(input.meetingDate)} · Харьцуулалт: ${span(input.previousRange)}` },
-    ], { x: M + 0.2, y: 4.35, w: CW - 0.4, h: 0.8, fontFace: FONT, fontSize: 14, color: C.navy2, margin: 0, valign: 'top', isTextBox: true });
-    slide.addText(`Vertmon Hub-аас бэлтгэв · ${input.generatedAt} · Улаанбаатарын цагаар`, { x: M + 0.2, y: 6.7, w: CW - 0.4, h: 0.3, fontFace: FONT, fontSize: 10, color: C.navy2, margin: 0, isTextBox: true });
+    ], { x, y: 4.68, w, h: 0.8, fontFace: FONT, fontSize: 14, color: C.onNavy, margin: 0, valign: 'top', isTextBox: true });
+    slide.addText(`Vertmon Hub-аас бэлтгэв · ${input.generatedAt} · Улаанбаатарын цагаар`, { x, y: 6.7, w, h: 0.3, fontFace: FONT, fontSize: 10, color: C.onNavy, margin: 0, isTextBox: true });
     note(slide, input.notices);
 }
 
@@ -545,7 +622,7 @@ function monthSlide(pres: PptxGenJS, report: WeeklySalesReport) {
     const head = [headCell('Бүтээгдэхүүн'), ...m.weeks.map(week => headCell(`${week.label}\n${dot(week.from.slice(5))}–${dot(week.to.slice(5))}`, 'center')), headCell('Сарын нийт', 'right'), headCell('Дүн', 'right')];
     const rows = m.byWeek.map(row => [bodyCell(row.label, 'left', { bold: true }), ...row.weeks.map(value => bodyCell(value ? String(value) : '—', 'center')), bodyCell(String(row.count), 'right', { bold: true }), bodyCell(short(row.total), 'right')]);
     const footer = [bodyCell('Нийт', 'left', { bold: true }), ...m.weeks.map((_, index) => bodyCell(String(m.byWeek.reduce((sum, row) => sum + row.weeks[index], 0) || '—'), 'center', { bold: true })), bodyCell(String(m.count), 'right', { bold: true }), bodyCell(short(m.total), 'right', { bold: true })];
-    slide.addTable([head, ...rows, footer], { x: M, y: TOP, w: 2.2 + weekW * m.weeks.length + 1.2 + 1.9, colW: [2.2, ...m.weeks.map(() => weekW), 1.2, 1.9], fontFace: FONT, fontSize: 13, border: { type: 'solid', pt: 0.5, color: C.line }, valign: 'middle', margin: [0.06, 0.1, 0.06, 0.1] });
+    slide.addTable([head, ...rows, footer], { x: M, y: TOP, w: 2.2 + weekW * m.weeks.length + 1.2 + 1.9, colW: [2.2, ...m.weeks.map(() => weekW), 1.2, 1.9], fontFace: FONT, fontSize: 13, border: TABLE_BORDER, valign: 'middle', margin: [0.06, 0.1, 0.06, 0.1] });
     note(slide, [m.missingTotals ? `Нийт дүн хоосон ${m.missingTotals} гэрээ дүнд ороогүй.` : null, 'Долоо хоног = Лхагва–Мягмар, сарын хилээр тасална.', undated ? undatedContractsHint(undated) : null]);
 }
 
@@ -676,7 +753,7 @@ export function floorMapSlides(pres: PptxGenJS, report: WeeklySalesReport, optio
             const footer = [bodyCell('НИЙТ', 'left', { bold: true, colspan: map.models.length + 1 }), bodyCell(String(map.totals.sold), 'center', { bold: true }), bodyCell(String(map.totals.available), 'center', { bold: true, color: C.brand }), bodyCell(String(map.totals.barter), 'center', { bold: true })];
             slide.addTable([head, ...rows, ...(last ? [footer] : [])], {
                 x: M, y: TOP, w: CW, colW: [floorW, ...map.models.map(() => modelW), countW, countW, countW], rowH: [unit, ...lines.map(rowLines => rowLines * unit), ...(last ? [unit] : [])],
-                fontFace: FONT, fontSize, border: { type: 'solid', pt: 0.5, color: C.line }, valign: 'middle', margin: [0.01, margin, 0.01, margin], autoPage: false,
+                fontFace: FONT, fontSize, border: GRID_BORDER, valign: 'middle', margin: [0.01, margin, 0.01, margin], autoPage: false,
             });
             note(slide, [
                 `${map.block} блок: гэрээтэй ${map.totals.sold}, худалдаанд ${map.totals.available}, бартер ${map.totals.barter}.`,
@@ -809,7 +886,7 @@ function contentPlanSlide(pres: PptxGenJS, input: WeeklyDeckInput) {
             [headCell(''), ...week.byType.map(row => headCell(row.label, 'center'))],
             [bodyCell('Төлөвлөсөн', 'left', { bold: true }), ...week.byType.map(row => bodyCell(String(row.planned), 'center'))],
             [bodyCell('Нийтэлсэн', 'left', { bold: true }), ...week.byType.map(row => bodyCell(String(row.published), 'center', { bold: true, color: C.success }))],
-        ], { x: M, y: TOP + 2.05, w: 2.0 + typeW * week.byType.length, colW: [2.0, ...week.byType.map(() => typeW)], fontFace: FONT, fontSize: 14, border: { type: 'solid', pt: 0.5, color: C.line }, valign: 'middle', margin: [0.06, 0.1, 0.06, 0.1] });
+        ], { x: M, y: TOP + 2.05, w: 2.0 + typeW * week.byType.length, colW: [2.0, ...week.byType.map(() => typeW)], fontFace: FONT, fontSize: 14, border: TABLE_BORDER, valign: 'middle', margin: [0.06, 0.1, 0.06, 0.1] });
     }
     note(slide, ['Цуцалсан контент төлөвлөгөөнд тооцогдохгүй.', week.cancelled ? `Цуцалсан: ${week.cancelled}.` : null, 'Эх сурвалж: Маркетинг → Контент календарь.']);
 }
@@ -1138,7 +1215,7 @@ function metaAdsSlides(pres: PptxGenJS, input: WeeklyDeckInput) {
         const margin: [number, number, number, number] = [0.06, 0.1, 0.06, 0.1];
         slide.addTable([head, ...rows], {
             x: M, y: TOP, w: CW, colW, fontFace: FONT, fontSize,
-            border: { type: 'solid', pt: 0.5, color: C.line }, valign: 'middle', margin, autoPage: false,
+            border: TABLE_BORDER, valign: 'middle', margin, autoPage: false,
         });
         const approximate = report.origin === 'api' && report.warnings.some(warning => warning.code === 'field_ignored');
         // «—»-ийн шалтгаан төрлөөс хамаарна: хүрсэн хүн = давхардалгүй тоо ирээгүй, бусад = Meta тоо өгөөгүй.
@@ -1280,7 +1357,7 @@ export function customSlide(pres: PptxGenJS, slideData: WeeklySlide, images: Rec
     const text = slideData.note.trim();
     const label = `${WEEKLY_SLIDE_PART_LABEL[slideData.part]} · ${WEEKLY_SLIDE_SECTION_LABEL[slideData.section]}`;
     const photoOnly = !slideData.title.trim() && !text && loaded.length > 0;
-    const slide = photoOnly ? contentSlide(pres) : content(pres, label, slideData.title || WEEKLY_SLIDE_SECTION_LABEL[slideData.section]);
+    const slide = photoOnly ? plainSlide(pres) : content(pres, label, slideData.title || WEEKLY_SLIDE_SECTION_LABEL[slideData.section]);
     if (photoOnly) imageGrid(slide, loaded, { x: M, y: PHOTO_TOP, w: CW, h: BOTTOM - PHOTO_TOP });
     else layoutImages(slide, loaded, text, TOP - 0.25, slideData.section === 'plan');
     note(slide, [
@@ -1311,8 +1388,9 @@ function updateSlides(pres: PptxGenJS, updates: WeeklyUpdate[], kind: WeeklyDeck
 
 function closingSlide(pres: PptxGenJS, input: WeeklyDeckInput) {
     const slide = pres.addSlide({ masterName: CLOSING });
-    slide.addText('Анхаарал хандуулсанд баярлалаа', { x: M + 0.2, y: 2.7, w: CW - 0.4, h: 1, fontFace: FONT, fontSize: 36, bold: true, color: C.white, margin: 0, valign: 'middle', isTextBox: true });
-    slide.addText(`${input.projectName} · ${WEEKLY_DECK_LABEL[input.kind]} · Дараагийн хурал ${dot(nextWednesday(input.meetingDate))}`, { x: M + 0.2, y: 3.8, w: CW - 0.4, h: 0.5, fontFace: FONT, fontSize: 16, color: C.navy2, margin: 0, isTextBox: true });
+    goldRule(slide, M + 0.2, 2.6);
+    slide.addText('Анхаарал хандуулсанд баярлалаа', { x: M + 0.2, y: 2.8, w: CW - 0.4, h: 1, fontFace: FONT, fontSize: 38, bold: true, color: C.white, margin: 0, valign: 'middle', isTextBox: true });
+    slide.addText(`${input.projectName} · ${WEEKLY_DECK_LABEL[input.kind]} · Дараагийн хурал ${dot(nextWednesday(input.meetingDate))}`, { x: M + 0.2, y: 3.9, w: CW - 0.4, h: 0.5, fontFace: FONT, fontSize: 16, color: C.onNavy, margin: 0, isTextBox: true });
 }
 
 const shiftedRange = (range: { from: string; to: string }, days: number) => ({ from: shiftReviewDate(range.from, days), to: shiftReviewDate(range.to, days) });

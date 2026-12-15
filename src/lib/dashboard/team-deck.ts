@@ -1,7 +1,7 @@
 import type PptxGenJS from 'pptxgenjs';
 import {
-    area, bodyCell, BOTTOM, C, clip, CLOSING, content, count, COVER, customSlide, CW, defineLayouts, dot, floorMapSlides, FONT, footerSum,
-    H, headCell, inventorySourceNote, M, managerShort, money, note, singleBackground, stat, tableSlides, TOP, sectionBackground, W, WEEKLY_DECK_LABEL, type DeckBackgrounds, type DeckImage,
+    area, bodyCell, BOTTOM, C, clip, CLOSING, content, count, COVER, customSlide, CW, defineLayouts, dot, floorMapSlides, FONT, footerSum, goldRule,
+    H, headCell, inventorySourceNote, M, managerShort, money, note, singleBackground, stat, TABLE_BORDER, tableSlides, TOP, sectionBackground, W, WEEKLY_DECK_LABEL, type DeckBackgrounds, type DeckImage,
 } from './weekly-deck';
 import type { ReportContractLine, WeeklySalesReport } from './weekly-sales';
 import type { WeeklySlide, WeeklySlideSection } from './weekly-slides';
@@ -117,8 +117,10 @@ const negotiationSumText = (sum: NegotiationSum, format: (value: number) => stri
 function muted(slide: Slide, text: string, y: number, h = 0.6, fontSize = 16) {
     slide.addText(text, { x: M, y, w: CW, h, fontFace: FONT, fontSize, color: C.muted, margin: 0, valign: 'top', isTextBox: true });
 }
-function sectionLabel(slide: Slide, y: number, text: string) {
-    slide.addText(text, { x: M, y, w: CW, h: 0.3, fontFace: FONT, fontSize: 13, bold: true, color: C.ink2, margin: 0, isTextBox: true });
+/** Хэсгийн шошго: зүүн талдаа алтлаг богино зураас, хар хөх тод бичвэр. */
+function sectionLabel(slide: Slide, y: number, text: string, x = M, w = CW) {
+    slide.addShape('rect', { x, y: y + 0.06, w: 0.05, h: 0.18, fill: { color: C.goldLight }, line: { color: C.goldLight, transparency: 100 } });
+    slide.addText(text, { x: x + 0.14, y, w: w - 0.14, h: 0.3, fontFace: FONT, fontSize: 13, bold: true, color: C.navy, margin: 0, isTextBox: true });
 }
 /** Эх сурвалж ачаалж чадаагүй слайд: богино мөр, шалтгаан тэмдэглэлд. */
 function unavailable(slide: Slide, ctx: Ctx, source: TeamDeckSource, y = TOP) {
@@ -151,23 +153,18 @@ function periodNote(range: { from: string; to: string }, meetingDate: string): s
         : `Тайлант хугацаа (хурлын хуудсан дээр сонгосон): ${dot(range.from)} – ${dot(range.to)}; хурлын анхдагч 7 хоног ${dot(week.from)} – ${dot(week.to)}.`;
 }
 
-// 1. Нүүр: брэндийн зураг (бүтэн, тайрч багтаана) + лого, эс бөгөөс хар хөх дэвсгэр дээр төслийн нэр.
+// 1. Нүүр: бүтэн зураг (мастерын дэвсгэр, зүүн талдаа хар хөх градиент) эсвэл хар хөх дэвсгэр; зүүн доод хэсэгт алтлаг
+// шугам, төслийн нэр (лого байвал нэрийн оронд дээр нь лого), тайлант хугацаа.
 function coverSlide(pres: PptxGenJS, ctx: Ctx) {
     const { input } = ctx;
     const slide = pres.addSlide({ masterName: COVER });
     const period = teamDeckPeriod(input.range);
-    if (ctx.coverImage) {
-        // Зураг нь мастерын дэвсгэр (`defineLayouts`) — энд давтаж нэмэхгүй. Бичвэр уншигдахаар доод хэсэгт хагас тунгалаг хар хөх зурвас.
-        slide.addShape('rect', { x: 0, y: H - 1.7, w: W, h: 1.7, fill: { color: C.navy, transparency: 20 }, line: { color: C.navy, transparency: 100 } });
-        slide.addText([
-            ...(input.logo ? [] : [{ text: ctx.name, options: { fontSize: 30, bold: true, color: C.white, breakLine: true } }]),
-            { text: period, options: { fontSize: input.logo ? 28 : 20, bold: !!input.logo, color: C.white } },
-        ], { x: M + 0.2, y: H - 1.55, w: CW - 0.4, h: 1.4, fontFace: FONT, margin: 0, valign: 'middle', fit: 'shrink', isTextBox: true });
-    } else {
-        slide.addText(ctx.name, { x: M + 0.2, y: 2.4, w: CW - 0.4, h: 1.4, fontFace: FONT, fontSize: 48, bold: true, color: C.white, margin: 0, valign: 'middle', fit: 'shrink', isTextBox: true });
-        slide.addText(period, { x: M + 0.2, y: 3.9, w: CW - 0.4, h: 0.6, fontFace: FONT, fontSize: 24, color: C.navy2, margin: 0, isTextBox: true });
-    }
-    if (input.logo) placeImage(slide, input.logo, { x: M + 0.2, y: 0.5, w: 2.8, h: 1.1 }, 'left', 'Лого');
+    const x = M + 0.2;
+    const w = 8.2;
+    if (input.logo) placeImage(slide, input.logo, { x, y: 0.55, w: 2.8, h: 1.1 }, 'left', 'Лого');
+    goldRule(slide, x, input.logo ? 4.95 : 4.1);
+    if (!input.logo) slide.addText(ctx.name, { x, y: 4.3, w, h: 1.2, fontFace: FONT, fontSize: 54, bold: true, color: C.white, charSpacing: 1, margin: 0, valign: 'middle', fit: 'shrink', isTextBox: true });
+    slide.addText(period, { x, y: input.logo ? 5.15 : 5.55, w, h: 0.6, fontFace: FONT, fontSize: input.logo ? 30 : 22, bold: !!input.logo, color: input.logo ? C.white : C.onNavy, margin: 0, valign: 'middle', fit: 'shrink', isTextBox: true });
     note(slide, [
         `Vertmon Hub-аас бэлтгэв · ${input.generatedAt} · Улаанбаатарын цагаар · Хурал: ${dot(input.meetingDate)}.`,
         periodNote(input.range, input.meetingDate),
@@ -341,7 +338,7 @@ function monthContractSlides(pres: PptxGenJS, ctx: Ctx) {
         const rows = [kind.table.head, ...kind.table.rows, kind.table.footer];
         slide.addTable(rows, {
             x: M, y, w: CW, colW: kind.colW, rowH: [HEAD_H, ...kind.table.rows.map(() => ROW_H), ROW_H], fontFace: FONT, fontSize: 10,
-            border: { type: 'solid', pt: 0.5, color: C.line }, valign: 'middle', margin: [0.03, 0.06, 0.03, 0.06], autoPage: false,
+            border: TABLE_BORDER, valign: 'middle', margin: [0.03, 0.06, 0.03, 0.06], autoPage: false,
         });
         y += HEAD_H + ROW_H * (kind.lines.length + 1) + 0.22;
     }
@@ -455,13 +452,15 @@ export function planBlocks(row: PlanMonthRow): MonthlySalesBlock[] {
     return MONTHLY_SALES_BLOCKS.filter(block => Object.values(row.blocks[block].metrics).some(cell => cell?.plan != null));
 }
 function blockPlanColumn(slide: Slide, x: number, w: number, label: string, cell: PlanCell | undefined, format: (value: number) => string) {
-    slide.addText(label, { x, y: TOP - 0.05, w, h: 0.3, fontFace: FONT, fontSize: 13, bold: true, color: C.ink2, margin: 0, isTextBox: true });
-    const cards: Array<{ label: string; value: string; tone?: 'gold' }> = [
+    sectionLabel(slide, TOP - 0.05, label, x, w);
+    // Биелэлтийн зураас: гүйцэтгэл / төлөвлөгөө (аль нэг нь тодорхойгүй эсвэл төлөвлөгөө 0 бол хоосон зам).
+    const progress = cell?.actual != null && cell?.plan ? cell.actual / cell.plan : null;
+    const cards: Array<{ label: string; value: string; tone?: 'gold'; progress?: number | null }> = [
         { label: 'ТӨЛӨВЛӨГӨӨ', value: weeklyPlanValue(cell?.plan ?? null, false, format), tone: 'gold' },
         { label: 'ГҮЙЦЭТГЭЛ', value: weeklyPlanValue(cell?.actual ?? null, !!cell?.lowerBound, format) },
-        { label: 'ГҮЙЦЭТГЭЛИЙН ХУВЬ', value: wholePct(cell?.actual, cell?.plan, cell?.lowerBound) },
+        { label: 'ГҮЙЦЭТГЭЛИЙН ХУВЬ', value: wholePct(cell?.actual, cell?.plan, cell?.lowerBound), progress },
     ];
-    cards.forEach((card, index) => stat(slide, x, TOP + 0.3 + index * (BLOCK_CARD_H + BLOCK_CARD_GAP), w, BLOCK_CARD_H, card.label, card.value, undefined, card.tone));
+    cards.forEach((card, index) => stat(slide, x, TOP + 0.3 + index * (BLOCK_CARD_H + BLOCK_CARD_GAP), w, BLOCK_CARD_H, card.label, card.value, undefined, card.tone, card.progress));
 }
 function blockPlanSlides(pres: PptxGenJS, ctx: Ctx) {
     const plan = ctx.input.plan;
@@ -548,7 +547,7 @@ function monthPlanSlide(pres: PptxGenJS, ctx: Ctx) {
     ], {
         x: M, y: tableY, w: CW, colW: [MONTH_PLAN_LABEL_W, MONTH_PLAN_METRIC_W, MONTH_PLAN_AMOUNT_W, MONTH_PLAN_AMOUNT_W, MONTH_PLAN_PCT_W],
         rowH: [MONTH_PLAN_HEAD_H, ...body.map(() => MONTH_PLAN_ROW_H)], fontFace: FONT, fontSize: 12,
-        border: { type: 'solid', pt: 0.5, color: C.line }, valign: 'middle', margin: [0.02, 0.08, 0.02, 0.08], autoPage: false,
+        border: TABLE_BORDER, valign: 'middle', margin: [0.02, 0.08, 0.02, 0.08], autoPage: false,
     });
 
     // Хүснэгтийн доорх мөрүүд: сарын урьдчилгааны мэдээлэл (мөнгөн урсгал биш), нэмэлт төлөвлөгөө, санхүүгийн эрхгүйн тайлбар.
@@ -628,7 +627,13 @@ const ACTIVITY_ROW_H = 0.3;
 function activityCard(slide: Slide, report: SalesActivityReport, metric: ActivityMetric, label: string, box: { x: number; y: number; w: number }) {
     const month = report.month.metrics[metric];
     const known = (value: number | null, plus = false) => value === null ? '—' : `${value.toLocaleString('en-US')}${weeklyMark(plus)}`;
-    slide.addText(label, { x: box.x, y: box.y, w: box.w, h: 0.36, fontFace: FONT, fontSize: 16, bold: true, color: C.ink, margin: 0, valign: 'middle', fit: 'shrink', isTextBox: true });
+    // Сарын карт: цагаан дэвсгэр, зүүн талын хөх зурвас; зүүнд дөрвөн мөр, баруунд биелэлтийн том хувь, доор нь зураас.
+    const card = { x: box.x, y: box.y - 0.1, w: box.w, h: 1.83 };
+    const pad = 0.24;
+    const pctW = 1.7;
+    slide.addShape('rect', { ...card, fill: { color: C.white }, line: { color: C.line, width: 0.75 } });
+    slide.addShape('rect', { x: card.x, y: card.y, w: 0.06, h: card.h, fill: { color: C.brand }, line: { color: C.brand, transparency: 100 } });
+    slide.addText(label, { x: box.x + pad, y: box.y, w: box.w - pad * 2, h: 0.36, fontFace: FONT, fontSize: 16, bold: true, color: C.navy, margin: 0, valign: 'middle', fit: 'shrink', isTextBox: true });
     const lines: Array<[string, string]> = [
         ['Сарын төлөвлөгөө', month.plan === null ? 'оруулаагүй' : known(month.plan)],
         [`${report.month.to.slice(5, 7)}/${report.month.to.slice(8, 10)} хүртэл`, known(month.planToDate)],
@@ -638,7 +643,16 @@ function activityCard(slide: Slide, report: SalesActivityReport, metric: Activit
     slide.addText(lines.flatMap(([name, value], index) => [
         { text: `${name} – `, options: { color: C.ink2 } },
         { text: value, options: { bold: true, color: C.ink, breakLine: index < lines.length - 1 } },
-    ]), { x: box.x, y: box.y + 0.42, w: box.w, h: 1.3, fontFace: FONT, fontSize: 13, margin: 0, valign: 'top', paraSpaceAfter: 3, isTextBox: true });
+    ]), { x: box.x + pad, y: box.y + 0.42, w: box.w - pad * 2 - pctW, h: 1.02, fontFace: FONT, fontSize: 13, margin: 0, valign: 'top', paraSpaceAfter: 3, isTextBox: true });
+    if (month.pct !== null) {
+        slide.addText(`${month.pct}%`, { x: box.x + box.w - pad - pctW, y: box.y + 0.5, w: pctW, h: 0.8, fontFace: FONT, fontSize: 36, bold: true, color: month.pct >= 100 ? C.gold : C.navy, align: 'right', margin: 0, valign: 'middle', isTextBox: true });
+    }
+    const track = { x: box.x + pad, y: card.y + card.h - 0.2, w: box.w - pad * 2, h: 0.07 };
+    slide.addShape('rect', { ...track, fill: { color: C.neutralSoft }, line: { color: C.neutralSoft, transparency: 100 } });
+    if (month.pct) {
+        const fill = month.pct >= 100 ? C.gold : C.brand;
+        slide.addShape('rect', { ...track, w: track.w * Math.min(1, month.pct / 100), fill: { color: fill }, line: { color: fill, transparency: 100 } });
+    }
 
     // Толгойн үг («Төлөвлөгөө», «Гүйцэтгэл») багандаа багтах доод өргөн; илүү зайг 7 хоног ба хувийн багана хуваана.
     const spare = Math.max(0, box.w - (1.0 + 1.08 + 0.93 + 0.78)) / 2;
@@ -657,7 +671,7 @@ function activityCard(slide: Slide, report: SalesActivityReport, metric: Activit
     });
     slide.addTable([[headCell('7 хоног'), headCell('Төлөвлөгөө', 'right'), headCell('Гүйцэтгэл', 'right'), headCell('Хувь', 'center')], ...rows], {
         x: box.x, y: tableY, w: box.w, colW, rowH: [ACTIVITY_HEAD_H, ...rows.map(() => ACTIVITY_ROW_H)], fontFace: FONT, fontSize: 11,
-        border: { type: 'solid', pt: 0.5, color: C.line }, valign: 'middle', margin: [0.02, 0.08, 0.02, 0.08], autoPage: false,
+        border: TABLE_BORDER, valign: 'middle', margin: [0.02, 0.08, 0.02, 0.08], autoPage: false,
     });
 }
 
@@ -707,7 +721,8 @@ function activitySlides(pres: PptxGenJS, ctx: Ctx) {
 const NO_INTEREST = 'Сонголтгүй';
 const MEETING_ROW_H = 0.3;
 function countTable(slide: Slide, box: { x: number; y: number; w: number }, title: string, head: [string, string], rows: Array<{ label: string; count: number }>, unknown: number, total: number) {
-    slide.addText(title, { x: box.x, y: box.y, w: box.w, h: 0.3, fontFace: FONT, fontSize: 12, bold: true, color: C.ink2, margin: 0, valign: 'middle', fit: 'shrink', isTextBox: true });
+    slide.addShape('rect', { x: box.x, y: box.y + 0.07, w: 0.05, h: 0.16, fill: { color: C.goldLight }, line: { color: C.goldLight, transparency: 100 } });
+    slide.addText(title, { x: box.x + 0.13, y: box.y, w: box.w - 0.13, h: 0.3, fontFace: FONT, fontSize: 12, bold: true, color: C.navy, margin: 0, valign: 'middle', fit: 'shrink', isTextBox: true });
     const body = [
         [headCell(head[0]), headCell(head[1], 'right')],
         ...rows.map(row => [bodyCell(clip(row.label, 30)), bodyCell(String(row.count), 'right')]),
@@ -716,7 +731,7 @@ function countTable(slide: Slide, box: { x: number; y: number; w: number }, titl
     ];
     slide.addTable(body, {
         x: box.x, y: box.y + 0.34, w: box.w, colW: [box.w - 1.1, 1.1], rowH: body.map(() => 0.27), fontFace: FONT, fontSize: 11,
-        border: { type: 'solid', pt: 0.5, color: C.line }, valign: 'middle', margin: [0.02, 0.08, 0.02, 0.08], autoPage: false,
+        border: TABLE_BORDER, valign: 'middle', margin: [0.02, 0.08, 0.02, 0.08], autoPage: false,
     });
 }
 
@@ -748,7 +763,7 @@ function meetingSlide(pres: PptxGenJS, ctx: Ctx) {
         ...weekRows,
     ], {
         x: M, y: TOP - 0.05, w: CW, colW: [labelW, ...columns.map(() => bandW), totalW], rowH: [0.34, ...weekRows.map(() => MEETING_ROW_H)], fontFace: FONT, fontSize: 11,
-        border: { type: 'solid', pt: 0.5, color: C.line }, valign: 'middle', margin: [0.02, 0.08, 0.02, 0.08], autoPage: false,
+        border: TABLE_BORDER, valign: 'middle', margin: [0.02, 0.08, 0.02, 0.08], autoPage: false,
     });
 
     // Доод гурван хүснэгт: сэжим (шинэ уулзалт), урьдчилгаа ба үлдэгдэл төлбөрийн нөхцөл (бүгд шинэ уулзалтаар).
@@ -820,11 +835,11 @@ function yearTableSlide(pres: PptxGenJS, ctx: Ctx) {
         ...MONTHLY_SALES_BLOCKS.map(block => ({ label: MONTHLY_SALES_BLOCK_LABELS[block], month: row.blocks[block], ytd: plan.ytd.blocks[block] })),
         { label: 'Нийт', month: row.total, ytd: plan.ytd.total, total: true },
     ];
-    const groupHead = (text: string): Cell => ({ text, options: { bold: true, color: C.ink, fill: { color: C.surface }, align: 'center', colspan: 3 } });
+    const groupHead = (text: string): Cell => ({ text, options: { bold: true, color: C.goldLight, fill: { color: C.navy }, align: 'center', colspan: 3 } });
     const sub = ['Нийт төлөвлөгөө', 'Нийт гүйцэтгэл', 'Гүйцэтгэл хувиар'];
     const head1: Cell[] = [
-        { text: 'Блок', options: { bold: true, color: C.muted, fill: { color: C.surface }, rowspan: 2, valign: 'middle' } },
-        { text: 'Үзүүлэлт', options: { bold: true, color: C.muted, fill: { color: C.surface }, rowspan: 2, valign: 'middle' } },
+        { text: 'Блок', options: { bold: true, color: C.white, fill: { color: C.navy }, rowspan: 2, valign: 'middle' } },
+        { text: 'Үзүүлэлт', options: { bold: true, color: C.white, fill: { color: C.navy }, rowspan: 2, valign: 'middle' } },
         groupHead(`${ctx.month}-р сар`), groupHead(`1–${ytdMonth} сар`), groupHead(`${ctx.year} он`),
     ];
     const head2 = [0, 1, 2].flatMap(() => sub.map((text, index) => headCell(text, index === 2 ? 'center' : 'right')));
@@ -857,7 +872,7 @@ function yearTableSlide(pres: PptxGenJS, ctx: Ctx) {
     slide.addTable([head1, head2, ...body], {
         x: M, y: tableY, w: CW, colW: [YEAR_LABEL_W, YEAR_METRIC_W, ...[0, 1, 2].flatMap(() => [YEAR_AMOUNT_W, YEAR_AMOUNT_W, YEAR_PCT_W])], fontFace: FONT, fontSize: 10,
         rowH: [...YEAR_HEAD_H, ...body.map(() => YEAR_ROW_H)],
-        border: { type: 'solid', pt: 0.5, color: C.line }, valign: 'middle', margin: [0.03, 0.06, 0.03, 0.06], autoPage: false,
+        border: TABLE_BORDER, valign: 'middle', margin: [0.03, 0.06, 0.03, 0.06], autoPage: false,
     });
     note(slide, [
         `Эх сурвалж: «Төлөвлөгөөний биелэлт» — ${ctx.year} он, тайлант өдөр (${ctx.monthRange.to}) хүртэл; гэрээ захиалга өгсөн огноогоор, цуцлагдсаныг хассан.`,
@@ -934,9 +949,10 @@ function planWorkSlides(pres: PptxGenJS, ctx: Ctx) {
 // 17. Төгсгөл.
 function closingSlide(pres: PptxGenJS, ctx: Ctx) {
     const slide = pres.addSlide({ masterName: CLOSING });
-    if (ctx.input.logo) placeImage(slide, ctx.input.logo, { x: M, y: 1.2, w: CW, h: 1.4 }, 'center', 'Лого');
-    slide.addText('Анхаарал хандуулсанд баярлалаа.', { x: M + 0.2, y: 2.9, w: CW - 0.4, h: 1.1, fontFace: FONT, fontSize: 36, bold: true, color: C.white, align: 'center', margin: 0, valign: 'middle', isTextBox: true });
-    slide.addText(`${ctx.name} · ${teamDeckPeriod(ctx.input.range)}`, { x: M + 0.2, y: 4.05, w: CW - 0.4, h: 0.5, fontFace: FONT, fontSize: 16, color: C.navy2, align: 'center', margin: 0, isTextBox: true });
+    if (ctx.input.logo) placeImage(slide, ctx.input.logo, { x: M, y: 1.1, w: CW, h: 1.4 }, 'center', 'Лого');
+    goldRule(slide, (W - 0.9) / 2, 2.78);
+    slide.addText('Анхаарал хандуулсанд баярлалаа.', { x: M + 0.2, y: 2.95, w: CW - 0.4, h: 1.1, fontFace: FONT, fontSize: 38, bold: true, color: C.white, align: 'center', margin: 0, valign: 'middle', isTextBox: true });
+    slide.addText(`${ctx.name} · ${teamDeckPeriod(ctx.input.range)}`, { x: M + 0.2, y: 4.1, w: CW - 0.4, h: 0.5, fontFace: FONT, fontSize: 16, color: C.onNavy, align: 'center', margin: 0, isTextBox: true });
 }
 
 /** Бүх слайдыг багийн илтгэлийн дарааллаар нэмнэ. `pres` — шинэ `new PptxGenJS()` (нэг файлд нэг удаа). */

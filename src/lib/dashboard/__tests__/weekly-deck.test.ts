@@ -294,25 +294,35 @@ describe('weekly meeting deck (.pptx)', () => {
         expect(index('Банкны зээлийн хариу')).toBe(xml.length - 2);
     });
 
-    it('project image as the background: washed behind content slides, scrimmed on the cover and closing, absent without an image', async () => {
+    it('premium layout: the project image in the title band, cover and closing; white body; the same structure in navy without an image', async () => {
         const PNG = 'image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
         const layoutsOf = (zip: JSZip) => Promise.all(Object.keys(zip.files).filter(name => /slideLayout\d+\.xml$/.test(name)).map(name => zip.file(name)!.async('string')));
+        const pics = (xml: string) => (xml.match(/<p:pic>/g) ?? []).length;
         for (const kind of ['sales', 'marketing'] as const) {
             const { zip, xml } = await render(input({ kind, backgrounds: singleBackground({ data: PNG, width: 1920, height: 1080 }) }));
             await validXml(zip);
             const layouts = await layoutsOf(zip);
-            // Зураг гурван мастерт (нүүр, төгсгөл, агуулга) — слайд бүрд давтагдахгүй; агуулгад зураг дээр цагаан бүрхүүл.
-            expect(layouts.filter(layout => layout.includes('<p:pic>'))).toHaveLength(3);
+            // Зураг мастерт л (слайд бүрд давтагдахгүй): агуулга = зурвас + градиент, нүүр = зураг + 2 градиент, төгсгөл = зураг + жигд бүрхүүл.
             const contentLayout = layouts.find(layout => layout.includes('VERTMON HUB'))!;
-            expect([...contentLayout.matchAll(/<a:srgbClr val="FFFFFF"><a:alpha val="(\d+)"\/>/g)].map(match => Number(match[1])).filter(Boolean)).toEqual([80000, 93000]);
-            // Нүүр (слайд дээрээ), төгсгөл (мастертаа): цагаан бичвэр уншигдахаар хар хөх бүрхүүл; агуулгын слайдад нэмэлт бүрхүүлгүй.
-            expect(xml[0]).toContain('<a:srgbClr val="0E1A3A"><a:alpha val="70000"/>');
-            expect(layouts.filter(layout => layout.includes('<a:srgbClr val="0E1A3A"><a:alpha val="70000"/>'))).toHaveLength(1);
-            expect(xml.slice(1).join(' ')).not.toContain('<a:alpha val="70000"/>');
+            expect(pics(contentLayout)).toBe(2);
+            // 16:9 зургаас 1.25" өндөр хэвтээ зурвас (слайдын өндрийн 1/6).
+            const strip = contentLayout.match(/<a:srcRect l="(\d+)" r="(\d+)" t="(\d+)" b="(\d+)"\/>/)!.slice(1).map(Number);
+            expect(strip.slice(0, 2)).toEqual([0, 0]);
+            expect(Math.abs(100000 - strip[2] - strip[3] - 16667)).toBeLessThanOrEqual(2);
+            expect(layouts.map(pics).sort()).toEqual(expect.arrayContaining([1, 2, 3]));
+            expect(layouts.filter(layout => layout.includes('<a:srgbClr val="0E1A3A"><a:alpha val="76000"/>'))).toHaveLength(1);
+            // Слайд дээр зураг, бүрхүүл нэмэгдэхгүй (нэмэлт слайдын өөрийн зургаас бусад).
+            expect(pics(xml[0]) + pics(xml.at(-1)!)).toBe(0);
+            expect(/<a:alpha val="[1-9]/.test(xml.join(' '))).toBe(false);
         }
         const plain = await render(input());
-        expect((await layoutsOf(plain.zip)).join(' ')).not.toMatch(/<p:pic>|<a:alpha/);
-        expect(plain.xml[0] + plain.xml.at(-1)).not.toContain('<a:alpha');
+        const plainLayouts = await layoutsOf(plain.zip);
+        expect(plainLayouts.join(' ')).not.toMatch(/<p:pic>|<a:alpha val="[1-9]/);
+        // Зураггүй ч гарчгийн зурвас (хар хөх) + алтлаг шугам, цагаан гарчиг, хар хөх толгойтой хүснэгт.
+        const plainContent = plainLayouts.find(layout => layout.includes('VERTMON HUB'))!;
+        expect(plainContent).toContain('<a:srgbClr val="0E1A3A"/>');
+        expect(plainContent).toContain('<a:srgbClr val="D9B978"/>');
+        expect(plain.xml[2]).toMatch(/<a:srgbClr val="FFFFFF"\/><\/a:solidFill>[\s\S]*?<a:t>Борлуулалтын тойм<\/a:t>/);
     });
 
     it('sales deck: a period chosen on the meeting page is named «хугацаа», not «7 хоног», and compared with the previous period of the same length', async () => {

@@ -93,11 +93,13 @@ describe('finalizeDeck — the downloaded pptx', () => {
         const fixed = await JSZip.loadAsync(await (await finalizeDeck(raw)).arrayBuffer());
         expect(await same(fixed)).toBe(1);
         expect(media(before).length - media(fixed).length).toBe(2);
+        // Гурван мастерын зураг (нүүр, төгсгөл, агуулга) нэг файл руу заана; градиент PNG-үүд тусдаа.
         const layoutRels = Object.keys(fixed.files).filter(name => /^ppt\/slideLayouts\/_rels\/.+\.rels$/.test(name));
         const targets = (await Promise.all(layoutRels.map(name => fixed.file(name)!.async('string')))).flatMap(rels => [...rels.matchAll(/Target="\.\.\/media\/([^"]+)"/g)].map(match => match[1]));
-        expect(targets).toHaveLength(3);
-        expect(new Set(targets).size).toBe(1);
-        expect(fixed.file(`ppt/media/${targets[0]}`)).not.toBeNull();
+        for (const target of targets) expect(fixed.file(`ppt/media/${target}`), target).not.toBeNull();
+        const shared = (await Promise.all([...new Set(targets)].map(async target => ({ target, file: await fixed.file(`ppt/media/${target}`)!.async('nodebuffer') })))).filter(item => item.file.equals(bytes));
+        expect(shared).toHaveLength(1);
+        expect(targets.filter(target => target === shared[0].target)).toHaveLength(3);
     });
 
     it('leaves a deck without charts intact', async () => {
