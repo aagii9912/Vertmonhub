@@ -12,6 +12,8 @@ import { buildWeeklySales, type ContractLine } from './weekly-sales';
 import { weeklyReviewRange } from './weekly-review';
 import { previousReportRange, reportMonthDay, type ReportRange } from './report-range';
 import { buildWeeklyFiles } from './weekly-files';
+import { loadCashReport, loadCashReportContracts } from '@/lib/finance/cash-report-load';
+import { ubDateStr } from '@/lib/utils/date';
 
 type CrmContract = {
     id: string; contract_number: string | null; contract_date: string | null; product_type: string | null; block_name: string | null;
@@ -33,8 +35,10 @@ export const crmKind = (productType: string | null): ProductKind => productKind(
  * тайланг бүхэлд нь унагаана — хоосон өгөгдлийг 0 гэж харуулахгүй.
  * `range` — хуудсан дээр сонгосон тайлант хугацаа (`resolveReportRange`); өгөөгүй бол хурлын Лхагва–Мягмар.
  * Snapshot, үлдэгдэл, HUB импорт хурлын өдрийн байдлаар хэвээр.
+ * Мөнгөн орлого: төсөлд «Касс, харилцахын тайлан» орсон бол тайлант хугацааных (санхүүгийн эрхтэйд; эрхгүйд нууна),
+ * эс бөгөөс өмнөх шигээ ERP snapshot-ын зөрүү.
  */
-export async function loadWeeklySales(db: SupabaseClient, options: { shopId: string; meetingDate: string; range?: ReportRange; canSeeCustomers: boolean }) {
+export async function loadWeeklySales(db: SupabaseClient, options: { shopId: string; meetingDate: string; range?: ReportRange; canSeeCustomers: boolean; canReadFinance: boolean }) {
     const { shopId, meetingDate } = options;
     const range = options.range ?? weeklyReviewRange(meetingDate);
     const previous = previousReportRange(range);
@@ -100,6 +104,19 @@ export async function loadWeeklySales(db: SupabaseClient, options: { shopId: str
         });
     }
 
+    // Касс, харилцахын тайлан: хүснэгт алга (null) эсвэл файл ороогүй бол өмнөх эх (ERP зөрүү).
+    const cashLoaded = await loadCashReport(db, shopId, range, { today: [meetingDate, ubDateStr()].sort()[0] });
+    let cashReport: Parameters<typeof buildWeeklySales>[0]['cashReport'] = null;
+    if (cashLoaded?.active && options.canReadFinance) {
+        const ids = [...new Set(cashLoaded.report.rows.flatMap(row => (row.contractId ? [row.contractId] : [])))];
+        const linked = await loadCashReportContracts(db, shopId, ids);
+        cashReport = {
+            report: cashLoaded.report,
+            managerOf: new Map(linked.map(row => [row.id, row.sales_manager])),
+            excluded: excludeBarter ? new Set(linked.filter(row => isBarterChannel(row.sales_channel)).map(row => row.id)) : undefined,
+        };
+    }
+
     const { data: target, error: targetError } = await db.from('team_sales_targets')
         .select('target_amount, block_amounts').eq('shop_id', shopId).eq('year', year).eq('month', monthNumber).maybeSingle();
     if (targetError) throw targetError;
@@ -109,6 +126,7 @@ export async function loadWeeklySales(db: SupabaseClient, options: { shopId: str
         inventory: inventory ? { info: inventory.info, rows: inventory.rows, unmatchedContracts: inventory.unmatchedContracts } : null,
         monthTarget: target?.target_amount ? money(target.target_amount) : null,
         monthBlockPlanned: hasBlockPlan(target?.block_amounts),
+        cashReport, cashHidden: !!cashLoaded?.active && !options.canReadFinance,
     });
     // Захиалагчийн нэрийг зөвхөн гэрээ харах эрхтэй хүнд харуулна.
     if (!options.canSeeCustomers) {
@@ -122,6 +140,7 @@ export async function loadWeeklySales(db: SupabaseClient, options: { shopId: str
         hub: hub.latest ? { date: hub.latest.report_date, name: hub.latest.file_name, by: hub.latest.created_by_name } : null,
         products: productsMeta ? { date: productsMeta.report_date, name: productsMeta.source } : null,
         sales: salesMeta ? { date: salesMeta.report_date, name: salesMeta.source } : null,
+        cash: cashLoaded?.latestTo ? { date: cashLoaded.latestTo, name: cashLoaded.files.find(file => file.periodTo === cashLoaded.latestTo)?.fileName ?? null } : null,
     });
     return { meetingDate, ...report, files };
 }

@@ -25,13 +25,15 @@ function optionalNote(file: WeeklyFile): string {
  * Лхагвын тайлангийн эхний алхам — «ERP мэдээлэл оруулах»: долоо хоног бүр оруулдаг файл тус бүр хэзээ орсон,
  * тайлангийн аль хэсэг түүнээс гардаг, хаанаас оруулах. Оруулах нь өөрийн хуудсанд (шалгах → батлах) хийгдэнэ.
  */
-export function WeeklyDataFiles({ query, range, canImportHub, canImportErp }: {
+export function WeeklyDataFiles({ query, range, canImportHub, canImportErp, canImportCash = false }: {
     query: ReturnType<typeof useWeeklySales>;
     range: { from: string; to: string };
     /** Гэрээний HUB импорт: гэрээ + ERP импортын бичих эрх, хязгааргүй (удирдлагын) хэрэглэгч. */
     canImportHub: boolean;
     /** ERP snapshot импорт: ERP импортын бичих эрх. */
     canImportErp: boolean;
+    /** Касс, харилцахын тайлан: гэрээний бичих + санхүүгийн эрх, хязгааргүй (удирдлагын) хэрэглэгч. */
+    canImportCash?: boolean;
 }) {
     if (query.isPending) return <Skeleton className="h-56" />;
     const files = query.data?.files;
@@ -50,7 +52,7 @@ export function WeeklyDataFiles({ query, range, canImportHub, canImportErp }: {
                 {files.map(file => {
                     const label = WEEKLY_FILE_LABEL[file.kind];
                     const badge = STATE_BADGE[file.state];
-                    const allowed = file.kind === 'hub' ? canImportHub : canImportErp;
+                    const allowed = file.kind === 'hub' ? canImportHub : file.kind === 'cash' ? canImportCash : canImportErp;
                     const due = file.needed && file.state !== 'fresh';
                     return <li key={file.kind} className="flex flex-wrap items-start gap-4 p-5">
                         <FileSpreadsheet className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />

@@ -22,6 +22,7 @@ import type { ReportInventorySourceKind } from '@/lib/inventory/report-inventory
 import { knownPeriodAmount, undatedContractsHint } from './contract-dates';
 import { previousReportRange, reportMonthDay } from './report-range';
 import { isBarterChannel } from '@/lib/contracts/barter';
+import { cashReportBasis, cashReportValue, type EffectiveCashReport } from '@/lib/finance/cash-report';
 
 const DAY = 86_400_000;
 const shift = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10);
@@ -100,6 +101,30 @@ export interface WeeklySalesInput {
      * төлөвлөгөөнд хамаарахгүй; өгөөгүй бол задаргаагүй гэж үзнэ (нийт төлөвлөгөөнд орно). Агуулах, Үйлчилгээ үргэлж гадуур.
      */
     monthBlockPlanned?: boolean;
+    /**
+     * «Касс, харилцахын тайлан» (эзэмшигчийн шийдвэр 2026-12-15): төсөлд файл орсон бол мөнгөн орлого зөвхөн эндээс
+     * (ERP snapshot-ын зөрүүг уншихгүй). `managerOf` — тулгасан гэрээ → `sales_manager`; `excluded` — борлуулалтад
+     * тооцохгүй (бартер) гэрээ.
+     */
+    cashReport?: { report: EffectiveCashReport; managerOf: ReadonlyMap<string, string | null>; excluded?: ReadonlySet<string> } | null;
+    /** Санхүүгийн эрхгүй хэрэглэгч кассын тайлангийн мөнгөн урсгалыг харахгүй (хэсгийг нууна). */
+    cashHidden?: boolean;
+}
+
+/** Тайлангийн мөнгөн орлого: ERP snapshot-ын «Нийт төлсөн дүн»-гийн зөрүү эсвэл касс, харилцахын тайлан. */
+export interface WeeklyCash {
+    source: 'erp_delta' | 'cash_report';
+    from: string;
+    to: string;
+    /** null = тодорхойгүй (тайлан хамраагүй) — 0 биш. */
+    delta: number | null;
+    /** Хугацааны зарим өдрийг файл хамраагүй — доод хязгаар. */
+    lowerBound: boolean;
+    /** ERP: төлсөн дүн хоосон мөр. */
+    unknown: number;
+    basis: string;
+    /** Касс: гэрээгүй / тулгагдаагүй орлого (нийтэд орсон, менежер тодорхойгүй). */
+    unassigned?: number;
 }
 
 const sum = (values: Array<number | null>) => values.reduce<number>((total, value) => total + (value ?? 0), 0);
@@ -188,9 +213,30 @@ export function buildWeeklySales(input: WeeklySalesInput) {
         return { kind, label: PRODUCT_KIND_LABEL[kind], weeks: weeks.map(week => rows.filter(line => within(line.date, week.from, week.to)).length), count: rows.length, total: sum(rows.map(row => row.total)) };
     });
 
-    // Мөнгөн орлого: хоёр ERP snapshot-ын «Нийт төлсөн дүн»-гийн зөрүү.
-    let cash: { from: string; to: string; delta: number; perManager: Map<string, number>; unknown: number } | null = null;
-    if (input.sales && input.previousSales && input.previousSales.info.date < input.sales.info.date) {
+    // Мөнгөн орлого: касс, харилцахын тайлан (төсөлд файл орсон бол), эс бөгөөс хоёр ERP snapshot-ын «Нийт төлсөн дүн»-гийн зөрүү.
+    let cash: { from: string; to: string; delta: number | null; perManager: Map<string, number>; unknown: number; lowerBound?: boolean; basis?: string; unassigned?: number } | null = null;
+    if (input.cashHidden) {
+        notes.push('Мөнгөн орлогыг санхүүгийн эрхтэй ажилтан харна.');
+    } else if (input.cashReport) {
+        const { report, managerOf, excluded } = input.cashReport;
+        const rows = report.rows.filter(row => !row.contractId || !excluded?.has(row.contractId));
+        const value = cashReportValue(report, rows);
+        const perManager = new Map<string, number>();
+        let unassignedCents = 0;
+        for (const row of rows) {
+            if (row.contractId && managerOf.has(row.contractId)) {
+                const name = managerOf.get(row.contractId) || 'Менежергүй';
+                perManager.set(name, (perManager.get(name) ?? 0) + Math.round(row.amount * 100));
+            } else unassignedCents += Math.round(row.amount * 100);
+        }
+        const unassigned = unassignedCents / 100;
+        cash = {
+            from: range.from, to: report.through ?? range.to, delta: value.value, lowerBound: value.lowerBound, unknown: 0,
+            perManager: new Map([...perManager].map(([name, cents]) => [name, cents / 100])), unassigned,
+            basis: `${cashReportBasis(report)}${unassigned ? ` Гэрээгүй / тулгагдаагүй орлого ${unassigned.toLocaleString('en-US')}₮ нийтэд орсон, менежерт хуваагдаагүй.` : ''}`
+                + (excluded?.size && rows.length < report.rows.length ? ' Бартер гэрээний орлого ороогүй.' : ''),
+        };
+    } else if (input.sales && input.previousSales && input.previousSales.info.date < input.sales.info.date) {
         const before = new Map(input.previousSales.rows.map(sale => [sale.key, sale.paid]));
         const perManager = new Map<string, number>();
         let delta = 0;
@@ -223,7 +269,7 @@ export function buildWeeklySales(input: WeeklySalesInput) {
         row.monthTotal += line.total ?? 0;
     }
     for (const name of cash?.perManager.keys() ?? []) managerRow(name);
-    const byManager = [...managers.values()].map(row => ({ ...row, cash: cash ? cash.perManager.get(row.manager) ?? 0 : null }))
+    const byManager = [...managers.values()].map(row => ({ ...row, cash: cash && cash.delta !== null ? cash.perManager.get(row.manager) ?? 0 : null }))
         .sort((a, b) => b.monthTotal - a.monthTotal || b.weekTotal - a.weekTotal || a.manager.localeCompare(b.manager, 'mn'));
 
     // Авлага: одоогийн ERP snapshot-ын идэвхтэй гэрээ.
@@ -292,8 +338,13 @@ export function buildWeeklySales(input: WeeklySalesInput) {
         week: { ...week, lines: weekLines },
         previousWeek: { ...previousWeek, count: previousWeekLines.length, total: sum(previousWeekLines.map(line => line.total)) },
         byManager,
-        cash: cash ? { from: cash.from, to: cash.to, delta: cash.delta, unknown: cash.unknown,
-            basis: `ERP-ийн «Нийт төлсөн дүн»-гийн зөрүү (${cash.from} → ${cash.to}). Бартер, буцаалт ERP-д бүртгэгдсэнээрээ орно; банкны хуулгатай тулгаагүй.` } : null,
+        cash: cash ? {
+            source: input.cashReport ? 'cash_report' : 'erp_delta', from: cash.from, to: cash.to, delta: cash.delta, lowerBound: !!cash.lowerBound,
+            unknown: cash.unknown, unassigned: cash.unassigned,
+            basis: cash.basis ?? `ERP-ийн «Нийт төлсөн дүн»-гийн зөрүү (${cash.from} → ${cash.to}). Бартер, буцаалт ERP-д бүртгэгдсэнээрээ орно; банкны хуулгатай тулгаагүй.`,
+        } satisfies WeeklyCash : null,
+        /** Касс тайлан орсон ч санхүүгийн эрхгүй — мөнгөн орлогыг нуусан. */
+        cashHidden: !!input.cashHidden,
         receivables,
         inventory,
         sources: {

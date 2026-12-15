@@ -6,7 +6,7 @@ import type { WeeklyContentPlan, WeeklyUpdate } from './weekly-review';
 import { formatReviewChange, previousContentText, shiftReviewDate, updatePart } from './weekly-review';
 import { reportPeriodName } from './report-range';
 import { knownPeriodAmount, undatedContractsHint, undatedContractsShort } from './contract-dates';
-import { WEEKLY_LOWER_BOUND_MARK, weeklyContractAmount, weeklyContractCount, weeklyMark, weeklyPlanValue } from './weekly-mark';
+import { WEEKLY_LOWER_BOUND_MARK, weeklyCashHelper, weeklyCashLabel, weeklyCashValue, weeklyContractAmount, weeklyContractCount, weeklyMark, weeklyPlanValue } from './weekly-mark';
 import { WEEKLY_SLIDE_PART_LABEL, WEEKLY_SLIDE_SECTION_LABEL, type WeeklySlide } from './weekly-slides';
 import type { MarketingPerformance } from '@/lib/marketing/performance';
 import type { PlanResolvedValue } from '@/lib/sales/plan-performance';
@@ -334,7 +334,8 @@ function salesOverviewSlide(pres: PptxGenJS, input: WeeklyDeckInput) {
     }
     note(slide, [
         'Гэрээний дүн нь мөнгөөр орсон орлогоос тусдаа.',
-        sales.cash ? `Мөнгөөр орсон бүртгэл: ${money(sales.cash.receipts)} (${sales.cash.receiptCount} гүйлгээ). Банкны хуулгатай тулгаагүй.` : 'Мөнгөн орлогыг санхүүгийн эрхтэй хүн харна.',
+        sales.cashReport ? `Орсон мөнгө (касс, харилцахын тайлан): ${sales.cashReport.value === null ? '—' : money(sales.cashReport.value)} (${sales.cashReport.rowCount} орлого). ${sales.cashReport.basis}`
+            : sales.cash ? `Мөнгөөр орсон бүртгэл: ${money(sales.cash.receipts)} (${sales.cash.receiptCount} гүйлгээ). Банкны хуулгатай тулгаагүй.` : 'Мөнгөн орлогыг санхүүгийн эрхтэй хүн харна.',
         meetings?.basis,
         !classified ? 'Уулзалтын төрлийн ангилал системд хараахан нэвтрээгүй.' : null,
         sales.contracts.missingAmounts ? `Дүн дутуу ${sales.contracts.missingAmounts} гэрээ.` : null,
@@ -395,22 +396,26 @@ function monthPlanSlide(pres: PptxGenJS, input: WeeklyDeckInput) {
             : `${ratio(recorded, contractTarget)}${weeklyMark(undated && recorded !== null && contractTarget)}` },
     ], rowH);
     const cashVisible = !!input.monthSales?.monthlyPerformance?.cashflowVisible;
+    // Системийн орсон мөнгө зөвхөн касс тайлангаас (эс бөгөөс гараар оруулсан блокууд л).
+    const fromCashReport = input.monthSales?.monthlyPerformance?.cashSource === 'cash_report';
     statRow(slide, TOP + rowStep * 2, cashVisible ? [
         { label: 'Орсон мөнгөний төлөвлөгөө', value: short(month?.cashflow_target_amount ?? null), tone: 'gold' },
-        { label: 'Орсон мөнгөний гүйцэтгэл', value: cashActual !== null ? `${short(cashActual)}${weeklyMark(cashResolved?.lowerBound)}` : short(weekly?.cash?.delta ?? null),
-            helper: cashActual !== null ? (cashResolved?.lowerBound ? 'Удирдлагын оруулсан блокууд — бусад блок оруулаагүй' : 'Удирдлагын баталгаажуулсан')
-                : weekly?.cash ? `ERP зөрүү ${dot(weekly.cash.from)} → ${dot(weekly.cash.to)}` : undefined },
+        { label: 'Орсон мөнгөний гүйцэтгэл', value: cashActual !== null ? `${short(cashActual)}${weeklyMark(cashResolved?.lowerBound)}` : weeklyCashValue(weekly?.cash, short),
+            helper: cashActual !== null ? (fromCashReport && cashResolved?.source === 'auto' ? 'Касс, харилцахын тайлан (ERP)'
+                : fromCashReport && cashResolved?.source === 'mixed' ? 'Холимог: гараар оруулсан блок + касс тайлан'
+                : cashResolved?.lowerBound ? 'Удирдлагын оруулсан блокууд — бусад блок оруулаагүй' : 'Удирдлагын баталгаажуулсан')
+                : weekly?.cash ? (weekly.cash.source === 'cash_report' ? `Касс ${dot(weekly.cash.from)} → ${dot(weekly.cash.to)}` : `ERP зөрүү ${dot(weekly.cash.from)} → ${dot(weekly.cash.to)}`) : undefined },
         // ERP-ийн зөрүү хоёр snapshot-ын хоорондох (ихэвчлэн долоо хоног) мөнгө — сарын төлөвлөгөөтэй харьцуулахгүй.
         { label: 'Гүйцэтгэлийн хувь', value: `${ratio(cashActual, month?.cashflow_target_amount ?? null)}${weeklyMark(cashResolved?.lowerBound && cashActual !== null && month?.cashflow_target_amount)}` },
     ] : [
-        { label: 'Мөнгөн орлого (ERP)', value: short(weekly?.cash?.delta ?? null), helper: weekly?.cash ? `${dot(weekly.cash.from)} → ${dot(weekly.cash.to)}` : 'Хоёр долоо хоногийн ERP экспорт хэрэгтэй' },
+        { label: weeklyCashLabel(weekly?.cash), value: weeklyCashValue(weekly?.cash, short), helper: weeklyCashHelper(weekly?.cash, weekly?.cashHidden) },
         { label: 'Төлбөрийн хоцролт', value: short(weekly?.receivables?.overdue ?? null), helper: weekly?.receivables ? `${weekly.receivables.overdueContracts} гэрээ · үлдэгдэл ${short(weekly.receivables.balance)}` : 'ERP гэрээний экспорт хэрэгтэй', tone: weekly?.receivables?.overdue ? 'danger' : undefined },
     ], rowH);
     note(slide, [
         weekly?.cash?.basis,
         cashVisible ? null : 'Орсон мөнгөний төлөвлөгөө, гүйцэтгэлийг санхүүгийн эрхтэй хүн харна.',
         'Гэрээний дүн, мөнгөн орлого, бартерыг холихгүй.',
-        cashActual === null && weekly?.cash ? 'ERP-ийн төлсөн дүнгийн зөрүүг сарын орсон мөнгөний төлөвлөгөөтэй харьцуулж хувь гаргаагүй.' : null,
+        cashActual === null && weekly?.cash ? (weekly.cash.source === 'cash_report' ? 'Тайлант хугацааны кассын орлогыг сарын орсон мөнгөний төлөвлөгөөтэй харьцуулж хувь гаргаагүй.' : 'ERP-ийн төлсөн дүнгийн зөрүүг сарын орсон мөнгөний төлөвлөгөөтэй харьцуулж хувь гаргаагүй.') : null,
         (!resolved || resolved.contract.source !== 'manual' || resolved.count.source !== 'manual') && outside ? `Төлөвлөгөөнд хамаарахгүй ${outside} гэрээ (Агуулах, Үйлчилгээ г.м.) гүйцэтгэлд ороогүй.` : null,
         (resolved ? resolved.contract.lowerBound || resolved.count.lowerBound : undated > 0)
             ? (undated ? undatedContractsHint(undated) : 'Огноогүй гэрээ байгаа тул тоо, дүн доод хязгаар; тухайн сард гэрээгүй бол «—».') : null,
@@ -482,7 +487,7 @@ function managerSlide(pres: PptxGenJS, report: WeeklySalesReport) {
         head: [headCell('Менежер'), headCell(weekly ? '7 хоног' : 'Хугацаа', 'right'), headCell(weekly ? '7 хоногийн дүн' : 'Хугацааны дүн', 'right'), headCell('Сар', 'right'), headCell('Сарын дүн', 'right'), headCell('Мөнгөн орлого', 'right')],
         rows: report.byManager.map(row => [bodyCell(row.manager, 'left', { bold: true }), bodyCell(String(row.weekCount), 'right'), bodyCell(short(row.weekTotal), 'right'), bodyCell(String(row.monthCount), 'right'), bodyCell(short(row.monthTotal), 'right'), bodyCell(row.cash === null ? '—' : short(row.cash), 'right')]),
         colW: [3.6, 1.4, 2.0, 1.2, 2.0, 1.93], perSlide: 12, fontSize: 13,
-        notes: [report.cash?.basis ?? 'Мөнгөн орлогыг тооцоход хоёр долоо хоногийн ERP гэрээний экспорт хэрэгтэй.'],
+        notes: [report.cash?.basis ?? (report.cashHidden ? 'Мөнгөн орлогыг санхүүгийн эрхтэй ажилтан харна.' : 'Мөнгөн орлогыг тооцоход касс, харилцахын тайлан эсвэл хоёр долоо хоногийн ERP гэрээний экспорт хэрэгтэй.')],
     });
 }
 

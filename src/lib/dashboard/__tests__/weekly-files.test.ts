@@ -37,6 +37,16 @@ describe('buildWeeklyFiles', () => {
         expect(weeklyFilesStatus(files).pending.map(file => file.kind)).toEqual(['hub', 'products']);
     });
 
+    it('lists the cash report once the project imports it; a file through Monday leaves the Tuesday uncovered', () => {
+        const hub = { date: '2026-11-10', name: 'hub.xlsx' };
+        expect(buildWeeklyFiles({ range, hub, products: null, sales: null }).map(file => file.kind)).toEqual(['hub', 'products']);
+        const monday = buildWeeklyFiles({ range, hub, products: null, sales: null, cash: { date: '2026-11-09', name: '2026.10.27-2026.11.09.xlsx' } });
+        expect(monday.at(-1)).toEqual({ kind: 'cash', state: 'partial', needed: true, date: '2026-11-09', name: '2026.10.27-2026.11.09.xlsx', by: null });
+        expect(weeklyFilesStatus(monday).pending.map(file => file.kind)).toEqual(['cash']);
+        const tuesday = buildWeeklyFiles({ range, hub, products: null, sales: null, cash: { date: '2026-11-10', name: null } });
+        expect(weeklyFilesStatus(tuesday)).toEqual({ ready: true, pending: [] });
+    });
+
     it('lists the sales export only for a project that already imports it, without requiring the contract list', () => {
         const files = buildWeeklyFiles({ range, hub: null, products: { date: '2026-11-10', name: 'ERP' }, sales: { date: '2026-11-09', name: 'ERP гэрээ' } });
         expect(files.map(file => [file.kind, file.state, file.needed])).toEqual([['hub', 'missing', false], ['products', 'fresh', true], ['sales', 'partial', true]]);

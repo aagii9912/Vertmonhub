@@ -219,7 +219,8 @@ export async function getWeeklySalesReportTool(shopId: string, args: Args, perms
     // Захиалагчийн нэрийг зөвхөн гэрээ харах эрхтэй хүнд (route-тэй ижил).
     const canSeeCustomers = perms.role === 'super_admin' || !!perms.modules?.includes('contracts');
     try {
-        const report = await loadWeeklySales(db(), { shopId, meetingDate: meeting.date, ...(period.custom ? { range: period.range } : {}), canSeeCustomers });
+        const canReadFinance = perms.role === 'super_admin' || !!perms.modules?.includes('finance');
+        const report = await loadWeeklySales(db(), { shopId, meetingDate: meeting.date, ...(period.custom ? { range: period.range } : {}), canSeeCustomers, canReadFinance });
         const { inventory, week, month, ...rest } = report;
         return {
             ...rest,

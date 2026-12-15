@@ -7,11 +7,13 @@
  *  - `sales`    ERP гэрээний экспорт (`property.sale`) → `/dashboard/reports/erp` (snapshot) — зөвхөн ийм файл
  *               оруулж байсан төсөлд харуулна: нэг ч удаа ороогүй төсөлд санал болгохгүй (орвол тайлангийн
  *               гэрээний эх CRM-ээс ERP snapshot руу шилжинэ).
+ *  - `cash`     «Касс, харилцахын тайлан» → `/dashboard/contracts/payments-import` (мөнгөн урсгалын эх, эзэмшигчийн
+ *               шийдвэр 2026-12-15) — нэг ч удаа орсон төсөлд л; огноо нь файлын хамарсан сүүлийн өдөр.
  *
  * Огноо нь файлын «мэдээллийн огноо» (snapshot-ын `report_date`), оруулсан цаг биш. Тайлант долоо хоног
  * Лхагва–Мягмар тул Мягмар (`range.to`) буюу түүнээс хойших файл л долоо хоногийг бүтэн хамарна.
  */
-export type WeeklyFileKind = 'hub' | 'products' | 'sales';
+export type WeeklyFileKind = 'hub' | 'products' | 'sales' | 'cash';
 /** fresh = долоо хоногийг бүтэн хамарсан; partial = долоо хоногийн дундах; stale = өмнөх долоо хоногийнх; missing = ороогүй. */
 export type WeeklyFileState = 'fresh' | 'partial' | 'stale' | 'missing';
 
@@ -46,8 +48,13 @@ export const WEEKLY_FILE_LABEL: Record<WeeklyFileKind, { title: string; feeds: s
     },
     sales: {
         title: 'ERP гэрээний экспорт',
-        feeds: 'Гэрээ · мөнгөн орлого (хоёр экспортын «Нийт төлсөн дүн»-гийн зөрүү) · төлбөрийн хоцролт',
+        feeds: 'Гэрээ · төлбөрийн хоцролт · мөнгөн орлого (касс тайлангүй үед хоёр экспортын «Нийт төлсөн дүн»-гийн зөрүү)',
         href: '/dashboard/reports/erp',
+    },
+    cash: {
+        title: 'Касс, харилцахын тайлан (ERP)',
+        feeds: 'Мөнгөн орлого · төлөвлөгөөний мөнгөн урсгалын гүйцэтгэл · KPI',
+        href: '/dashboard/contracts/payments-import',
     },
 };
 
@@ -62,8 +69,10 @@ export function buildWeeklyFiles(input: {
     hub: WeeklyFileSource | null;
     products: WeeklyFileSource | null;
     sales: WeeklyFileSource | null;
+    /** Кассын тайлангийн хамгийн сүүлд хамарсан өдөр (файл орсон бол). */
+    cash?: WeeklyFileSource | null;
 }): WeeklyFile[] {
-    const { range, hub, products, sales } = input;
+    const { range, hub, products, sales, cash } = input;
     const file = (kind: WeeklyFileKind, source: WeeklyFileSource | null, needed: boolean): WeeklyFile => ({
         kind, needed, state: weeklyFileState(source?.date ?? null, range),
         date: source?.date ?? null, name: source?.name ?? null, by: source?.by ?? null,
@@ -74,6 +83,7 @@ export function buildWeeklyFiles(input: {
         file('hub', hub, !!hub || (!products && !sales)),
         file('products', products, !!products && !hubCoversInventory),
         ...(sales ? [file('sales', sales, true)] : []),
+        ...(cash ? [file('cash', cash, true)] : []),
     ];
 }
 

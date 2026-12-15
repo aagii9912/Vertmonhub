@@ -6,6 +6,7 @@ import {
     buildOperationsReport, buildMonthlyPerformance, OperationsRangeSchema,
     type OperationsContract, type OperationsLead, type OperationsLeadCategory, type OperationsTarget, type OperationsTransaction, type OperationsViewing,
 } from './operations-report';
+import { loadCashReport } from '@/lib/finance/cash-report-load';
 
 /** Shared by the report page and AI. Authorization is supplied by their server-side callers. */
 export async function loadOperationsReport(db: SupabaseClient, options: {
@@ -49,7 +50,8 @@ export async function loadOperationsReport(db: SupabaseClient, options: {
         }
         return result as unknown as { data: OperationsTransaction[] | null; error: { message: string } | null };
     };
-    const [contracts, leads, targets, transactions, viewings, categories] = await Promise.all([
+    const today = ubDateStr(now);
+    const [contracts, leads, targets, transactions, viewings, categories, cashLoaded] = await Promise.all([
         fetchAllRows<OperationsContract>((from, to) => db.from('property_contracts')
             .select('id, contract_date, contract_status, total_price, prepayment_paid_cash, product_type, block_name')
             .eq('shop_id', options.shopId).is('deleted_at', null).order('id').range(from, to)),
@@ -65,8 +67,12 @@ export async function loadOperationsReport(db: SupabaseClient, options: {
         // Лидийн ангилал — төслийн тохиргоо (лидийн өгөгдөл биш), хүрээгээр хязгаарлахгүй.
         fetchAllRows<OperationsLeadCategory>((from, to) => db.from('lead_categories')
             .select('id, name, is_active').eq('shop_id', options.shopId).order('sort_order').order('id').range(from, to)),
+        // Касс, харилцахын тайлан (санхүүгийн эрхтэйд): төсөлд файл орсон бол орсон мөнгөний эх. Хүснэгт алга бол null.
+        options.canReadFinance ? loadCashReport(db, options.shopId, range, { today }) : Promise.resolve(null),
     ]);
-    return { ...buildOperationsReport({ range, now: now.toISOString(), contracts, leads, targets, transactions, viewings, receiptClassificationAvailable, meetingClassificationAvailable, categories }),
-        monthlyPerformance: scope.projectIds === null ? buildMonthlyPerformance(targets, range, options.canReadFinance, contracts) : null,
+    const cashActive = cashLoaded?.active ? cashLoaded : null;
+    return { ...buildOperationsReport({ range, now: now.toISOString(), contracts, leads, targets, transactions, viewings, receiptClassificationAvailable, meetingClassificationAvailable, categories, cashReport: cashActive?.report ?? null }),
+        monthlyPerformance: scope.projectIds === null
+            ? buildMonthlyPerformance(targets, range, options.canReadFinance, contracts, cashActive ? { files: cashActive.files, today } : null) : null,
         shopName: options.shopName || 'Vertmon Hub' };
 }

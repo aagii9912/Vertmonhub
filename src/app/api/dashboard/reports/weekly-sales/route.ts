@@ -5,6 +5,7 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { meetingDateSchema } from '@/lib/dashboard/weekly-review';
 import { resolveReportRange } from '@/lib/dashboard/report-range';
 import { loadWeeklySales } from '@/lib/dashboard/weekly-sales-load';
+import { hasFinanceAccess } from '@/lib/finance/access';
 
 /**
  * GET /api/dashboard/reports/weekly-sales?meetingDate=YYYY-MM-DD (Лхагва)&from=&to=
@@ -20,6 +21,7 @@ export const GET = withRoute({ module: 'reports', error: 'Долоо хоног�
     if (!period.ok) return NextResponse.json({ error: period.error }, { status: 400 });
     const permissions = await resolvePermissions();
     const canSeeCustomers = permissions?.role === 'super_admin' || !!permissions?.permissions.modules.includes('contracts');
-    const report = await loadWeeklySales(supabaseAdmin(), { shopId: shop.id, meetingDate: meetingDate.data, range: period.range, canSeeCustomers });
+    // Касс, харилцахын тайлангийн мөнгөн орлогыг зөвхөн санхүүгийн эрхтэй хүн харна.
+    const report = await loadWeeklySales(supabaseAdmin(), { shopId: shop.id, meetingDate: meetingDate.data, range: period.range, canSeeCustomers, canReadFinance: hasFinanceAccess(permissions) });
     return NextResponse.json({ ...report, projectName: shop.name }, { headers: { 'Cache-Control': 'private, no-store' } });
 });

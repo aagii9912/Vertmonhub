@@ -29,6 +29,15 @@ const [from, to] = args.filter((arg) => /^\d{14}$/.test(arg));
 
 // Энэ хувилбаруудын оруулсны дараах шалгалт (объект бий эсэх). Бусад хувилбарт шалгалтгүй.
 const VERIFY = {
+    '20261215120000': `SELECT to_regclass('public.cash_receipt_reports') IS NOT NULL
+        AND (SELECT relrowsecurity FROM pg_class WHERE oid = 'public.cash_receipt_reports'::regclass)
+        AND has_table_privilege('service_role', 'public.cash_receipt_reports', 'SELECT')
+        AND NOT has_table_privilege('authenticated', 'public.cash_receipt_reports', 'SELECT')
+        AND NOT has_table_privilege('anon', 'public.cash_receipt_reports', 'SELECT')
+        AND has_function_privilege('service_role', 'public.save_cash_receipt_report(uuid,uuid,date,date,text,text,jsonb,numeric,uuid,text)', 'EXECUTE')
+        AND NOT has_function_privilege('authenticated', 'public.save_cash_receipt_report(uuid,uuid,date,date,text,text,jsonb,numeric,uuid,text)', 'EXECUTE')
+        AND has_function_privilege('service_role', 'public.delete_cash_receipt_report(uuid,uuid,uuid)', 'EXECUTE')
+        AND NOT has_function_privilege('authenticated', 'public.delete_cash_receipt_report(uuid,uuid,uuid)', 'EXECUTE') AS ok`,
     '20261208130000': `SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'property_contracts'
             AND column_name = 'contract_channel' AND data_type = 'text' AND is_nullable = 'YES')
         AND EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_contracts_contract_channel' AND conrelid = 'public.property_contracts'::regclass)

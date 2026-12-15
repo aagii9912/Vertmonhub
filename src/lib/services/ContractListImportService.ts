@@ -19,6 +19,7 @@ import { logger } from '@/lib/utils/logger';
 import { loadTransferredContractIds } from '@/lib/services/ContractService';
 import { isMissingContractListSchema, readLatestContractListImport, type LatestContractListImport } from '@/lib/contracts/live';
 import { CONTRACT_CHANNEL_UNAVAILABLE, isMissingContractChannel } from '@/lib/contracts/labels';
+import { CASH_REPORT_REDIRECT, isCashReportSheet } from '@/lib/contracts/receipts-import';
 import {
     CONTRACT_LIST_CONTRACT_FIELDS, CONTRACT_LIST_UNIT_FIELDS, contractListConflictMessage, contractListHasWork, parseContractList, planContractListImport,
     type ContractListContract, type ContractListImportPlan, type ContractListParse, type ContractListUnit,
@@ -126,11 +127,14 @@ interface BuiltPlan { parse: ContractListParse; plan: ContractListImportPlan; ha
 
 async function buildPlan(ctx: ContractListImportContext, file: ContractListImportFile, reportDate: string): Promise<BuiltPlan | ContractListImportResult> {
     let parse: ContractListParse;
+    let sheets: Awaited<ReturnType<typeof readSheets>>;
     try {
-        parse = parseContractList(await readSheets(file), { reportDate });
+        sheets = await readSheets(file);
+        parse = parseContractList(sheets, { reportDate });
     } catch (error) {
         return fail(400, error instanceof Error ? error.message : 'Файл уншиж чадсангүй');
     }
+    if (!parse.found && sheets.some(isCashReportSheet)) return fail(400, CASH_REPORT_REDIRECT, { code: 'cash_report' });
     if (!parse.found) return fail(400, parse.errors[0] ?? 'HUB загварын файл биш байна');
     if (parse.errors.length) return fail(400, `Файлд ${parse.errors.length} алдаа байна — засаад дахин оруулна уу`, { errors: parse.errors });
     if (!parse.rows.length) return fail(400, 'Импортлох мөр алга', { skipped: parse.skipped });

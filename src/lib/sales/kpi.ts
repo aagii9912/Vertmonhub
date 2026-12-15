@@ -42,7 +42,7 @@ export const KPI_ITEMS: readonly KpiItemDef[] = [
     { key: 'contract_amount', group: 'result', label: 'Гэрээний дүн', unit: 'mnt', weight: 25, cap: 1.5, source: 'erp',
         basis: 'ERP-ийн гэрээ: захиалгын огноо тухайн сард, цуцлагдаагүй, менежерийн нэрээр.' },
     { key: 'cash_collected', group: 'result', label: 'Орсон мөнгө (урьдчилгаа + төлбөр)', unit: 'mnt', weight: 25, cap: 1.2, source: 'erp',
-        basis: 'ERP «Нийт төлсөн дүн»-гийн зөрүү (сарын эхэн ба сүүлийн snapshot). Гэрээний дүнгээс тусдаа.' },
+        basis: 'ERP «Касс, харилцахын тайлан»-гийн сарын орлого, тулгасан гэрээний менежерээр (файл ороогүй төсөлд ERP «Нийт төлсөн дүн»-гийн зөрүү, сарын эхэн ба сүүлийн snapshot). Гэрээний дүнгээс тусдаа.' },
     { key: 'overdue_collected', group: 'result', label: 'Хугацаа хэтэрсэн авлага барагдуулалт', unit: 'mnt', weight: 10, cap: 1.2, source: 'erp',
         basis: 'Менежерийн гэрээний «Төлбөр хоцролт»-ын бууралт (сарын эхэн → сүүл).' },
     { key: 'new_meetings', group: 'activity', label: 'Шинэ харилцагчтай уулзалт', unit: 'count', weight: 10, cap: 1.2, source: 'crm',

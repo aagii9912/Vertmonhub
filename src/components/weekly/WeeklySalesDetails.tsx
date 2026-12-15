@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils';
 import type { WeeklySalesReport } from '@/lib/dashboard/weekly-sales';
 import type { WeeklyFile } from '@/lib/dashboard/weekly-files';
 import { undatedContractsHint, undatedContractsShort } from '@/lib/dashboard/contract-dates';
-import { weeklyContractAmount, weeklyContractCount, weeklyMark } from '@/lib/dashboard/weekly-mark';
+import { weeklyCashHelper, weeklyCashLabel, weeklyCashValue, weeklyContractAmount, weeklyContractCount, weeklyMark } from '@/lib/dashboard/weekly-mark';
 import { reportPeriodName } from '@/lib/dashboard/report-range';
 import { Skeleton } from '@/components/dashboard/v2/primitives';
 import { FloorMap, FloorMapLegend } from './FloorMap';
@@ -61,7 +61,7 @@ export function WeeklySalesDetails({ query, canOpenErp }: { query: ReturnType<ty
                     helper={undated ? undatedContractsShort(undated) : `${formatMNTShort(report.week.total)} · өмнөх ${report.previousWeek.count} (${formatMNTShort(report.previousWeek.total)})`} />
                 <Figure label={`${Number(report.month.month.slice(5))}-р сарын гэрээ`} value={weeklyContractCount(report.month.count, undated)}
                     helper={report.month.target ? `${plannedTotal} / төлөвлөгөө ${formatMNTShort(report.month.target)} · ${monthPct}${outsidePlan ? ` · төлөвлөгөөгүй ${outsidePlan} гэрээ хассан` : ''}` : `${monthTotal} · сарын төлөвлөгөө тохируулаагүй`} />
-                <Figure label="Мөнгөн орлого (ERP)" value={report.cash ? formatMNTShort(report.cash.delta) : '—'} helper={report.cash ? `${report.cash.from} → ${report.cash.to}` : 'Хоёр долоо хоногийн ERP экспорт хэрэгтэй'} />
+                <Figure label={weeklyCashLabel(report.cash)} value={weeklyCashValue(report.cash, formatMNTShort)} helper={weeklyCashHelper(report.cash, report.cashHidden)} />
                 <Figure label="Төлбөрийн хоцролт" value={report.receivables ? formatMNTShort(report.receivables.overdue) : '—'}
                     helper={report.receivables ? `${report.receivables.overdueContracts} гэрээ · үлдэгдэл ${formatMNTShort(report.receivables.balance)}` : 'ERP гэрээний экспорт хэрэгтэй'} />
             </div>

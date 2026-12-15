@@ -29,7 +29,8 @@ import {
 import { planBucketOf, type PlanBucketSource } from './plan-buckets';
 import { summarizeContracts } from '@/lib/contracts/summary';
 import { unitCategoryLabel } from '@/lib/inventory/labels';
-import { ubParts } from '@/lib/utils/date';
+import { ubDateStr, ubParts } from '@/lib/utils/date';
+import { effectiveCashReport, type CashRange, type CashReportFile } from '@/lib/finance/cash-report';
 
 export type PlanMetricKey = MonthlySalesMetric['key'];
 /** Төлөвлөгөөний хүрээ: блок, эсвэл Б1/Б2-оос бусад блокийн орон сууц (задаргаагүй төлөвлөгөөнд л нийтэд орно). */
@@ -113,6 +114,12 @@ export interface PlanPerformanceInput {
      * Map-д байхгүй = файлд тулгагдаагүй). Өгвөл орсон мөнгөний систем дүн = тухайн сард захиалсан гэрээний cohort.
      */
     hubPaid?: { asOf: string; paid: ReadonlyMap<string, number | null> } | null;
+    /**
+     * «Касс, харилцахын тайлан» (`lib/finance/cash-report.ts`, эзэмшигчийн шийдвэр 2026-12-15): төсөлд нэг ч файл орсон бол
+     * (дуудагч өгнө; ороогүй бол null) орсон мөнгөний систем дүн зөвхөн эндээс (HUB cohort, дэвтрийг уншихгүй) — сар бүр тухайн сард «Огноо»-гоор орсон
+     * бүх орлого, блок нь тулгасан гэрээнээс. Файл хамраагүй өдөртэй сар «+», огт хамраагүй сар «—». `now`-оор огтолно.
+     */
+    cashReport?: { files: readonly CashReportFile[] } | null;
 }
 
 export interface PlanValue { value: number | null; lowerBound: boolean }
@@ -215,7 +222,12 @@ export interface PlanPerformance {
      */
     cash: null | {
         availability: 'full' | 'partial' | 'none' | 'no_ledger'; unknownPaid: number; liveContracts: number; ledgerSince: string | null;
-        source: 'ledger' | 'hub_paid'; hubPaidAsOf: string | null;
+        source: 'ledger' | 'hub_paid' | 'cash_report'; hubPaidAsOf: string | null;
+        /**
+         * source 'cash_report': оны хамралт (тайлант өдөр хүртэл; availability 'partial' = хамраагүй өдөртэй), хамраагүй
+         * хэсгүүд (сүүлийн 6), гэрээгүй / тулгагдаагүй орлого (нийтэд орсон, блок тодорхойгүй).
+         */
+        report?: { coveredFrom: string | null; coveredTo: string | null; gaps: CashRange[]; unassigned: number; unassignedRows: number } | null;
     };
     /**
      * Гэрээ тус бүрийн ERP «Нийт төлсөн дүн» (HUB файлын огноогоор; эзэмшигчийн шийдвэр 2026-11-13: Лхагвын илтгэлийн сарын
@@ -336,6 +348,34 @@ function stretchSum(months: PlanMonthRow[], key: keyof PlanStretch, throughMonth
         ? fromCents(span.reduce((sum, value) => sum + cents(value ?? 0), 0)) : null;
 }
 
+/** Сарын хугацаа (YYYY-MM → 1-ний өдрөөс сарын сүүлийн өдөр). */
+export function monthDayRange(monthKey: string): CashRange {
+    const [year, month] = monthKey.split('-').map(Number);
+    const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    return { from: `${monthKey}-01`, to: `${monthKey}-${String(last).padStart(2, '0')}` };
+}
+
+/**
+ * Касс, харилцахын тайлангийн хугацааны орлого хүрээгээр (Б1/Б2/Зогсоол/бусад орон сууц/гадуурх/гэрээгүй) — төлөвлөгөөний
+ * биелэлт, үйл ажиллагааны тайлан нэг дүрэм. Тулгасан гэрээ `scopeOf`-д байхгүй (устгасан, бартер) эсвэл гэрээгүй бол
+ * 'unassigned'. Хамраагүй өдөртэй бол доод хязгаар («+»; 0 бол «—»), огт хамраагүй / ирээдүй бол «—», бүрэн бол яг дүн.
+ */
+export function cashReportScopes(files: readonly CashReportFile[], range: CashRange, today: string, scopeOf: ReadonlyMap<string, PlanScope | null>) {
+    const report = effectiveCashReport(files, range, today);
+    const byScope = new Map<string, number>();
+    for (const row of report.rows) {
+        const scope = row.contractId && scopeOf.has(row.contractId) ? scopeOf.get(row.contractId) ?? 'outside' : 'unassigned';
+        byScope.set(scope, (byScope.get(scope) ?? 0) + cents(row.amount));
+    }
+    const value = (scope: PlanScope | 'outside' | 'unassigned'): PlanValue => {
+        if (report.through === null || report.coveredDays === 0) return { value: null, lowerBound: false };
+        const total = fromCents(byScope.get(scope) ?? 0);
+        const lowerBound = report.uncoveredDays > 0;
+        return lowerBound && total === 0 ? { value: null, lowerBound: true } : { value: total, lowerBound };
+    };
+    return { report, value };
+}
+
 /** Төлөвлөгөөний биелэлтийн цэвэр тооцоо. */
 export function buildPlanPerformance(input: PlanPerformanceInput): PlanPerformance {
     const { year } = input;
@@ -411,6 +451,21 @@ export function buildPlanPerformance(input: PlanPerformanceInput): PlanPerforman
     const availability: 'full' | 'partial' | 'none' | 'no_ledger' = hub ? (unknownPaid > 0 ? 'partial' : 'full')
         : live.length > 0 && unknownPaid === live.length ? 'none'
         : ledgerSince === null ? 'no_ledger' : unknownPaid > 0 ? 'partial' : 'full';
+    // Касс, харилцахын тайлан: төсөлд файл орсон бол орсон мөнгө зөвхөн эндээс (санхүүгийн эрхтэйд).
+    const cashFiles = cashVisible && input.cashReport ? input.cashReport.files : null;
+    const cutDay = ubDateStr(input.now);
+    const reportMonths = new Map<number, ReturnType<typeof cashReportScopes>>();
+    const reportCashAuto = (month: number, scope: string): PlanValue => {
+        let entry = reportMonths.get(month);
+        if (!entry) {
+            entry = cashReportScopes(cashFiles ?? [], monthDayRange(`${year}-${String(month).padStart(2, '0')}`), cutDay, scopeOf);
+            reportMonths.set(month, entry);
+        }
+        return entry.value(scope as PlanScope | 'outside' | 'unassigned');
+    };
+    const yearReport = cashFiles ? effectiveCashReport(cashFiles, { from: `${year}-01-01`, to: `${year}-12-31` }, cutDay) : null;
+    const yearUnassigned = yearReport?.rows.filter(row => !row.contractId || !scopeOf.has(row.contractId)) ?? [];
+
     const cashAgg = new Map<string, number>(); // `${month}|${scope|outside|unassigned}` → cents
     for (const receipt of input.receipts ?? []) {
         if (!receipt.month.startsWith(prefix)) continue;
@@ -442,7 +497,7 @@ export function buildPlanPerformance(input: PlanPerformanceInput): PlanPerforman
         const value = fromCents(row.cents);
         return lowerBound && (row.known === 0 || value === 0) ? { value: null, lowerBound: true } : { value, lowerBound };
     };
-    const cashOf = (month: number, scope: string): PlanValue => (hub ? hubCashAuto(month, scope) : cashAuto(month, scope));
+    const cashOf = (month: number, scope: string): PlanValue => (cashFiles ? reportCashAuto(month, scope) : hub ? hubCashAuto(month, scope) : cashAuto(month, scope));
 
     const contractAuto = (month: number, scope: PlanScope, kind: 'count' | 'amount'): PlanValue => {
         const row = agg.get(`${month}|${scope}`) ?? emptyAgg();
@@ -481,8 +536,9 @@ export function buildPlanPerformance(input: PlanPerformanceInput): PlanPerforman
                 metric.key === 'cashflow' ? cashOf(month, block) : contractAuto(month, block, metric.key === 'contract_count' ? 'count' : 'amount')])) as Record<MonthlySalesBlock, PlanValue>;
             const extraParts: PlanValue[] = [];
             if (!blockPlanned) extraParts.push(metric.key === 'cashflow' ? cashOf(month, 'residential_other') : contractAuto(month, 'residential_other', metric.key === 'contract_count' ? 'count' : 'amount'));
-            // Гэрээгүй бүртгэсэн төлбөр зөвхөн дэвтэрт; HUB cohort гэрээгээр л.
-            if (metric.key === 'cashflow' && !hub) extraParts.push(cashAuto(month, 'unassigned'));
+            // Гэрээгүй (тулгагдаагүй) орлого: кассын тайлан ба дэвтэрт нийтэд орно; HUB cohort гэрээгээр л.
+            if (metric.key === 'cashflow' && cashFiles) extraParts.push(reportCashAuto(month, 'unassigned'));
+            else if (metric.key === 'cashflow' && !hub) extraParts.push(cashAuto(month, 'unassigned'));
             const resolved = resolveMetric(row, metric, autoBlocks, extraParts.length ? combine(extraParts) : null, future);
             total.metrics[metric.key] = resolved.total;
             for (const block of MONTHLY_SALES_BLOCKS) blockCells[block].metrics[metric.key] = resolved.blocks[block];
@@ -564,10 +620,17 @@ export function buildPlanPerformance(input: PlanPerformanceInput): PlanPerforman
         },
         cancelled: { count: cancelledTotal.count, amount: fromCents(cancelledTotal.amountCents) },
         transferred: [...transferred.values()].reduce((sum, value) => sum + value, 0),
-        cash: cashVisible ? {
+        cash: cashVisible ? (yearReport ? {
+            availability: yearReport.uncoveredDays > 0 ? 'partial' : 'full', unknownPaid: 0, liveContracts: live.length, ledgerSince: null,
+            source: 'cash_report', hubPaidAsOf: null,
+            report: {
+                coveredFrom: yearReport.coveredFrom, coveredTo: yearReport.coveredTo, gaps: yearReport.gaps.slice(-6),
+                unassigned: fromCents(yearUnassigned.reduce((sum, row) => sum + cents(row.amount), 0)), unassignedRows: yearUnassigned.length,
+            },
+        } : {
             availability, unknownPaid, liveContracts: live.length, ledgerSince: hub ? null : ledgerSince,
             source: hub ? 'hub_paid' : 'ledger', hubPaidAsOf: hub?.asOf ?? null,
-        } : null,
+        }) : null,
         contractPaid: hub ? {
             asOf: hub.asOf,
             byContract: Object.fromEntries(live.filter(contract => contract.contract_date?.slice(0, 4) === String(year) && hub.paid.has(contract.id))

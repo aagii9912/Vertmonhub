@@ -349,11 +349,14 @@ function monthContractSlides(pres: PptxGenJS, ctx: Ctx) {
 // 4. Сарын төлөвлөгөө, гүйцэтгэл: эх сурвалж, «+»-ийн шалтгааны туслахууд (слайд нь `monthPlanSlide`).
 const CASH_HIDDEN = 'Мөнгөн урсгалыг санхүүгийн эрхтэй ажилтан харна.';
 
-/** Мөнгөн урсгалын гүйцэтгэлийн эх сурвалж (гар / HUB «Нийт төлсөн дүн» / дэвтэр). */
+/** Мөнгөн урсгалын гүйцэтгэлийн эх сурвалж (гар / касс, харилцахын тайлан / HUB «Нийт төлсөн дүн» / дэвтэр). */
 function cashSource(plan: TeamPlanReport, cell: PlanCell | undefined): string | null {
     if (!plan.cash) return null;
     if (cell?.source === 'manual') return 'Мөнгөн урсгалын гүйцэтгэл: удирдлагын гараар оруулсан дүн.';
-    const system = plan.cash.source === 'hub_paid'
+    const report = plan.cash.report;
+    const system = plan.cash.source === 'cash_report'
+        ? `ERP-ийн «Касс, харилцахын тайлан» — тухайн сард орсон бүх орлого${report?.coveredFrom && report.coveredTo ? ` (файл ${report.coveredFrom.replaceAll('-', '.')}–${report.coveredTo.replaceAll('-', '.')}-г хамарсан)` : ' (энэ онд хамарсан файл алга)'}`
+        : plan.cash.source === 'hub_paid'
         ? `HUB файлын төлсөн дүн («Бэлэн төлөлт», бартер ороогүй; ${plan.cash.hubPaidAsOf ?? '—'}-ний байдлаар) — тухайн сард захиалсан гэрээнээс орсон мөнгө`
         : plan.cash.availability === 'no_ledger' ? 'санхүүгийн дэвтэрт мөнгөн орлого бүртгэгдээгүй («—»)'
         : plan.cash.availability === 'none' ? 'амьд гэрээний төлсөн дүн тодорхойгүй («—»)'
@@ -394,10 +397,13 @@ function missingCashBlocks(row: PlanMonthRow, scope: PlanScopeCells): string[] {
  * Системийн мөнгөн урсгал бүрэн биш байх шалтгаан (plan-performance-ийн доод хязгаарын дүрэм): HUB «Нийт төлсөн дүн»
  * горимд огноогүй гэрээний төлсөн дүн аль сард орохыг мэдэхгүй; төлсөн дүн нь тодорхойгүй гэрээ (`partial`).
  */
-function systemCashCauses(plan: TeamPlanReport, undated: number): string[] {
+function systemCashCauses(plan: TeamPlanReport, undated: number, monthKey?: string): string[] {
+    // Касс тайлангийн хамраагүй өдрүүд: тухайн сартай давхцах хэсэг (сар өгөөгүй бол хамгийн сүүлийн 3).
+    const gaps = (plan.cash?.report?.gaps ?? []).filter(gap => !monthKey || (gap.from.slice(0, 7) <= monthKey && gap.to.slice(0, 7) >= monthKey));
     return [
         plan.cash?.source === 'hub_paid' && undated > 0 ? `огноогүй ${undated} гэрээний HUB-ийн төлсөн дүн аль сард орохыг мэдэхгүй` : null,
-        plan.cash?.availability === 'partial' ? 'зарим гэрээний төлсөн дүн тодорхойгүй' : null,
+        plan.cash?.availability === 'partial' && plan.cash.source !== 'cash_report' ? 'зарим гэрээний төлсөн дүн тодорхойгүй' : null,
+        plan.cash?.source === 'cash_report' && gaps.length ? `касс, харилцахын тайлан хамраагүй өдөр: ${gaps.slice(-3).map(gap => (gap.from === gap.to ? gap.from : `${gap.from}–${gap.to}`).replaceAll('-', '.')).join(', ')}` : null,
     ].filter((cause): cause is string => !!cause);
 }
 
@@ -410,7 +416,7 @@ function cashLowerBoundNote(plan: TeamPlanReport, row: PlanMonthRow, scope: Plan
     const undated = scope === row.total
         ? MONTHLY_SALES_BLOCKS.filter(block => row.blocks[block].metrics.cashflow?.source !== 'manual').reduce((sum, block) => sum + row.blocks[block].undated, 0)
         : scope.undated;
-    const causes = [...(missing.length ? [`гүйцэтгэл оруулаагүй, системд ч дүнгүй блок — ${missing.join(', ')}`] : []), ...systemCashCauses(plan, undated)];
+    const causes = [...(missing.length ? [`гүйцэтгэл оруулаагүй, системд ч дүнгүй блок — ${missing.join(', ')}`] : []), ...systemCashCauses(plan, undated, row.key)];
     const head = shown ? 'Мөнгөн урсгал доод хязгаар' : 'Мөнгөн урсгал «—» — тодорхойгүй';
     return `${head}: ${causes.length ? causes.join('; ') : 'системийн дүн бүрэн биш'}.${missing.length ? ' Мөнгө ороогүй блокт /admin/sales-targets-д 0 гэж оруулна.' : ''}`;
 }

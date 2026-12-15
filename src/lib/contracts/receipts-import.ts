@@ -1,28 +1,33 @@
 /**
- * «Орлого импорт» (харилцагчийн хүсэлт 2026-12-08): банкнаас 7 хоног бүр ирдэг орлогын хуулгыг (.xlsx / .csv; «Огноо»,
- * «Харилцагч», «Харилцагчийн регистр», «Гүйлгээний утга», «Төгрөгөөр») гэрээтэй тулгах цэвэр дүрэм. Сервер
- * (`ContractReceiptImportService`) урьдчилан харах ба батлахад нэг дүрмээр; DB-д юу ч бичихгүй. `node:crypto`-той тул
- * хуудас зөвхөн төрлийг (`import type`) авна.
+ * «Орлого импорт» — ERP-ийн «Касс, харилцахын тайлан»-г (.xlsx / .csv; «Огноо», «Харилцагч», «Харилцагчийн регистр»,
+ * «Гүйлгээний утга», «Төгрөгөөр») задлах, хугацааг тогтоох, мөр бүрийг гэрээтэй тулгах цэвэр дүрэм. Сервер
+ * (`ContractReceiptImportService`) урьдчилан харах ба батлахад нэг дүрмээр; клиентэд аюулгүй.
  *
- * Эзэмшигчийн шийдвэр (2026-12-08):
- *  1. Гэрээг «Гүйлгээний утга» доторх гэрээний дугаараар (641-EL-A-25/12 гэх мэт) — том/жижиг үсэг, зай, зураас ба налуу
- *     зураасын хувилбар (–, —, ／, \) хамаарахгүй.
- *  2. Дугаар таараагүй бол «Харилцагчийн регистр»-ээр — төслийн ЯГ НЭГ гэрээтэй таарвал л (migration 20261207130000-ийн
- *     `buyerRegistrationKey`-ийн хэвшүүлэлт). Бусад нь «Тохироогүй»: хэрэглэгч гараар сонгоно эсвэл алгасна.
- *  3. Мөр бүр гэрээнд нэг орлого (`PaymentService.addPayment` → `mutate_contract_payment`). Хоцролт энэ кодонд хуваарь ба
- *     нийт төлсөнөөс гардаггүй: «Төлбөр хоцролт ₮» нь HUB файлын огноотой snapshot, хуваарийн хоцролт мөр бүрийн
- *     (дүн − төлсөн). Тиймээс хуваарилалтын хүснэгт зохиохгүй, бүртгэсэн хуваарийн мөрийг өөрчлөхгүй — орлого шинэ мөр болно.
- *  4. Урьдчилан харж батална (Шинэ / Давхардсан / Тохироогүй / Алдаатай).
- *  5. `client_request_id` = мөрийн агуулга (огноо, дүн, утга, регистр, гэрээ)-аас тогтмол UUID → дахин оруулахад давхардахгүй.
- *  6. Орлогын огноо = «Огноо» (Улаанбаатарын өдөр).
- * Нийт дүнгийн мөр (огноогүй, утгагүй эсвэл «Нийт…») алгасна.
+ * Эзэмшигчийн шийдвэр 2026-12-15 (2026-12-08-ны «орлогыг гэрээний төлбөр болгон бүртгэх»-ийг орлоно): файл нь мөнгөн
+ * урсгалын эх (`lib/finance/cash-report.ts`) — гэрээний төлсөн дүн, санхүүгийн дэвтэрт юу ч бичихгүй. Тулгалт нь зөвхөн
+ * блок, менежерийг тодорхойлно; тохироогүй мөр ч мөнгөн урсгалд орно (блок тодорхойгүй).
+ *
+ * Хугацаа: файлын нэр («2026.12.01-2026.12.14_1.xlsx») эсвэл толгойн дээрх гарчгийн мөр; аль нь ч байхгүй бол мөрийн
+ * хамгийн эрт ба хожуу огноо (хэрэглэгч заавал шалгана). Мөрийн огнооноос тогтоож болохгүй үндэс: сүүлийн мөр 12.11 ч файл
+ * 12.14 хүртэлх орлогыг хамардаг.
+ *
+ * Нарийвчлал (файлыг бүхэлд нь хүлээж авахгүй): алдаатай мөр (огноо, дүн танигдаагүй, ирээдүйн огноо, ≤ 0 дүн), хугацаанаас
+ * гадуурх мөр, файлын «нийт» мөрийн дүн уншсан мөрийн нийлбэртэй таарахгүй байх.
+ *
+ * Тулгалтын дараалал:
+ *  1. «Гүйлгээний утга» доторх гэрээний дугаар (641-EL-A-25/12 = 641 el a 25／12; урт дугаар богинохоо агуулбал урт нь);
+ *  2. регистр — «Харилцагчийн регистр» багана эсвэл утган дахь РД (ДЮ83082410); хэд хэд бол утган дахь тоотоор нарийсгана;
+ *  3. өмнөх файлд ижил РД-тэй мөрийг хэрэглэгч (эсвэл систем) холбосон ганц гэрээ;
+ *  4. утган дахь тоот (1–4 оронтой, 0-ээр эхлээгүй) + «Харилцагч»-ийн нэр гэрээний нэртэй таарвал;
+ *  5. эс бөгөөс «Тохироогүй» — хэрэглэгч гэрээ сонгоно эсвэл «Гэрээгүй» үлдээнэ.
+ * Хэд хэд таарвал амьд гэрээг (цуцлаагүй) сонгоно; тэгсэн ч олон бол хэзээ ч таахгүй.
  */
-import { createHash } from 'node:crypto';
 import { toDateStr } from '@/lib/admin/import/mappers';
 import { roundMoney } from '@/lib/erp/product-contracts';
 import { buyerRegistrationKey } from '@/lib/customers/buyers';
-import { contractStatusLabel } from '@/lib/contracts/labels';
+import { contractUnitNumber } from '@/lib/contracts/list-format';
 import { canonicalJson } from '@/lib/contracts/list-import';
+import type { CashMatch, CashRange, CashReportRow } from '@/lib/finance/cash-report';
 
 // ---------------------------------------------------------------- Файл задлах
 
@@ -35,11 +40,15 @@ export const RECEIPT_COLUMNS = {
 } as const;
 type ReceiptColumn = keyof typeof RECEIPT_COLUMNS;
 const REQUIRED_COLUMNS: ReceiptColumn[] = ['date', 'description', 'amount'];
-/** Толгойн мөрийг эхний 30 мөрөөс хайна (дээр нь банкны нэр, хугацааны гарчиг байдаг). */
+/** Толгойн мөрийг эхний 30 мөрөөс хайна (дээр нь тайлангийн нэр, хугацааны гарчиг байдаг). */
 const HEADER_SCAN_ROWS = 30;
 const TOTAL_LABEL = /^(нийт|бүгд|дүн|total)/i;
 /** «17,000,000.00», «17000000», «17 000 000.5». «17000000,00» (таслал = бутархай?) хоёрдмол тул танихгүй. */
 const AMOUNT_TEXT = /^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/;
+/** Нэг файлын мөрийн дээд хязгаар (сарын бүх орлого багтана). */
+export const RECEIPT_MAX_ROWS = 5000;
+/** Хугацааны дээд урт (өдөр) — DB-ийн шалгалттай ижил. */
+export const CASH_PERIOD_MAX_DAYS = 366;
 
 /** `readWorkbookGrids`-ийн нэг sheet. */
 export interface ReceiptGrid { name: string; hidden?: boolean; rows: Array<{ row: number; cells: unknown[] }> }
@@ -54,7 +63,16 @@ export interface ReceiptRow {
     error: string | null;
 }
 export interface ReceiptSkipped { row: number; reason: string; amount: number | null }
-export interface ReceiptParse { found: boolean; sheetName: string | null; rows: ReceiptRow[]; skipped: ReceiptSkipped[] }
+export interface ReceiptParse {
+    found: boolean;
+    sheetName: string | null;
+    rows: ReceiptRow[];
+    skipped: ReceiptSkipped[];
+    /** Толгойн дээрх гарчигт бичсэн хугацаа («2026.12.01 - 2026.12.14»). */
+    titlePeriod: CashRange | null;
+    /** Файлын «нийт» мөрийн дүн (сүүлийнх) — уншсан мөрийн нийлбэртэй тулгана. */
+    fileTotal: number | null;
+}
 
 const headerKey = (value: unknown) => (typeof value === 'string' ? value.trim().replace(/\s+/g, ' ').toLowerCase() : '');
 const blank = (value: unknown) => value === null || value === undefined || (typeof value === 'string' && !value.trim());
@@ -70,9 +88,27 @@ export function receiptAmount(value: unknown): number | null | 'invalid' {
     if (blank(value)) return null;
     if (typeof value === 'number') return Number.isFinite(value) ? roundMoney(value) : 'invalid';
     if (typeof value !== 'string') return 'invalid';
-    const text = value.replace(/[\s ₮]/g, '');
+    const text = value.replace(/[\s ₮]/g, '');
     if (!AMOUNT_TEXT.test(text)) return 'invalid';
     return roundMoney(Number(text.replace(/,/g, '')));
+}
+
+const isCalendarDate = (value: string) => {
+    const date = new Date(`${value}T00:00:00Z`);
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+};
+
+/**
+ * Текст дэх хугацаа: «2026.12.01-2026.12.14», «2026-12-01 — 2026-12-14», «2026/12/01_2026/12/14». Хоёр жинхэнэ огноо,
+ * эхлэх ≤ дуусах байвал л; эс бөгөөс null (таахгүй).
+ */
+export function periodFromText(value: string | null | undefined): CashRange | null {
+    const match = (value ?? '').match(/(\d{4})[.\-/](\d{1,2})[.\-/](\d{1,2})\s*(?:[-–—_~]|to|хүртэл)?\s*(\d{4})[.\-/](\d{1,2})[.\-/](\d{1,2})/i);
+    if (!match) return null;
+    const day = (y: string, m: string, d: string) => `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+    const from = day(match[1], match[2], match[3]);
+    const to = day(match[4], match[5], match[6]);
+    return isCalendarDate(from) && isCalendarDate(to) && from <= to ? { from, to } : null;
 }
 
 function findHeader(grid: ReceiptGrid): { index: number; columns: Partial<Record<ReceiptColumn, number>> } | null {
@@ -88,9 +124,24 @@ function findHeader(grid: ReceiptGrid): { index: number; columns: Partial<Record
     return null;
 }
 
+/** Энэ sheet «Касс, харилцахын тайлан» мөн эсэх (ERP импорт, HUB импортын хуудас танихад). */
+export function isCashReportGrid(grid: ReceiptGrid): boolean {
+    return findHeader(grid) !== null;
+}
+
+/** `readWorkbookSheets`-ийн sheet (толгой = эхний мөр) — толгойн дээр гарчигтай файлыг ч таньна. */
+export function isCashReportSheet(sheet: { name: string; columns: readonly string[]; rows: ReadonlyArray<Record<string, unknown>> }): boolean {
+    const rows = [{ row: 1, cells: [...sheet.columns] as unknown[] }, ...sheet.rows.slice(0, HEADER_SCAN_ROWS)
+        .map((values, index) => ({ row: index + 2, cells: sheet.columns.map(column => values[column]) }))];
+    return isCashReportGrid({ name: sheet.name, rows });
+}
+
+/** ERP / HUB импортын хуудсанд кассын тайлан оруулбал. */
+export const CASH_REPORT_REDIRECT = 'Энэ бол «Касс, харилцахын тайлан» — мөнгөн урсгалын файл. «Гэрээ» → «Орлого импорт»-оор оруулна уу';
+
 /**
- * Банкны хуулгыг задлана: «Огноо», «Гүйлгээний утга», «Төгрөгөөр» толгойтой эхний харагдах sheet. Мөрийн алдаа файлыг
- * зогсоохгүй — тэр мөр «Алдаатай» болно. `today` (УБ) — ирээдүйн огноотой орлого бүртгэхгүй.
+ * Кассын тайланг задлана: «Огноо», «Гүйлгээний утга», «Төгрөгөөр» толгойтой эхний харагдах sheet. Мөрийн алдааг мөрөнд
+ * тэмдэглэнэ (урьдчилан харахад харуулж, батлахыг хориглоно). `today` (УБ) — ирээдүйн огноотой орлого хүлээж авахгүй.
  */
 export function parseReceiptFile(grids: readonly ReceiptGrid[], options: { today: string }): ReceiptParse {
     for (const grid of grids) {
@@ -99,6 +150,11 @@ export function parseReceiptFile(grids: readonly ReceiptGrid[], options: { today
         if (!header) continue;
         const rows: ReceiptRow[] = [];
         const skipped: ReceiptSkipped[] = [];
+        let titlePeriod: CashRange | null = null;
+        for (const { cells } of grid.rows.slice(0, header.index)) {
+            for (const cell of cells) titlePeriod ??= periodFromText(typeof cell === 'string' ? cell : null);
+        }
+        let fileTotal: number | null = null;
         for (const { row, cells } of grid.rows.slice(header.index + 1)) {
             const at = (column: ReceiptColumn) => (header.columns[column] === undefined ? undefined : cells[header.columns[column]!]);
             if ((Object.keys(RECEIPT_COLUMNS) as ReceiptColumn[]).every(column => blank(at(column)))) continue;
@@ -109,19 +165,20 @@ export function parseReceiptFile(grids: readonly ReceiptGrid[], options: { today
             // Нийт дүнгийн мөр: огноогүй, утга нь хоосон эсвэл «Нийт…» (огнооны баганад «Нийт» бичсэн ч мөн).
             if (!date && (!description || TOTAL_LABEL.test(description) || TOTAL_LABEL.test(cellText(at('date')) ?? ''))) {
                 skipped.push({ row, reason: amountValue === null ? 'Огноо, гүйлгээний утгагүй мөр' : 'Нийт дүнгийн мөр', amount: amountValue });
+                if (amountValue !== null) fileTotal = amountValue;
                 continue;
             }
             let error: string | null = null;
             if (!date) error = 'Огноо танигдсангүй';
             else if (date > options.today) error = 'Ирээдүйн огноо';
             else if (amountValue === null) error = 'Дүн танигдсангүй';
-            else if (amountValue <= 0) error = 'Дүн 0-ээс их байх ёстой (зарлага, буцаалтыг энд оруулахгүй)';
+            else if (amountValue <= 0) error = 'Дүн 0-ээс их байх ёстой (зарлага, буцаалт кассын орлогын тайланд орохгүй)';
             else if (amountValue > 1e15) error = 'Дүн хэт их';
             rows.push({ row, date, customer: cellText(at('customer')), registration: cellText(at('registration')), description, amount: amountValue, error });
         }
-        return { found: true, sheetName: grid.name, rows, skipped };
+        return { found: true, sheetName: grid.name, rows, skipped, titlePeriod, fileTotal };
     }
-    return { found: false, sheetName: null, rows: [], skipped: [] };
+    return { found: false, sheetName: null, rows: [], skipped: [], titlePeriod: null, fileTotal: null };
 }
 
 // ---------------------------------------------------------------- Гэрээ тулгах
@@ -153,30 +210,60 @@ function numberPattern(id: string, number: string | null): NumberPattern | null 
     return { id, compact, regex: new RegExp(`(?<!${edge(tokens[0])})${body}(?!${edge(tokens[tokens.length - 1])})`, 'u') };
 }
 
+/** Монгол РД: 2 кирилл үсэг + 8 цифр (жижиг үсгээр бичсэн ч). Утганд байвал регистр гэж уншина. */
+const REGISTRATION_IN_TEXT = /(?<![\p{L}\p{N}])[А-ЯЁӨҮа-яёөү]{2}\d{8}(?![\p{L}\p{N}])/gu;
+/** Утган дахь тоот: тусдаа 1–4 оронтой, 0-ээр эхлээгүй тоо (РД-ийн цифр, «040000» салбарын код, дүн биш). */
+const UNIT_IN_TEXT = /(?<![\p{L}\p{N}])[1-9]\d{0,3}(?![\p{L}\p{N}])/gu;
+
+export function registrationsInText(value: string | null): string[] {
+    return [...new Set((value ?? '').match(REGISTRATION_IN_TEXT)?.map(token => buyerRegistrationKey(token)).filter((key): key is string => !!key) ?? [])];
+}
+export function unitTokensInText(value: string | null): string[] {
+    return [...new Set((value ?? '').normalize('NFKC').match(UNIT_IN_TEXT) ?? [])];
+}
+
+/** Нэрийн үгс (жижиг үсэг, 3+ тэмдэгт) — «Харилцагч» ↔ гэрээний нэр, овог. */
+const nameTokens = (...values: Array<string | null | undefined>) => new Set(values
+    .flatMap(value => (value ?? '').toLocaleLowerCase('mn').split(/[^\p{L}]+/u))
+    .filter(token => token.length >= 3));
+
 export interface ReceiptContract {
     id: string;
     contract_number: string | null;
     unit_label: string | null;
+    unit_number?: string | null;
+    legacy_unit_number?: string | null;
+    block_name?: string | null;
+    product_type?: string | null;
     customer_name: string | null;
+    customer_first_name?: string | null;
+    customer_last_name?: string | null;
     customer_registration: string | null;
     contract_status: string | null;
-    paid_amount: number | string | null;
 }
-export const RECEIPT_CONTRACT_FIELDS = 'id,contract_number,unit_label,customer_name,customer_registration,contract_status,paid_amount';
+export const RECEIPT_CONTRACT_FIELDS = 'id,contract_number,unit_label,unit_number,legacy_unit_number,block_name,product_type,customer_name,customer_first_name,customer_last_name,customer_registration,contract_status';
 
 export interface ReceiptMatcher {
     /** Утга доторх гэрээний дугаараар таарсан гэрээ (хэд хэд бол хоёрдмол). */
     byNumber(description: string | null): string[];
     /** Регистрээр таарсан гэрээ (хэвшүүлсэн РД). */
     byRegistration(registration: string | null): string[];
+    /** «Тоот»-оор (`contractUnitNumber`) таарсан гэрээ. */
+    byUnit(unit: string): string[];
 }
 
 export function buildReceiptMatcher(contracts: readonly ReceiptContract[]): ReceiptMatcher {
     const patterns = contracts.map(contract => numberPattern(contract.id, contract.contract_number)).filter((p): p is NumberPattern => !!p);
     const byRegistration = new Map<string, string[]>();
+    const byUnit = new Map<string, string[]>();
     for (const contract of contracts) {
         const key = buyerRegistrationKey(contract.customer_registration);
         if (key) byRegistration.set(key, [...(byRegistration.get(key) ?? []), contract.id]);
+        const unit = contractUnitNumber({
+            legacy_unit_number: contract.legacy_unit_number ?? null, unit_number: contract.unit_number ?? null,
+            unit_label: contract.unit_label, block_name: contract.block_name ?? null,
+        })?.replace(/^0+(?=\d)/, '');
+        if (unit) byUnit.set(unit, [...(byUnit.get(unit) ?? []), contract.id]);
     }
     return {
         byNumber(description) {
@@ -192,168 +279,205 @@ export function buildReceiptMatcher(contracts: readonly ReceiptContract[]): Rece
             const key = buyerRegistrationKey(registration);
             return key ? byRegistration.get(key) ?? [] : [];
         },
+        byUnit(unit) {
+            return byUnit.get(unit) ?? [];
+        },
     };
-}
-
-// ---------------------------------------------------------------- Давхардлаас хамгаалах түлхүүр
-
-/**
- * Мөрийн тогтмол `client_request_id` (эзэмшигчийн шийдвэр 5): огноо, дүн (центээр), утга (зай хэвшүүлсэн), регистр
- * (хэвшүүлсэн), гэрээ → sha256 → RFC 9562 v8 UUID. Ижил файлыг дахин оруулахад ижил түлхүүр — RPC давхар бүртгэхгүй.
- */
-export function receiptRequestId(input: { date: string; amount: number; description: string | null; registration: string | null; contractId: string }): string {
-    const content = [
-        'contract-receipt-import/v1', input.date, String(Math.round(input.amount * 100)),
-        (input.description ?? '').trim().replace(/\s+/g, ' '),
-        buyerRegistrationKey(input.registration) ?? (input.registration ?? '').trim().toUpperCase(),
-        input.contractId,
-    ].join('\u001f');
-    const hex = createHash('sha256').update(content).digest('hex');
-    const variant = ((parseInt(hex[16], 16) & 0x3) | 0x8).toString(16);
-    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
 // ---------------------------------------------------------------- Төлөвлөгөө
 
-/** `mutate_contract_payment` зөвхөн эдгээр төлөвт төлбөр хүлээн авна. */
-export const PAYABLE_CONTRACT_STATUSES: ReadonlySet<string> = new Set(['active', 'closed']);
+export type ReceiptStatus = 'matched' | 'unmatched' | 'error';
+export const RECEIPT_STATUS_LABEL: Record<ReceiptStatus, string> = { matched: 'Холбосон', unmatched: 'Тохироогүй', error: 'Алдаатай' };
 
-export type ReceiptStatus = 'new' | 'duplicate' | 'unmatched' | 'error';
-export type ReceiptMatch = 'number' | 'registration' | 'manual';
-export const RECEIPT_STATUS_LABEL: Record<ReceiptStatus, string> = { new: 'Шинэ', duplicate: 'Давхардсан', unmatched: 'Тохироогүй', error: 'Алдаатай' };
-export const RECEIPT_MATCH_LABEL: Record<ReceiptMatch, string> = { number: 'дугаараар', registration: 'регистрээр', manual: 'гараар' };
-
-export interface ReceiptSchedule { contract_id: string | null; installment_number: number | null; client_request_id: string | null }
+export interface ReceiptContractOption { id: string; label: string }
 export interface ReceiptPlanRow extends ReceiptRow {
     status: ReceiptStatus;
-    match: ReceiptMatch | null;
+    match: CashMatch | null;
     contractId: string | null;
     contractLabel: string | null;
-    requestId: string | null;
+    /** Тохироогүй мөрийн боломжит гэрээнүүд (хэрэглэгч сонгоход тус). */
+    candidates: ReceiptContractOption[];
+    /** Алдаа эсвэл тохироогүй шалтгаан. */
     message: string | null;
+    /** Холбосон ч анхаарах зүйл (ж: цуцлагдсан гэрээ). */
+    warning: string | null;
+    /** Хэрэглэгч «Гэрээгүй» гэж сонгосон. */
+    noContract: boolean;
 }
-export interface ReceiptPost {
-    row: number;
-    requestId: string;
-    contractId: string;
-    date: string;
-    amount: number;
-    description: string | null;
-    installmentNumber: number;
-}
-export interface ReceiptContractOption { id: string; label: string }
+/** Мөр → гараар сонгосон гэрээ; null = «Гэрээгүй» (автомат тулгалтыг ч дарна). */
+export type ReceiptAssignments = ReadonlyMap<number, string | null>;
+
+export interface ReceiptPlanIssue { code: 'row_errors' | 'outside_period' | 'total_mismatch' | 'no_rows' | 'too_many_rows'; message: string }
 export interface ReceiptPlan {
+    period: CashRange;
     rows: ReceiptPlanRow[];
-    /** «Шинэ» мөрүүд — батлахад бүртгэгдэнэ (хэрэглэгч алгасаагүй бол). */
-    posts: ReceiptPost[];
     counts: Record<ReceiptStatus, number>;
-    newAmount: number;
-    /** Hash-ийн эх: мөр ↔ түлхүүр (бүртгэгдсэн эсэхээс үл хамаарна — хариу алдагдсан давталт ижил hash өгнө). */
-    canonical: string;
-    /** Гараар сонгох гэрээ: төлбөр хүлээн авах (идэвхтэй/хаагдсан, төлсөн дүн мэдэгдэж буй). */
+    /** Холболтыг хэрэглэгч заавал шалгах мөр: тоот/нэрээр, өмнөх файлаар тулгасан эсвэл тохироогүй. */
+    review: number;
+    total: number;
+    matchedTotal: number;
+    unmatchedTotal: number;
+    /** Батлахыг хориглох асуудлууд (байвал юу ч хадгалахгүй). */
+    issues: ReceiptPlanIssue[];
+    /** Гараар сонгох гэрээ (шошго ижил бол ID-ийн эхээр ялгана). */
     contracts: ReceiptContractOption[];
+    /** Хадгалах мөрүүд (алдаагүй бол). */
+    stored: CashReportRow[];
+    /** Hash-ийн эх: хугацаа + хадгалах мөрүүд (урьдчилан харсантай ижил эсэхийг батлахад шалгана). */
+    canonical: string;
 }
 
-export const receiptContractLabel = (contract: Pick<ReceiptContract, 'contract_number' | 'unit_label' | 'customer_name'>) =>
-    `${contract.contract_number || contract.unit_label || '—'}${contract.customer_name ? ` · ${contract.customer_name}` : ''}`;
+export const receiptContractLabel = (contract: Pick<ReceiptContract, 'contract_number' | 'unit_label' | 'customer_name'>) => {
+    const unit = contract.unit_label?.split(',')[0].trim() || null;
+    return [contract.contract_number, unit, contract.customer_name].filter(Boolean).join(' · ') || '—';
+};
 
-/** Гэрээнд орлого бүртгэх боломжгүй шалтгаан (PaymentService / RPC-ийн дүрэм); null = болно. */
-function unpayableReason(contract: ReceiptContract): string | null {
-    if (!PAYABLE_CONTRACT_STATUSES.has(contract.contract_status ?? '')) {
-        return `Гэрээ «${contractStatusLabel(contract.contract_status)}» — орлого зөвхөн идэвхтэй, хаагдсан гэрээнд бүртгэнэ`;
-    }
-    if (contract.paid_amount === null || contract.paid_amount === undefined) {
-        return 'Гэрээний өмнө төлсөн дүн тодорхойгүй (ERP хөтөлдөг) — төлсөн дүнтэй экспорт орох хүртэл орлого бүртгэхгүй';
-    }
-    return null;
-}
+const isLive = (contract: ReceiptContract) => contract.contract_status !== 'cancelled';
+const money = (value: number) => value.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 
 export function planReceiptImport(input: {
     rows: readonly ReceiptRow[];
+    period: CashRange;
     contracts: readonly ReceiptContract[];
-    schedules: readonly ReceiptSchedule[];
-    /** Мөрийн дугаар → гараар сонгосон гэрээ (зөвхөн «Тохироогүй» мөрөнд хэрэглэгдэнэ). */
-    assignments?: ReadonlyMap<number, string>;
+    /** Өмнөх (устгаагүй) файлуудын холбосон мөрүүд: РД → гэрээ (3-р алхам). */
+    remembered?: ReadonlyArray<Pick<CashReportRow, 'registration' | 'contractId'>>;
+    assignments?: ReceiptAssignments;
+    /** Файлын «нийт» мөрийн дүн (`parseReceiptFile`). */
+    fileTotal?: number | null;
 }): ReceiptPlan {
     const matcher = buildReceiptMatcher(input.contracts);
     const byId = new Map(input.contracts.map(contract => [contract.id, contract]));
-    const recorded = new Set(input.schedules.map(schedule => schedule.client_request_id).filter((id): id is string => !!id));
-    const nextInstallment = new Map<string, number>();
-    for (const schedule of input.schedules) {
-        if (!schedule.contract_id) continue;
-        nextInstallment.set(schedule.contract_id, Math.max(nextInstallment.get(schedule.contract_id) ?? 1, (Number(schedule.installment_number) || 0) + 1));
+    const option = (id: string): ReceiptContractOption => ({ id, label: receiptContractLabel(byId.get(id)!) });
+    /** Олон таарвал амьдыг (цуцлаагүй) нь; тэгсэн ч олон бол хэвээр (хоёрдмол). */
+    const preferLive = (ids: string[]) => {
+        const unique = [...new Set(ids)].filter(id => byId.has(id));
+        const live = unique.filter(id => isLive(byId.get(id)!));
+        return unique.length > 1 && live.length >= 1 ? live : unique;
+    };
+    const remembered = new Map<string, Set<string>>();
+    for (const row of input.remembered ?? []) {
+        const key = buyerRegistrationKey(row.registration);
+        if (!key || !row.contractId || !byId.has(row.contractId)) continue;
+        remembered.set(key, (remembered.get(key) ?? new Set()).add(row.contractId));
     }
-    const seen = new Set<string>();
-    const rows: ReceiptPlanRow[] = [];
-    const posts: ReceiptPost[] = [];
 
+    const rows: ReceiptPlanRow[] = [];
     for (const row of input.rows) {
-        const plan: ReceiptPlanRow = { ...row, status: 'error', match: null, contractId: null, contractLabel: null, requestId: null, message: row.error };
+        const plan: ReceiptPlanRow = {
+            ...row, status: 'error', match: null, contractId: null, contractLabel: null, candidates: [], message: row.error, warning: null, noContract: false,
+        };
         rows.push(plan);
         if (row.error) continue;
-        const byNumber = matcher.byNumber(row.description);
+        if (row.date! < input.period.from || row.date! > input.period.to) {
+            plan.message = `Огноо хугацаанаас (${input.period.from} – ${input.period.to}) гадуур`;
+            continue;
+        }
+        plan.status = 'unmatched';
+        plan.message = null;
+
+        const registrations = [...new Set([buyerRegistrationKey(row.registration), ...registrationsInText(row.description)].filter((key): key is string => !!key))];
+        const units = unitTokensInText(row.description);
+        const narrowByUnit = (ids: string[]) => {
+            if (ids.length <= 1 || !units.length) return ids;
+            const unitIds = new Set(units.flatMap(unit => matcher.byUnit(unit)));
+            const narrowed = ids.filter(id => unitIds.has(id));
+            return narrowed.length ? narrowed : ids;
+        };
         let contractId: string | null = null;
-        if (byNumber.length === 1) {
-            contractId = byNumber[0];
-            plan.match = 'number';
-        } else if (byNumber.length > 1) {
-            plan.message = `Утгад ${byNumber.length} гэрээний дугаар таарсан — гараар сонгоно уу`;
-        } else {
-            const byRegistration = matcher.byRegistration(row.registration);
-            if (byRegistration.length === 1) {
-                contractId = byRegistration[0];
-                plan.match = 'registration';
-            } else {
-                plan.message = byRegistration.length > 1
-                    ? `Регистрээр ${byRegistration.length} гэрээ таарсан — гараар сонгоно уу`
-                    : 'Дугаар, регистрээр гэрээ олдсонгүй';
+        let match: CashMatch | null = null;
+        let candidates: string[] = [];
+
+        const byNumber = preferLive(matcher.byNumber(row.description));
+        if (byNumber.length === 1) { contractId = byNumber[0]; match = 'number'; }
+        else if (byNumber.length > 1) { candidates = byNumber; plan.message = `Утгад ${byNumber.length} гэрээний дугаар таарсан`; }
+        if (!contractId && !candidates.length) {
+            const byRegistration = narrowByUnit(preferLive(registrations.flatMap(key => matcher.byRegistration(key))));
+            if (byRegistration.length === 1) { contractId = byRegistration[0]; match = 'registration'; }
+            else if (byRegistration.length > 1) { candidates = byRegistration; plan.message = `Регистрээр ${byRegistration.length} гэрээ таарсан`; }
+        }
+        if (!contractId && !candidates.length) {
+            const before = narrowByUnit(preferLive(registrations.flatMap(key => [...(remembered.get(key) ?? [])])));
+            if (before.length === 1) { contractId = before[0]; match = 'remembered'; }
+            else if (before.length > 1) { candidates = before; plan.message = `Өмнөх файлуудад энэ регистр ${before.length} гэрээнд холбогдсон`; }
+        }
+        if (!contractId && !candidates.length && units.length) {
+            const byUnit = preferLive(units.flatMap(unit => matcher.byUnit(unit)));
+            const customer = nameTokens(row.customer);
+            const named = byUnit.filter(id => {
+                const contract = byId.get(id)!;
+                const names = nameTokens(contract.customer_first_name, contract.customer_last_name, contract.customer_name);
+                return [...customer].some(token => names.has(token));
+            });
+            if (named.length === 1) { contractId = named[0]; match = 'unit'; }
+            else if (byUnit.length) {
+                candidates = named.length > 1 ? named : byUnit;
+                plan.message = named.length > 1
+                    ? `Тоот ${units.join(', ')}, нэрээр ${named.length} гэрээ таарсан`
+                    : `Тоот ${units.join(', ')}-тэй гэрээ байгаа ч харилцагчийн нэр таарсангүй — шалгаж сонгоно уу`;
             }
         }
-        if (!contractId) {
-            const manual = input.assignments?.get(row.row);
-            if (!manual) { plan.status = 'unmatched'; continue; }
-            if (!byId.has(manual)) { plan.message = 'Сонгосон гэрээ олдсонгүй'; continue; }
-            contractId = manual;
-            plan.match = 'manual';
+
+        if (input.assignments?.has(row.row)) {
+            const manual = input.assignments.get(row.row) ?? null;
+            if (manual === null) {
+                contractId = null; match = null; plan.noContract = true;
+                plan.message = 'Гэрээгүй гэж сонгосон — нийт мөнгөн урсгалд орно, блок тодорхойгүй';
+            } else if (byId.has(manual)) {
+                contractId = manual; match = 'manual';
+            } else {
+                plan.message = 'Сонгосон гэрээ энэ төсөлд олдсонгүй';
+            }
         }
-        const contract = byId.get(contractId)!;
-        plan.contractId = contractId;
-        plan.contractLabel = receiptContractLabel(contract);
-        const reason = unpayableReason(contract);
-        if (reason) { plan.message = reason; continue; }
-        const requestId = receiptRequestId({ date: row.date!, amount: row.amount!, description: row.description, registration: row.registration, contractId });
-        plan.requestId = requestId;
-        if (recorded.has(requestId)) {
-            plan.status = 'duplicate';
-            plan.message = 'Өмнө бүртгэгдсэн';
-        } else if (seen.has(requestId)) {
-            // Огноо, дүн, утга, регистр, гэрээ бүгд ижил мөр — эзэмшигчийн дүрмээр нэг орлого (тусдаа төлбөр бол гэрээний хуудаснаас).
-            plan.status = 'duplicate';
-            plan.message = 'Файлд ижил мөр давтагдсан';
-        } else {
-            const installmentNumber = nextInstallment.get(contractId) ?? 1;
-            if (installmentNumber > 1000) { plan.message = 'Гэрээний төлөлтийн дугаар 1000-аас хэтэрсэн'; plan.requestId = null; continue; }
-            nextInstallment.set(contractId, installmentNumber + 1);
-            plan.status = 'new';
+        if (contractId) {
+            const contract = byId.get(contractId)!;
+            plan.status = 'matched';
+            plan.match = match;
+            plan.contractId = contractId;
+            plan.contractLabel = receiptContractLabel(contract);
             plan.message = null;
-            posts.push({ row: row.row, requestId, contractId, date: row.date!, amount: row.amount!, description: row.description, installmentNumber });
+            if (!isLive(contract)) plan.warning = 'Цуцлагдсан гэрээ';
+        } else {
+            plan.candidates = candidates.slice(0, 8).map(option);
+            plan.message ??= registrations.length || units.length ? 'Дугаар, регистр, тоотоор гэрээ олдсонгүй' : 'Утгад гэрээний дугаар, регистр, тоот алга';
         }
-        seen.add(requestId);
     }
 
-    const counts: Record<ReceiptStatus, number> = { new: 0, duplicate: 0, unmatched: 0, error: 0 };
+    const counts: Record<ReceiptStatus, number> = { matched: 0, unmatched: 0, error: 0 };
     for (const row of rows) counts[row.status] += 1;
+    const sumCents = (list: ReceiptPlanRow[]) => list.reduce((sum, row) => sum + Math.round((row.amount ?? 0) * 100), 0) / 100;
+    const valid = rows.filter(row => row.status !== 'error');
+    const total = sumCents(valid);
+    const issues: ReceiptPlanIssue[] = [];
+    if (!input.rows.length) issues.push({ code: 'no_rows', message: 'Файлд орлогын мөр алга' });
+    if (input.rows.length > RECEIPT_MAX_ROWS) issues.push({ code: 'too_many_rows', message: `Нэг файл ${RECEIPT_MAX_ROWS} мөрөөс ихгүй байна` });
+    const rowErrors = rows.filter(row => row.error).length;
+    const outside = rows.filter(row => !row.error && row.status === 'error').length;
+    if (rowErrors) issues.push({ code: 'row_errors', message: `${rowErrors} мөр алдаатай — ERP-д засаад дахин экспортлоно уу (алдаатай мөрийг алгасаж мөнгөн урсгал дутуу гаргахгүй)` });
+    if (outside) issues.push({ code: 'outside_period', message: `${outside} мөрийн огноо хугацаанаас гадуур — хугацааг засна уу` });
+    if (input.fileTotal !== null && input.fileTotal !== undefined && !rowErrors && Math.abs(input.fileTotal - sumCents(rows)) >= 0.005) {
+        issues.push({ code: 'total_mismatch', message: `Файлын нийт дүн ${money(input.fileTotal)}₮ уншсан мөрийн нийлбэр ${money(sumCents(rows))}₮-тэй таарахгүй байна` });
+    }
+    const stored: CashReportRow[] = valid.map(row => ({
+        row: row.row, date: row.date!, customer: row.customer, registration: row.registration, description: row.description,
+        amount: row.amount!, contractId: row.contractId, match: row.match,
+    }));
     // Хуудас гэрээг шошгоор нь сонгоно — ижил шошготой бол ID-гийн эхээр ялгана (буруу гэрээ сонгогдохгүй).
-    const options = input.contracts.filter(contract => !unpayableReason(contract)).map(contract => ({ id: contract.id, label: receiptContractLabel(contract) }));
+    const options = input.contracts.map(contract => ({ id: contract.id, label: `${receiptContractLabel(contract)}${isLive(contract) ? '' : ' (цуцлагдсан)'}` }));
     const labelCount = new Map<string, number>();
-    for (const option of options) labelCount.set(option.label, (labelCount.get(option.label) ?? 0) + 1);
+    for (const item of options) labelCount.set(item.label, (labelCount.get(item.label) ?? 0) + 1);
     return {
+        period: input.period,
         rows,
-        posts,
         counts,
-        newAmount: roundMoney(posts.reduce((total, post) => total + post.amount, 0)) ?? 0,
-        canonical: canonicalJson(rows.filter(row => row.requestId).map(row => [row.row, row.requestId])),
-        contracts: options.map(option => (labelCount.get(option.label)! > 1 ? { ...option, label: `${option.label} · ${option.id.slice(0, 8)}` } : option))
-            .sort((a, b) => a.label.localeCompare(b.label)),
+        review: rows.filter(row => row.status === 'unmatched' || row.match === 'unit' || row.match === 'remembered').length,
+        total,
+        matchedTotal: sumCents(rows.filter(row => row.status === 'matched')),
+        unmatchedTotal: sumCents(rows.filter(row => row.status === 'unmatched')),
+        issues,
+        contracts: options.map(item => (labelCount.get(item.label)! > 1 ? { ...item, label: `${item.label} · ${item.id.slice(0, 8)}` } : item))
+            .sort((a, b) => a.label.localeCompare(b.label, 'mn', { numeric: true })),
+        stored,
+        canonical: canonicalJson({ period: input.period, rows: stored }),
     };
 }

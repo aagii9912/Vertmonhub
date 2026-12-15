@@ -110,6 +110,7 @@ function WeeklyReview({ initial }: { initial: Initial }) {
     const { data: mode } = useDashboardMode();
     const canImportErp = userCanWrite(user, 'erp-imports');
     const canImportHub = canImportErp && can('contracts') && mode?.isManager === false;
+    const canImportCash = userCanWrite(user, 'contracts') && can('finance') && mode?.isManager === false;
     const [exporting, setExporting] = useState<WeeklyDeckFileKind | null>(null);
     const params = new URLSearchParams(range);
     const salesQuery = useQuery<OperationsReport>({
@@ -249,7 +250,8 @@ function WeeklyReview({ initial }: { initial: Initial }) {
                 <tbody>{sales.contracts.byProduct.map(product => <tr key={product.productType} className="border-b border-border last:border-0"><th scope="row" className="break-words py-3 font-medium [overflow-wrap:anywhere]">{product.label}</th><td className="text-right tabular-nums">{product.count}</td><td className="text-right tabular-nums">{formatMNTShort(product.value)}{product.missingAmounts > 0 && <span className="block text-xs text-muted-foreground">Дүн дутуу {product.missingAmounts}</span>}</td></tr>)}</tbody>
             </table>
         </div>}
-        <p className="text-xs leading-relaxed text-muted-foreground">Гэрээний дүн нь мөнгөөр орсон орлогоос тусдаа.{sales.cash ? ` Мөнгөөр орсон бүртгэл: ${formatMNTShort(sales.cash.receipts)} (${sales.cash.receiptCount} гүйлгээ). Банкны хуулгатай тулгаагүй.` : ' Мөнгөн орлогыг санхүүгийн эрхтэй хүн харна.'}</p>
+        <p className="text-xs leading-relaxed text-muted-foreground">Гэрээний дүн нь мөнгөөр орсон орлогоос тусдаа.{sales.cashReport ? ` Орсон мөнгө (касс, харилцахын тайлан): ${sales.cashReport.value === null ? '—' : formatMNTShort(sales.cashReport.value)} (${sales.cashReport.rowCount} орлого). ${sales.cashReport.basis}`
+            : sales.cash ? ` Мөнгөөр орсон бүртгэл: ${formatMNTShort(sales.cash.receipts)} (${sales.cash.receiptCount} гүйлгээ). Банкны хуулгатай тулгаагүй.` : ' Мөнгөн орлогыг санхүүгийн эрхтэй хүн харна.'}</p>
         {sales.contracts.undatedCount > 0 && <Alert variant="warning">{undatedContractsHint(sales.contracts.undatedCount)}</Alert>}
         {sales.contracts.missingAmounts > 0 && <Alert variant="warning">Нийт дүн хоосон {sales.contracts.missingAmounts} гэрээ дүнд ороогүй.</Alert>}
         <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
@@ -260,7 +262,7 @@ function WeeklyReview({ initial }: { initial: Initial }) {
     </> : <Unavailable>{can('reports') ? 'Борлуулалтын мэдээлэл түр боломжгүй. Шинэчлэх товчоор дахин оролдоно уу.' : 'Нэгдсэн борлуулалтын тайлан харах эрх шаардлагатай.'}</Unavailable>;
     const salesDetails = <WeeklySalesDetails query={weeklySalesQuery} canOpenErp={can('erp-imports')} />;
     // Эхний алхам: тайлангийн тоо ERP-ээс оруулсан файлаас гардаг тул файлаа эхэлж оруулна.
-    const dataFiles = <WeeklyDataFiles query={weeklySalesQuery} range={range} canImportHub={canImportHub} canImportErp={canImportErp} />;
+    const dataFiles = <WeeklyDataFiles query={weeklySalesQuery} range={range} canImportHub={canImportHub} canImportErp={canImportErp} canImportCash={canImportCash} />;
     const filesStatus = weeklySales?.files ? weeklyFilesStatus(weeklySales.files) : undefined;
     // Хоёр дахь алхам: файлд байдаггүй зүйлсийг (гэрээний менежер, огноо, сарын төлөвлөгөө) гараар нөхнө.
     const contractsFromErp = weeklySales?.sources.contracts === 'erp';

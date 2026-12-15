@@ -75,7 +75,7 @@ describe('loadSalesKpi', () => {
             ],
         });
         const report = await loadSalesKpi(db, { shopId: 's', year: 2026, month: 10, now: new Date('2026-10-20T00:00:00Z') });
-        expect(report.sources).toEqual({ contracts: { date: '2026-11-03', source: 'Elysium гэрээ' }, cashFrom: { date: '2026-09-30', source: 'Elysium гэрээ' } });
+        expect(report.sources).toEqual({ contracts: { date: '2026-11-03', source: 'Elysium гэрээ' }, cashFrom: { date: '2026-09-30', source: 'Elysium гэрээ' }, cashReport: null });
         expect(report.managers.map(row => row.manager)).toEqual(['Номин', 'Сараа']);
         const nomin = report.managers[0];
         const actual = (key: string) => nomin.items.find(item => item.key === key)!.actual;
@@ -91,6 +91,43 @@ describe('loadSalesKpi', () => {
         expect(saraa).toMatchObject({ manual: { calls_chats: null }, crm: { calls: 2 } });
         expect(saraa.items.find(item => item.key === 'calls_chats')).toMatchObject({ actual: 2, plan: 4, score: 5 });
         expect(saraa.items.find(item => item.key === 'service_resolution')).toMatchObject({ actual: 50, attainmentPct: 50, score: 2.5 });
+    });
+
+    it('takes cash collected from the «Касс, харилцахын тайлан» per contract manager once the project has one, never the ERP delta', async () => {
+        const line = (row: number, date: string, amount: number, contractId: string | null) =>
+            ({ row, date, customer: null, registration: null, description: null, amount, contractId, match: contractId ? 'number' : null });
+        const tables = {
+            erp_imports: [
+                snapshot('start', '2026-09-30', [sale('1', 'Номин', { 'Нийт төлсөн дүн': '20' })]),
+                snapshot('end', '2026-11-03', [sale('1', 'Номин', { 'Нийт төлсөн дүн': '999' })]),
+            ],
+            sales_managers: [{ shop_id: 's', name: 'Номин', is_active: true }, { shop_id: 's', name: 'Сараа', is_active: true }],
+            property_contracts: [
+                { id: 'k1', shop_id: 's', sales_manager: 'Номин', sales_channel: null },
+                { id: 'k2', shop_id: 's', sales_manager: 'Сараа', sales_channel: null },
+            ],
+            cash_receipt_reports: [{
+                id: 'f1', shop_id: 's', deleted_at: null, sequence: 1, period_from: '2026-10-01', period_to: '2026-10-14', file_name: 'a.xlsx',
+                created_at: '2026-10-15T00:00:00Z', created_by_name: null, row_count: 4, total_amount: 0,
+                // Хуучин гэрээний хуваарьт төлбөр ч тухайн сарын орлого; гэрээгүй мөр менежерт орохгүй.
+                rows: [line(2, '2026-10-02', 150, 'k1'), line(3, '2026-10-09', 50, 'k1'), line(4, '2026-10-10', 70, 'k2'), line(5, '2026-10-11', 5, null)],
+            }],
+        };
+        const cash = (report: Awaited<ReturnType<typeof loadSalesKpi>>, manager: string) =>
+            report.managers.find(row => row.manager === manager)!.items.find(item => item.key === 'cash_collected')!.actual;
+
+        const midMonth = await loadSalesKpi(fakeDb(tables), { shopId: 's', year: 2026, month: 10, now: new Date('2026-10-14T04:00:00Z') });
+        expect([cash(midMonth, 'Номин'), cash(midMonth, 'Сараа')]).toEqual([200, 70]);
+        expect(midMonth.sources.cashReport).toEqual({ coveredFrom: '2026-10-01', coveredTo: '2026-10-14', lowerBound: false, gaps: [] });
+
+        // Сар дууссан ч файл 10.14 хүртэл: доод хязгаар, хамраагүй хэсгийг нэрлэнэ.
+        const after = await loadSalesKpi(fakeDb(tables), { shopId: 's', year: 2026, month: 10, now: new Date('2026-11-05T04:00:00Z') });
+        expect(cash(after, 'Номин')).toBe(200);
+        expect(after.sources.cashReport).toMatchObject({ lowerBound: true, gaps: ['2026.10.15–2026.10.31'] });
+
+        // Файл хамраагүй сар — «—» (null), ERP-ийн зөрүү рүү буцахгүй.
+        const november = await loadSalesKpi(fakeDb(tables), { shopId: 's', year: 2026, month: 11, now: new Date('2026-11-20T04:00:00Z') });
+        expect(cash(november, 'Номин')).toBeNull();
     });
 
     it('marks ERP figures unavailable instead of zero without the needed snapshots, and limits to one manager', async () => {

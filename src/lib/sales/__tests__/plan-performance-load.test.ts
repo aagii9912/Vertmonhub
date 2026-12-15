@@ -255,7 +255,7 @@ describe('HUB paid totals as cash (W5/W6)', () => {
             contract_list_imports: [{ report_date: '2026-10-20', rows: [hubRow('Б1-1', '2026-09-03', null)] }],
         });
         expect((await loadPlanPerformance(noPaid.db, options)).cash).toMatchObject({ source: 'ledger', availability: 'none', hubPaidAsOf: null });
-        expect(noPaid.calls.find(call => call.columns.includes('rows'))!.filters).toContainEqual(['lte:report_date', '2026-10-22']);
+        expect(noPaid.calls.find(call => call.table === 'contract_list_imports' && call.columns.includes('rows'))!.filters).toContainEqual(['lte:report_date', '2026-10-22']);
 
         const missing = database({ property_contracts: [contract()] }, { missingImports: true });
         expect((await loadPlanPerformance(missing.db, options)).cash).toMatchObject({ source: 'ledger' });

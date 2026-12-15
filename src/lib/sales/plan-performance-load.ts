@@ -9,6 +9,7 @@ import { buildPlanPerformance, type PlanContract, type PlanPerformance, type Pla
 import { isMissingContractListSchema, readLatestContractListImport } from '@/lib/contracts/live';
 import { latestHubRowsByContract } from '@/lib/contracts/list-import';
 import { loadStoredHubFiles } from '@/lib/contracts/hub-amounts-load';
+import { loadCashReport } from '@/lib/finance/cash-report-load';
 
 // order_date: HUB «Нийт төлсөн дүн»-г импортын огноогоор (order_date ?? contract_date) тулгахад.
 const CONTRACT_COLUMNS = 'id, contract_date, order_date, contract_status, product_type, block_name, unit_label, total_price, prepayment_due, paid_amount, sales_channel';
@@ -45,7 +46,8 @@ export function ledgerReceipts(transactions: OperationsTransaction[], year: numb
  * `through` (YYYY-MM-DD, Улаанбаатар): тайлант өдрөөр огтолно — түүнээс хойш огноотой гэрээ, төлбөр орохгүй, сарын
  * явц тэр өдрөөр (Лхагвын илтгэлийн «10-р сарын гүйцэтгэл» тайлант долоо хоногийн эцэс хүртэл). Ирээдүйн өдрийг өнөөдрөөр
  * хязгаарлана — болоогүй сарыг өнгөрсөн гэж 0 харуулахгүй.
- * Орсон мөнгө (санхүүгийн эрхтэй үед): тайлант өдөр хүртэлх сүүлийн HUB импортын мөрүүдэд «Нийт төлсөн дүн» байвал
+ * Орсон мөнгө (санхүүгийн эрхтэй үед): төсөлд «Касс, харилцахын тайлан» орсон бол зөвхөн түүгээр (эзэмшигчийн шийдвэр
+ * 2026-12-15; `cashReport`); үгүй бол тайлант өдөр хүртэлх сүүлийн HUB импортын мөрүүдэд «Нийт төлсөн дүн» байвал
  * гэрээгээр тулгаж cohort-оор (W5/W6, `hubPaid`); үгүй бол өмнөх шигээ дэвтрээр. Импортын хүснэгт байхгүй бол дэвтэр.
  */
 export async function loadPlanPerformance(db: SupabaseClient, options: {
@@ -84,7 +86,7 @@ export async function loadPlanPerformance(db: SupabaseClient, options: {
         if (error) throw error;
         return (data as Array<{ txn_date: string | null }> | null)?.[0]?.txn_date?.slice(0, 10) ?? null;
     };
-    const [months, planRows, allContracts, latestImportDate, transactions, ledgerSince, hubFiles, excludeBarter] = await Promise.all([
+    const [months, planRows, allContracts, latestImportDate, transactions, ledgerSince, hubFiles, excludeBarter, cashReport] = await Promise.all([
         getTeamMonthlySales(db, options.shopId, year),
         fetchAllRows<{ year: number }>((from, to) => db.from('team_sales_targets').select('year')
             .eq('shop_id', options.shopId).order('year').order('month').range(from, to)),
@@ -97,6 +99,7 @@ export async function loadPlanPerformance(db: SupabaseClient, options: {
         options.canReadFinance ? ledgerStart() : Promise.resolve(null),
         options.canReadFinance ? loadStoredHubFiles(db, options.shopId, hubCutoff) : Promise.resolve([]),
         projectExcludesBarter(db, options.shopId),
+        options.canReadFinance ? loadCashReport(db, options.shopId, { from: `${year}-01-01`, to: `${year}-12-31` }, { today: through ?? today }) : Promise.resolve(null),
     ]);
     // Төслийн тохиргоо асаалттай бол бартер гэрээ борлуулалтын гүйцэтгэлд орохгүй (`lib/contracts/barter.ts`): тоо, дүн, огноогүйн «+», орсон мөнгө бүгдэд.
     const contracts = excludeBarter ? allContracts.filter(contract => !isBarterChannel(contract.sales_channel)) : allContracts;
@@ -105,12 +108,17 @@ export async function loadPlanPerformance(db: SupabaseClient, options: {
     const hubPaid = hubLatest ? { asOf: hubLatest.asOf, paid: new Map([...hubLatest.byContract].map(([id, row]) => [id, row.paidTotal])) } : null;
     // Тайлант өдрөөс хойш эхэлсэн дэвтэр тэр өдөр байгаагүй — «бүртгэлгүй» (0 биш).
     const ledgerSinceAt = through && ledgerSince && ledgerSince > through ? null : ledgerSince;
+    // Бартер гэрээний (тохиргоо асаалттай) орлого борлуулалтын мөнгөн урсгалд орохгүй — бусад үзүүлэлтийн адил.
+    const barterIds = excludeBarter ? new Set(allContracts.filter(contract => isBarterChannel(contract.sales_channel)).map(contract => contract.id)) : null;
+    const cashFiles = cashReport?.active
+        ? cashReport.files.map(file => (barterIds?.size ? { ...file, rows: file.rows.filter(row => !row.contractId || !barterIds.has(row.contractId)) } : file))
+        : null;
     return buildPlanPerformance({
         year, now, months, planYears: [...new Set(planRows.map(row => Number(row.year)))],
         // Тайлант өдрөөс хойш огноотой гэрээ тэр үед байгаагүй; огноогүй гэрээ хэвээр (доод хязгаар «+»).
         contracts: through ? contracts.filter(contract => !contract.contract_date || contract.contract_date.slice(0, 10) <= through) : contracts,
         receipts: transactions === null ? null : ledgerReceipts(transactions, year),
         ...(transactions === null ? {} : { ledgerSince: ledgerSinceAt }),
-        latestImportDate, overdueAvailable, hubPaid,
+        latestImportDate, overdueAvailable, hubPaid, cashReport: cashFiles ? { files: cashFiles } : null,
     });
 }

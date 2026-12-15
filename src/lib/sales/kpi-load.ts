@@ -7,6 +7,10 @@ import { fetchAllRows } from '@/lib/utils/pagination';
 import { scoreKpi, type KpiActuals, type KpiItemKey } from './kpi';
 import { readDailyTargets } from './activity';
 import { loadManagerActivity } from './activity-load';
+import { isBarterChannel, projectExcludesBarter } from '@/lib/contracts/barter';
+import { loadCashReport, loadCashReportContracts } from '@/lib/finance/cash-report-load';
+import { cashRangeText } from '@/lib/finance/cash-report';
+import { ubDateStr } from '@/lib/utils/date';
 
 const DAY = 86_400_000;
 const shift = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10);
@@ -18,7 +22,9 @@ type LeadRow = { sales_manager_name: string | null; status: string; last_contact
  * Сарын KPI картын эх өгөгдөл (нэг shop = нэг төсөл). Менежерүүд = идэвхтэй бүртгэл болон
  * тухайн сард ERP-д гэрээтэй, KPI мөртэй нэрс. ERP-ийн тооцоо:
  *  - гэрээний дүн: сарын дараах 7 хоногийн доторх хамгийн сүүлийн гэрээний snapshot;
- *  - орсон мөнгө, хоцролтын бууралт: сарын эхний өдөр хүртэлх snapshot ↔ дээрх snapshot.
+ *  - хоцролтын бууралт: сарын эхний өдөр хүртэлх snapshot ↔ дээрх snapshot;
+ *  - орсон мөнгө: төсөлд «Касс, харилцахын тайлан» орсон бол тэр тайлангийн сарын орлого, тулгасан гэрээний менежерээр
+ *    (хамраагүй өдөр байвал доод хязгаар, нэг ч өдөр хамраагүй бол null); эс бөгөөс дээрх хоёр snapshot-ын «Нийт төлсөн дүн»-гийн зөрүү.
  * Snapshot дутуу бол тухайн үзүүлэлт `null` (0 биш).
  * CRM-ийн идэвх (шинэ харилцагчтай уулзалт, дуудлага, санал хүсэлтийн SLA) нь өдрийн идэвхийн
  * тайлантай (loadManagerActivity) нэг дүрмээр тооцогдоно. Дуудлага = гараар оруулсан тоо ?? CRM (нэмэхгүй).
@@ -66,6 +72,22 @@ export async function loadSalesKpi(db: SupabaseClient, options: { shopId: string
                 overdue.set(sale.manager, (overdue.get(sale.manager) ?? 0) + Math.max(0, prior.overdue - sale.overdue));
         }
     }
+    // Касс, харилцахын тайлан (төсөлд файл орсон бол мөнгөн орлогын цорын ганц эх; бартерыг хасдаг төсөлд бартер гэрээнийх тооцохгүй).
+    const monthTo = shift(nextFirst, -1);
+    const cashLoaded = await loadCashReport(db, shopId, { from: firstDay, to: monthTo }, { today: [monthTo, ubDateStr(now)].sort()[0] });
+    const cashReport = cashLoaded?.active ? cashLoaded.report : null;
+    const reportCash = new Map<string, number>();
+    if (cashReport) {
+        const linked = await loadCashReportContracts(db, shopId, cashReport.rows.flatMap(row => (row.contractId ? [row.contractId] : [])));
+        const excludeBarter = linked.some(row => isBarterChannel(row.sales_channel)) && await projectExcludesBarter(db, shopId);
+        const contractOf = new Map(linked.map(row => [row.id, row]));
+        for (const row of cashReport.rows) {
+            const contract = row.contractId ? contractOf.get(row.contractId) : undefined;
+            if (!contract?.sales_manager || (excludeBarter && isBarterChannel(contract.sales_channel))) continue;
+            reportCash.set(contract.sales_manager, (reportCash.get(contract.sales_manager) ?? 0) + row.amount);
+        }
+    }
+    const cashKnown = cashReport ? cashReport.coveredDays > 0 : !!(endSales && startSales);
     const activityByManager = new Map(activity.managers.map(row => [row.manager, row.totals]));
     const leadsByManager = byManager(leads, row => row.sales_manager_name);
 
@@ -82,7 +104,7 @@ export async function loadSalesKpi(db: SupabaseClient, options: { shopId: string
         const manualCalls = typeof row?.manual?.calls_chats === 'number' ? row.manual.calls_chats : null;
         const actuals: KpiActuals = {
             contract_amount: endSales ? (salesByManager.get(manager) ?? []).reduce((sum, sale) => sum + (sale.total ?? 0), 0) : null,
-            cash_collected: endSales && startSales ? cash.get(manager) ?? 0 : null,
+            cash_collected: cashKnown ? (cashReport ? reportCash.get(manager) : cash.get(manager)) ?? 0 : null,
             overdue_collected: endSales && startSales ? overdue.get(manager) ?? 0 : null,
             new_meetings: crm?.meetingsNew ?? 0,
             calls_chats: manualCalls ?? crm?.calls ?? 0,
@@ -107,6 +129,11 @@ export async function loadSalesKpi(db: SupabaseClient, options: { shopId: string
         sources: {
             contracts: endMeta ? { date: endMeta.report_date, source: endMeta.source } : null,
             cashFrom: startMeta ? { date: startMeta.report_date, source: startMeta.source } : null,
+            /** Орсон мөнгө «Касс, харилцахын тайлан»-аас бол хамарсан хугацаа; null = ERP snapshot-ын зөрүүгээр. */
+            cashReport: cashReport ? {
+                coveredFrom: cashReport.coveredFrom, coveredTo: cashReport.coveredTo, lowerBound: cashReport.uncoveredDays > 0,
+                gaps: cashReport.gaps.map(cashRangeText),
+            } : null,
         },
         managers,
     };

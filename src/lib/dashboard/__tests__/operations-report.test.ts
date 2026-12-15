@@ -6,6 +6,7 @@ import {
 import { attainmentPct as directorPct } from '../director';
 import { emptyMonthlySales } from '@/lib/sales/monthly';
 import { buildPlanPerformance, type PlanContract } from '@/lib/sales/plan-performance';
+import { effectiveCashReport, type CashReportFile } from '@/lib/finance/cash-report';
 
 const range = { from: '2026-09-01', to: '2026-09-30' };
 const now = '2026-09-13T04:00:00.000Z';
@@ -54,6 +55,39 @@ describe('manual monthly performance report', () => {
         expect(text).toContain('Гэрээний тооны төлөвлөгөө 40 гэрээ · Гэрээний тооны гүйцэтгэл 30 гэрээ (75%)');
         expect(text).not.toContain('40₮');
         expect(buildMonthlyPerformance([], range, true, []).months[0]).toMatchObject({ contract_count_target: null, manual_contract_count_actual: null });
+    });
+});
+
+describe('«Касс, харилцахын тайлан» as the cash source', () => {
+    const cashFile: CashReportFile = {
+        id: 'f1', sequence: 1, periodFrom: '2026-09-01', periodTo: '2026-09-10', fileName: '2026.09.01-2026.09.10.xlsx', createdAt: '2026-09-11T00:00:00Z',
+        createdByName: null, rowCount: 3, total: 0, rows: [
+            { row: 2, date: '2026-09-02', customer: null, registration: null, description: null, amount: 30_000_000, contractId: 'c1', match: 'number' },
+            { row: 3, date: '2026-09-05', customer: null, registration: null, description: null, amount: 4_000_000, contractId: 'gone', match: 'manual' },
+            { row: 4, date: '2026-09-09', customer: null, registration: null, description: null, amount: 1_000_000, contractId: null, match: null },
+        ],
+    };
+
+    it('reports the period cash from the file with its coverage and never as the ledger', () => {
+        const report = buildOperationsReport({ ...base, contracts: [contract()], transactions: [transaction()], cashReport: effectiveCashReport([cashFile], range, '2026-09-13') });
+        // 09.11–09.13 хамраагүй (09.14-өөс хойш ирээдүй) — доод хязгаар.
+        expect(report.cashReport).toMatchObject({ value: 35_000_000, lowerBound: true, rowCount: 3, contractAmount: 34_000_000, unassigned: 1_000_000, coveredFrom: '2026-09-01', coveredTo: '2026-09-10' });
+        const text = formatOperationsReportText({ ...report, shopName: 'Тест', monthlyPerformance: null });
+        expect(text).toContain('Орсон мөнгө (касс, харилцахын тайлан): 35,000,000₮+ · 3 орлого · 2026.09.01–2026.09.10');
+        expect(text).toContain('хамраагүй өдөр 2026.09.11–2026.09.13');
+        expect(buildOperationsReport({ ...base }).cashReport).toBeNull();
+    });
+
+    it('fills the month plan cash per block from the file; a manual cell still wins', () => {
+        const targets = [{ year: 2026, month: 9, target_amount: 100, cashflow_target_amount: 100_000_000, revision: 1,
+            block_amounts: { b1: { cashflow_target_amount: 60_000_000 }, b2: { cashflow_target_amount: 40_000_000, manual_cashflow_actual_amount: 7 } } }];
+        const b1 = contract({ block_name: 'Б1' });
+        const fromFile = buildMonthlyPerformance(targets, range, true, [b1], { files: [cashFile], today: '2026-09-30' });
+        expect(fromFile.cashSource).toBe('cash_report');
+        // Б1 = 30M (09.11–09.30 хамраагүй → доод хязгаар); Б2 гараар 7; гэрээгүй / устгасан гэрээний 5M нийтэд.
+        expect(fromFile.months[0].resolvedCash).toMatchObject({ value: 35_000_007, lowerBound: true, source: 'mixed' });
+        expect(buildMonthlyPerformance(targets, range, true, [b1]).cashSource).toBe('manual');
+        expect(buildMonthlyPerformance(targets, range, false, [b1], { files: [cashFile], today: '2026-09-30' }).months[0].resolvedCash).toBeNull();
     });
 });
 

@@ -7,7 +7,7 @@ import { connectionDiscussionItems, type MarketingConnections } from '@/lib/mark
 import { budgetSpendCell, budgetSpendNote, periodSpendStatus } from '@/lib/marketing/budget';
 import { formatOperationsReportText, type OperationsReport } from './operations-report';
 import type { WeeklySalesReport } from './weekly-sales';
-import { weeklyContractAmount, weeklyContractCount } from './weekly-mark';
+import { weeklyCashHelper, weeklyCashLabel, weeklyCashValue, weeklyContractAmount, weeklyContractCount } from './weekly-mark';
 import { meetingWeekRange, previousReportRange, reportPeriodName, sameRange, type ReportRange } from './report-range';
 
 export const meetingDateSchema = dateSchema.refine(
@@ -245,7 +245,8 @@ export function formatWeeklySalesText(report: WeeklySalesReport): string[] {
             : `${period}: ${report.week.count} гэрээ · ${money(report.week.total)} (өмнөх ${report.previousWeek.count} · ${money(report.previousWeek.total)})`,
         ...report.week.byKind.map(kind => `  ${kind.label}: ${kind.count} · ${money(kind.total)}`),
         `${report.month.month} сар: ${weeklyContractCount(report.month.count, report.sources.undatedContracts)} гэрээ · ${weeklyContractAmount(report.month.total, report.month.count, report.sources.undatedContracts, money)}${report.month.target ? `${plannedMonthText(report, money)} / төлөвлөгөө ${money(report.month.target)} (${report.month.attainmentPct === null ? '—' : `${report.month.attainmentPct}%${report.sources.undatedPlanContracts ? '+' : ''}`})` : ' · сарын төлөвлөгөө тохируулаагүй'}`,
-        report.cash ? `Мөнгөн орлого (ERP ${report.cash.from} → ${report.cash.to}): ${money(report.cash.delta)}` : 'Мөнгөн орлого: хоёр долоо хоногийн ERP экспорт хэрэгтэй',
+        report.cash ? `${weeklyCashLabel(report.cash)} ${weeklyCashHelper(report.cash)}: ${weeklyCashValue(report.cash, money)}`
+            : report.cashHidden ? 'Мөнгөн орлого: санхүүгийн эрхтэй ажилтан харна' : 'Мөнгөн орлого: касс, харилцахын тайлан эсвэл хоёр долоо хоногийн ERP экспорт хэрэгтэй',
         ...(report.receivables ? [`Төлбөрийн хоцролт: ${money(report.receivables.overdue)} · ${report.receivables.overdueContracts} гэрээ · нийт үлдэгдэл ${money(report.receivables.balance)}`] : []),
         ...report.byManager.map(row => `  ${row.manager}: ${week ? '7 хоногт' : 'хугацаанд'} ${row.weekCount} (${money(row.weekTotal)}), сард ${row.monthCount} (${money(row.monthTotal)})${row.cash !== null ? `, мөнгө ${money(row.cash)}` : ''}`),
         ...(report.inventory ? report.inventory.floorMaps.map(map => `${map.block} блок орон сууц: гэрээтэй ${map.totals.sold}, худалдаанд ${map.totals.available}, бартер ${map.totals.barter}`) : []),

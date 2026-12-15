@@ -52,7 +52,7 @@ describe('loadWeeklySales', () => {
             ],
             team_sales_targets: [{ shop_id: 's', year: 2026, month: 9, target_amount: '200' }],
         });
-        const report = await loadWeeklySales(db, { shopId: 's', meetingDate: '2026-09-23', canSeeCustomers: false });
+        const report = await loadWeeklySales(db, { shopId: 's', meetingDate: '2026-09-23', canSeeCustomers: false, canReadFinance: true });
         expect(report.sources).toEqual({ sales: { date: '2026-09-22', source: 'ERP гэрээ' }, previousSales: { date: '2026-09-15', source: 'ERP гэрээ' }, contracts: 'erp', undatedContracts: 0, undatedPlanContracts: 0 });
         expect(report.cash).toMatchObject({ delta: 30 });
         expect(report.week.lines).toEqual([expect.objectContaining({ contractNumber: 'EL-1', customer: null })]);
@@ -66,7 +66,7 @@ describe('loadWeeklySales', () => {
             { kind: 'sales', state: 'fresh', needed: true, date: '2026-09-22', name: 'ERP гэрээ', by: null },
         ]);
 
-        const visible = await loadWeeklySales(db, { shopId: 's', meetingDate: '2026-09-23', canSeeCustomers: true });
+        const visible = await loadWeeklySales(db, { shopId: 's', meetingDate: '2026-09-23', canSeeCustomers: true, canReadFinance: true });
         expect(visible.week.lines[0].customer).toBe('Тест.Хүн');
     });
 
@@ -83,7 +83,7 @@ describe('loadWeeklySales', () => {
                 { shop_id: 's', code: '203-211', block: '1477', floor: '05', model: 'C', category: 'residential', sale_area: '61', status: null, raw_status: 'Хүлээлгэсэн', sales_channel: null, updated_at: '2026-06-24T00:00:00Z' },
             ],
         }, calls);
-        const report = await loadWeeklySales(db, { shopId: 's', meetingDate: '2026-09-23', canSeeCustomers: true });
+        const report = await loadWeeklySales(db, { shopId: 's', meetingDate: '2026-09-23', canSeeCustomers: true, canReadFinance: true });
         expect(report.sources.contracts).toBe('crm');
         expect(report.week).toMatchObject({ count: 1, total: 40 });
         expect(report.inventory!.source).toEqual({ date: '2026-06-24', source: 'Байрны бүртгэл (CRM)', kind: 'crm' });
@@ -104,10 +104,10 @@ describe('loadWeeklySales', () => {
                 { id: 'm3', shop_id: 's', contract_date: '2026-10-04', product_type: 'residential', block_name: 'Б2', floor: '05', total_price: '1', contract_status: 'cancelled' },
             ],
         });
-        const hidden = await loadWeeklySales(db, { shopId: 's', meetingDate: '2026-10-21', canSeeCustomers: false });
+        const hidden = await loadWeeklySales(db, { shopId: 's', meetingDate: '2026-10-21', canSeeCustomers: false, canReadFinance: true });
         expect(hidden.month.lines.map(line => [line.key, line.floor, line.customer, line.referral])).toEqual([['m1', 12, null, null], ['m2', null, null, null]]);
         expect(hidden.month).toMatchObject({ count: 2, total: 526412000 });
-        const visible = await loadWeeklySales(db, { shopId: 's', meetingDate: '2026-10-21', canSeeCustomers: true });
+        const visible = await loadWeeklySales(db, { shopId: 's', meetingDate: '2026-10-21', canSeeCustomers: true, canReadFinance: true });
         expect(visible.month.lines[0].customer).toBe('Б.Мэндбаяр');
     });
 
@@ -120,17 +120,50 @@ describe('loadWeeklySales', () => {
             ],
             sales_referral_sources: [{ id: 'ref-near', shop_id: 's', name: 'Ойрхон амьдардаг', sort_order: 10, archived_at: '2026-10-20T00:00:00Z' }],
         };
-        const report = await loadWeeklySales(fakeDb(tables), { shopId: 's', meetingDate: '2026-10-21', canSeeCustomers: true });
+        const report = await loadWeeklySales(fakeDb(tables), { shopId: 's', meetingDate: '2026-10-21', canSeeCustomers: true, canReadFinance: true });
         // Архивласан сонголтын нэр ч хадгалагдсан мөрөнд харагдана.
         expect(report.month.lines.map(line => [line.key, line.referral])).toEqual([['r1', 'Ойрхон амьдардаг'], ['r2', null]]);
         // Migration ороогүй: эхний уншилт баганагүй алдаа өгнө → сэжимгүйгээр дахин уншина (тайлан унахгүй).
         const calls: string[] = [];
         const legacyRows = tables.property_contracts.map(({ referral_source_id: _ref, ...row }) => row);
         const before = await loadWeeklySales(fakeDb({ ...tables, property_contracts: legacyRows }, calls, { missingColumn: 'referral_source_id' }),
-            { shopId: 's', meetingDate: '2026-10-21', canSeeCustomers: true });
+            { shopId: 's', meetingDate: '2026-10-21', canSeeCustomers: true, canReadFinance: true });
         expect(before.month.lines.map(line => [line.key, line.referral])).toEqual([['r1', null], ['r2', null]]);
         const contractReads = calls.filter(call => call.startsWith('property_contracts:id, contract_number'));
         expect(contractReads.map(call => call.includes('referral_source_id'))).toEqual([true, false]);
+    });
+
+    it('reads cash from the stored «Касс, харилцахын тайлан» once the project has one, per contract manager, and hides it without finance', async () => {
+        const line = (row: number, date: string, amount: number, contractId: string | null) =>
+            ({ row, date, customer: null, registration: null, description: null, amount, contractId, match: contractId ? 'number' : null });
+        const tables = {
+            erp_imports: [
+                // ERP snapshot-ын зөрүү (30) кассын тайлан орсон төсөлд уншигдахгүй.
+                { id: 'now', shop_id: 's', source: 'ERP гэрээ', report_date: '2026-12-15', datasets: [{ name: 'S', columns: salesColumns, keyColumns: [], rows: [saleRow('60')] }] },
+                { id: 'prev', shop_id: 's', source: 'ERP гэрээ', report_date: '2026-12-08', datasets: [{ name: 'S', columns: salesColumns, keyColumns: [], rows: [saleRow('30')] }] },
+            ],
+            property_contracts: [
+                { id: 'k1', shop_id: 's', contract_date: '2025-05-01', product_type: 'residential', block_name: 'Б1', total_price: '1', contract_status: 'active', sales_manager: 'Номин', sales_channel: null },
+                { id: 'k2', shop_id: 's', contract_date: '2025-05-02', product_type: 'residential', block_name: 'Б1', total_price: '1', contract_status: 'active', sales_manager: null, sales_channel: null },
+            ],
+            cash_receipt_reports: [{
+                id: 'f1', shop_id: 's', deleted_at: null, sequence: 1, period_from: '2026-12-01', period_to: '2026-12-14', file_name: '2026.12.01-2026.12.14_1.xlsx',
+                created_at: '2026-12-15T02:00:00Z', created_by_name: null, row_count: 4, total_amount: 0,
+                rows: [line(2, '2026-12-04', 160_000_000, 'k1'), line(3, '2026-12-10', 32_250_000, 'k1'), line(4, '2026-12-11', 5_513_000, 'k2'), line(5, '2026-12-12', 1_000, null)],
+            }],
+        };
+        const report = await loadWeeklySales(fakeDb(tables), { shopId: 's', meetingDate: '2026-12-16', canSeeCustomers: true, canReadFinance: true });
+        // Хурлын долоо хоног 12.09–12.15: 12.04-ний орлого орохгүй; 12.15-ыг файл хамраагүй — доод хязгаар.
+        expect(report.cash).toMatchObject({ source: 'cash_report', from: '2026-12-09', to: '2026-12-15', delta: 37_764_000, lowerBound: true, unassigned: 1_000 });
+        expect(report.cash!.basis).toContain('хамраагүй өдөр 2026.12.15');
+        expect(report.byManager.find(row => row.manager === 'Номин')?.cash).toBe(32_250_000);
+        expect(report.byManager.find(row => row.manager === 'Менежергүй')?.cash).toBe(5_513_000);
+        expect(report.files.find(file => file.kind === 'cash')).toMatchObject({ date: '2026-12-14', name: '2026.12.01-2026.12.14_1.xlsx' });
+
+        const hidden = await loadWeeklySales(fakeDb(tables), { shopId: 's', meetingDate: '2026-12-16', canSeeCustomers: true, canReadFinance: false });
+        expect(hidden.cash).toBeNull();
+        expect(hidden.cashHidden).toBe(true);
+        expect(hidden.notes).toContain('Мөнгөн орлогыг санхүүгийн эрхтэй ажилтан харна.');
     });
 
     it('counts undated CRM contracts so the week and month are reported as unknown, not zero', async () => {
@@ -146,7 +179,7 @@ describe('loadWeeklySales', () => {
             ],
             team_sales_targets: [{ shop_id: 's', year: 2026, month: 9, target_amount: '5350000000' }],
         });
-        const report = await loadWeeklySales(db, { shopId: 's', meetingDate: '2026-09-23', canSeeCustomers: true });
+        const report = await loadWeeklySales(db, { shopId: 's', meetingDate: '2026-09-23', canSeeCustomers: true, canReadFinance: true });
         // Агуулах (e5) огноогүй ч төлөвлөгөөнд хамаарахгүй — хувийг «+» болгох нь зөвхөн e1, e2.
         expect(report.sources).toMatchObject({ contracts: 'crm', undatedContracts: 3, undatedPlanContracts: 2 });
         expect(report.week.count).toBe(0);

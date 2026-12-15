@@ -49,7 +49,11 @@ export function SalesKpiCard({ year, month, manager }: { year: number; month: nu
                     </p>
                     <p className="mt-1 text-xs text-muted-foreground">
                         Гэрээ: {data.sources?.contracts ? `ERP «${data.sources.contracts.source}» ${data.sources.contracts.date}` : 'ERP гэрээний экспорт алга'}
-                        {' · '}Мөнгө: {data.sources?.cashFrom ? `${data.sources.cashFrom.date} → ${data.sources.contracts?.date}` : 'сарын эхний ERP snapshot алга'}
+                        {' · '}Мөнгө: {data.sources?.cashReport
+                            ? (data.sources.cashReport.coveredFrom && data.sources.cashReport.coveredTo
+                                ? `касс, харилцахын тайлан ${data.sources.cashReport.coveredFrom.slice(5).replace('-', '.')}–${data.sources.cashReport.coveredTo.slice(5).replace('-', '.')}${data.sources.cashReport.lowerBound ? ` (хамраагүй: ${data.sources.cashReport.gaps.join(', ')} — доод хязгаар)` : ''}`
+                                : 'касс, харилцахын тайлан энэ сарыг хамраагүй')
+                            : data.sources?.cashFrom ? `${data.sources.cashFrom.date} → ${data.sources.contracts?.date}` : 'сарын эхний ERP snapshot алга'}
                     </p>
                 </div>
             </header>

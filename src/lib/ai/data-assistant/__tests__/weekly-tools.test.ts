@@ -34,7 +34,7 @@ beforeEach(() => {
 describe('get_weekly_sales_report', () => {
     it('defaults to the next meeting, masks customers without contracts access and trims bulky sections', async () => {
         const result = await run('get_weekly_sales_report', {});
-        expect(mocks.load).toHaveBeenCalledWith(expect.anything(), { shopId: 'shop-1', meetingDate: nextMeetingDate(), canSeeCustomers: false });
+        expect(mocks.load).toHaveBeenCalledWith(expect.anything(), { shopId: 'shop-1', meetingDate: nextMeetingDate(), canSeeCustomers: false, canReadFinance: false });
         expect(result.week.lines).toHaveLength(40);
         expect(result.month.lines).toHaveLength(40);
         expect(result.month).toMatchObject({ count: 45, linesShown: 40 });
@@ -48,12 +48,12 @@ describe('get_weekly_sales_report', () => {
         expect(await run('get_weekly_sales_report', {}, false, { ...manager, modules: ['dashboard'] })).toHaveProperty('error', expect.stringContaining('reports'));
         expect(mocks.load).not.toHaveBeenCalled();
         await run('get_weekly_sales_report', { meeting_date: '2026-10-07' }, false, { ...manager, modules: ['reports', 'contracts'] });
-        expect(mocks.load).toHaveBeenCalledWith(expect.anything(), { shopId: 'shop-1', meetingDate: '2026-10-07', canSeeCustomers: true });
+        expect(mocks.load).toHaveBeenCalledWith(expect.anything(), { shopId: 'shop-1', meetingDate: '2026-10-07', canSeeCustomers: true, canReadFinance: false });
     });
 
     it('reads a chosen period with the meeting page rule (from + to, ≤ 92 days, not after the meeting)', async () => {
         await run('get_weekly_sales_report', { meeting_date: '2026-10-07', from: '2026-09-23', to: '2026-10-06' });
-        expect(mocks.load).toHaveBeenLastCalledWith(expect.anything(), { shopId: 'shop-1', meetingDate: '2026-10-07', range: { from: '2026-09-23', to: '2026-10-06' }, canSeeCustomers: false });
+        expect(mocks.load).toHaveBeenLastCalledWith(expect.anything(), { shopId: 'shop-1', meetingDate: '2026-10-07', range: { from: '2026-09-23', to: '2026-10-06' }, canSeeCustomers: false, canReadFinance: false });
         mocks.load.mockClear();
         expect(await run('get_weekly_sales_report', { meeting_date: '2026-10-07', from: '2026-09-23' })).toHaveProperty('error', expect.stringContaining('хоёуланг'));
         expect(await run('get_weekly_sales_report', { meeting_date: '2026-10-07', from: '2026-10-01', to: '2026-10-08' })).toHaveProperty('error', expect.stringContaining('хурлын өдрөөс хойш'));

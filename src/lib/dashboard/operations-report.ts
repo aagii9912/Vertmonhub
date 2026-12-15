@@ -10,9 +10,10 @@ import {
     type MonthlySalesField, type MonthlySalesMonth,
 } from '@/lib/sales/monthly';
 import {
-    contractAutoValue, contractPlanScope, countsTowardPlan, hasBlockPlan, resolveMonthMetric, sumPlanValues,
+    cashReportScopes, contractAutoValue, contractPlanScope, countsTowardPlan, hasBlockPlan, monthDayRange, resolveMonthMetric, sumPlanValues,
     type PlanResolvedValue, type PlanScope,
 } from '@/lib/sales/plan-performance';
+import { cashRangeText, cashReportBasis, cashReportValue, type CashReportFile, type EffectiveCashReport } from '@/lib/finance/cash-report';
 import { periodContractAmount, periodContractCount, undatedContractsHint } from './contract-dates';
 
 export const OperationsRangeSchema = z.object({
@@ -101,6 +102,8 @@ export interface MonthlyPerformance {
     months: (MonthlySalesMonth & { year: number; resolved: OperationsResolvedMonth; resolvedCash: PlanResolvedValue | null })[];
     completeMonths: boolean;
     cashflowVisible: boolean;
+    /** Системийн орсон мөнгө касс, харилцахын тайлангаас (төсөлд файл орсон бол); эс бөгөөс зөвхөн гараар. */
+    cashSource?: 'cash_report' | 'manual';
 }
 
 const monthKey = (year: number, month: number) => `${year}-${String(month).padStart(2, '0')}`;
@@ -154,13 +157,27 @@ export function resolveOperationsMonths(contracts: OperationsContract[], targets
     }));
 }
 
-/** Management input is shown separately; missing months remain unknown and partial months are never prorated. */
-export function buildMonthlyPerformance(targets: OperationsTarget[], range: OperationsRange, cashflowVisible: boolean, contracts: OperationsContract[]): MonthlyPerformance {
+/**
+ * Management input is shown separately; missing months remain unknown and partial months are never prorated.
+ * `cashReport` (төсөлд «Касс, харилцахын тайлан» орсон бол): блокийн системийн орсон мөнгө тэр тайлангаас
+ * (`cashReportScopes`, «Төлөвлөгөөний биелэлт»-тэй нэг дүрэм); гараар оруулсан нүд давамгайлна.
+ */
+export function buildMonthlyPerformance(
+    targets: OperationsTarget[], range: OperationsRange, cashflowVisible: boolean, contracts: OperationsContract[],
+    cashReport?: { files: readonly CashReportFile[]; today: string } | null,
+): MonthlyPerformance {
     const months = targetMonths(range);
     const byMonth = new Map(targets.map(row => [monthKey(row.year, row.month), row]));
     const resolved = resolveOperationsMonths(contracts, targets, months ?? []);
     const unknownCash = { value: null, lowerBound: true };
-    return { completeMonths: months !== null, cashflowVisible, months: (months ?? []).map(key => {
+    const scopeOf = new Map(contracts.filter(contract => !contract.deleted_at).map(contract => [contract.id, contractPlanScope(contract)]));
+    const systemCash = (key: string, row: MonthlySalesMonth): PlanResolvedValue => {
+        if (!cashReport) return resolveMonthMetric(row, 'cashflow', { b1: unknownCash, b2: unknownCash, parking: unknownCash }, null);
+        const scopes = cashReportScopes(cashReport.files, monthDayRange(key), cashReport.today, scopeOf);
+        const extra = sumPlanValues(hasBlockPlan(row.block_amounts) ? [scopes.value('unassigned')] : [scopes.value('residential_other'), scopes.value('unassigned')]);
+        return resolveMonthMetric(row, 'cashflow', { b1: scopes.value('b1'), b2: scopes.value('b2'), parking: scopes.value('parking') }, extra);
+    };
+    return { completeMonths: months !== null, cashflowVisible, cashSource: cashReport ? 'cash_report' : 'manual', months: (months ?? []).map(key => {
         const [year, month] = key.split('-').map(Number);
         const row = byMonth.get(key);
         return { year, month, revision: row?.revision ?? 0,
@@ -171,9 +188,7 @@ export function buildMonthlyPerformance(targets: OperationsTarget[], range: Oper
             cashflow_target_amount: cashflowVisible ? amount(row?.cashflow_target_amount ?? null) : null,
             manual_cashflow_actual_amount: cashflowVisible ? amount(row?.manual_cashflow_actual_amount ?? null) : null,
             resolved: resolved.get(key)!,
-            resolvedCash: cashflowVisible
-                ? resolveMonthMetric(monthlySalesRow(row, month), 'cashflow', { b1: unknownCash, b2: unknownCash, parking: unknownCash }, null)
-                : null };
+            resolvedCash: cashflowVisible ? systemCash(key, monthlySalesRow(row, month)) : null };
     }) };
 }
 
@@ -235,6 +250,8 @@ export function buildOperationsReport(input: {
     meetingClassificationAvailable?: boolean;
     /** Ангилалгүй төсөлд задаргаа хоосон. */
     categories?: OperationsLeadCategory[];
+    /** Касс, харилцахын тайлан (төсөлд файл орсон, санхүүгийн эрхтэй) — хугацааны орсон мөнгөний эх. */
+    cashReport?: EffectiveCashReport | null;
 }) {
     const { range, now } = input;
     const within = (date: string | null) => !!date && date >= range.from && date <= range.to;
@@ -328,6 +345,18 @@ export function buildOperationsReport(input: {
             actual: planActual,
             planContracts: { count: planCount, value: planValue, outsideCount: periodContracts.length - planCount } },
         cash,
+        // Касс, харилцахын тайлан: төсөлд файл орсон бол орсон мөнгөний эх (дэвтрийн гүйлгээ тусдаа хэвээр).
+        cashReport: input.cashReport ? (() => {
+            const report = input.cashReport;
+            const value = cashReportValue(report);
+            const linked = report.rows.filter(row => row.contractId);
+            const sum = (rows: typeof report.rows) => rows.reduce((total, row) => total + Math.round(row.amount * 100), 0) / 100;
+            return {
+                value: value.value, lowerBound: value.lowerBound, rowCount: report.rows.length,
+                contractAmount: sum(linked), unassigned: sum(report.rows.filter(row => !row.contractId)),
+                coveredFrom: report.coveredFrom, coveredTo: report.coveredTo, basis: cashReportBasis(report),
+            };
+        })() : null,
         // Stored contract/import snapshot. New ledger receipts do not update this field.
         advanceSnapshot: { amount: snapshots.some(n => n !== null) ? snapshots.reduce<number>((sum, n) => sum + (n ?? 0), 0) : null,
             recordedContracts: snapshots.filter(n => n !== null).length, totalContracts: contracts.length },
@@ -366,6 +395,10 @@ export function formatOperationsReportText(report: OperationsReport): string {
                         return `${MONTHLY_SALES_LABELS[metric.plan]} ${value(metric.plan)} · ${MONTHLY_SALES_LABELS[metric.actual]} ${value(metric.actual)}${pct === null ? '' : ` (${pct}%)`}`;
                     }).join(' · ')}`;
             }),
+        ] : []),
+        ...(report.cashReport ? [
+            `Орсон мөнгө (касс, харилцахын тайлан): ${report.cashReport.value === null ? '—' : `${formatMNT(report.cashReport.value)}${report.cashReport.lowerBound ? '+' : ''}`} · ${report.cashReport.rowCount} орлого${report.cashReport.coveredFrom && report.cashReport.coveredTo ? ` · ${cashRangeText({ from: report.cashReport.coveredFrom, to: report.cashReport.coveredTo })}` : ''}`,
+            report.cashReport.basis,
         ] : []),
         ...(cash ? [
             `Мөнгөөр орсон бүртгэл: ${cash.receiptCount} гүйлгээ · ${formatMNT(cash.receipts)}`,

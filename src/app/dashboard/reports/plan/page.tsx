@@ -29,7 +29,9 @@ const SEGMENTS: Array<{ key: Segment; label: string }> = [
 ];
 const CASH_TOOLTIP = 'Тухайн сард бодитоор орсон урьдчилгаа, төлбөр: удирдлагын гараар оруулсан дүн, эс бөгөөс системд бүртгэсэн төлбөр.';
 const HUB_CASH_TOOLTIP = 'Тухайн сард захиалсан гэрээнээс орсон мөнгө: удирдлагын гараар оруулсан дүн, эс бөгөөс HUB файлын төлсөн дүн («Бэлэн төлөлт», бартер ороогүй) — файлын огноогоор.';
-const cashTooltip = (cash: PlanPerformance['cash']) => cash?.source === 'hub_paid' ? HUB_CASH_TOOLTIP : CASH_TOOLTIP;
+const REPORT_CASH_TOOLTIP = 'Тухайн сард орсон бүх орлого: удирдлагын гараар оруулсан дүн, эс бөгөөс ERP-ийн «Касс, харилцахын тайлан» (Мягмар бүр «Орлого импорт»-оор) — блок нь тулгасан гэрээнээс.';
+const cashTooltip = (cash: PlanPerformance['cash']) => cash?.source === 'cash_report' ? REPORT_CASH_TOOLTIP : cash?.source === 'hub_paid' ? HUB_CASH_TOOLTIP : CASH_TOOLTIP;
+const dotted = (date: string) => date.replaceAll('-', '.');
 const ADVANCE_TOOLTIP = 'Тухайн сард захиалсан гэрээний нөхцлөөр төлөх ёстой дүн. Орсон мөнгө биш — төлөвлөгөөтэй харьцуулж хувь гаргахгүй.';
 const LOWER_BOUND_NOTE = '«+» — огноогүй гэрээ байгаа тул доод хязгаар; тухайн сард гэрээгүй бол «—».';
 
@@ -145,7 +147,7 @@ function PlanReport({ data, segment, segmentLabel }: { data: PlanResponse; segme
             {cashVisible
                 ? <Tile label="Орсон мөнгө (он эхнээс)" title={cashTooltip(data.cash)}
                     value={ytdCash?.actual === null || ytdCash?.actual === undefined ? (data.cash!.availability === 'none' ? 'Оруулаагүй' : data.cash!.availability === 'no_ledger' ? 'Бүртгэл алга' : '—') : short(ytdCash.actual, ytdCash.lowerBound)}
-                    helper={`Төлөвлөгөө ${short(ytdCash?.plan ?? null)}${ytdCash?.pct !== null && ytdCash?.pct !== undefined ? ` · ${planPctText(ytdCash.pct, ytdCash.lowerBound)}` : ''}${data.cash!.hubPaidAsOf ? ` · HUB ${data.cash!.hubPaidAsOf}` : ''}`} />
+                    helper={`Төлөвлөгөө ${short(ytdCash?.plan ?? null)}${ytdCash?.pct !== null && ytdCash?.pct !== undefined ? ` · ${planPctText(ytdCash.pct, ytdCash.lowerBound)}` : ''}${data.cash!.hubPaidAsOf ? ` · HUB ${data.cash!.hubPaidAsOf}` : ''}${data.cash!.report?.coveredTo ? ` · касс ${dotted(data.cash!.report.coveredTo)} хүртэл` : ''}`} />
                 : <Tile label="Орсон мөнгө" value={<span className="text-base">Санхүүгийн эрх шаардлагатай</span>} helper="Мөнгөн урсгалыг санхүүгийн эрхтэй ажилтан харна." />}
             <Tile label="Төлбөр хоцролт" tone={overdue.amount ? 'danger' : undefined}
                 value={data.overdue.available ? short(overdue.amount) : '—'}
@@ -260,10 +262,23 @@ function CashTable({ data, segment, segmentLabel }: { data: PlanResponse; segmen
     return <section className="overflow-hidden rounded-md border border-border bg-surface">
         <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border px-3.5 py-2.5">
             <h2 className="text-sm font-semibold" title={cashTooltip(cash)}>Мөнгөн урсгал · {segmentLabel}</h2>
-            <p className="text-xs text-muted-foreground">{cash.source === 'hub_paid'
+            <p className="text-xs text-muted-foreground">{cash.source === 'cash_report'
+                ? <>Дүн ₮-өөр · Касс, харилцахын тайлан (ERP){cash.report?.coveredFrom && cash.report.coveredTo ? <> · <span className="num">{dotted(cash.report.coveredFrom)}–{dotted(cash.report.coveredTo)}</span></> : ''}</>
+                : cash.source === 'hub_paid'
                 ? <>Дүн ₮-өөр · HUB файлын төлсөн дүн («Бэлэн төлөлт») · <span className="num">{cash.hubPaidAsOf}</span>-ны байдлаар</>
                 : 'Дүн ₮-өөр · бэлэн, банк, ипотек; бартер орохгүй'}</p>
         </header>
+        {cash.source === 'cash_report' && <div className="border-b border-border p-3"><Alert variant="info">
+            <AlertTitle>Орсон мөнгө «Касс, харилцахын тайлан»-аас</AlertTitle>
+            <AlertDescription>
+                Сар бүрийн орсон мөнгө = тухайн сард «Огноо»-гоор орсон бүх орлого (хуучин гэрээний хуваарьт төлбөр орно), ERP-ийн тайланг «Гэрээ» → «Орлого импорт»-оор оруулсан.
+                Блок нь мөрийн тулгасан гэрээнээс; гараар оруулсан блокийн дүн давамгайлна.
+                {cash.report?.coveredFrom
+                    ? <> Файл хамарсан: <span className="num">{dotted(cash.report.coveredFrom)}–{dotted(cash.report.coveredTo!)}</span>; хамраагүй өдөртэй сар доод хязгаар («+»), огт хамраагүй сар «—» (0₮ биш).</>
+                    : <> Энэ онд файл хамарсан өдөр алга — сарын дүн «—».</>}
+                {cash.report && cash.report.unassignedRows > 0 && <> Гэрээгүй / тулгагдаагүй <span className="num">{cash.report.unassignedRows}</span> орлого (<span className="num">{whole(cash.report.unassigned)}</span>₮) нийтэд орсон, блок нь тодорхойгүй.</>}
+            </AlertDescription>
+        </Alert></div>}
         {cash.source === 'hub_paid' && <div className="border-b border-border p-3"><Alert variant="info">
             <AlertTitle>Орсон мөнгө HUB файлаас</AlertTitle>
             <AlertDescription>
@@ -288,7 +303,7 @@ function CashTable({ data, segment, segmentLabel }: { data: PlanResponse; segmen
         </Alert></div>}
         {cash.availability !== 'no_ledger' && cash.availability !== 'none' && cash.ledgerSince && cash.ledgerSince.slice(0, 4) === String(data.year) && cash.ledgerSince.slice(5, 7) !== '01'
             && <p className="border-b border-border px-3.5 py-2.5 text-xs text-muted-foreground">Төлбөрийн бүртгэл <span className="num">{cash.ledgerSince}</span>-аас эхэлсэн — өмнөх сарын орсон мөнгө «—».</p>}
-        {cash.availability === 'partial' && cash.source !== 'hub_paid' && <p className="border-b border-border px-3.5 py-2.5 text-xs text-status-pending">{cash.unknownPaid} гэрээний төлсөн дүн тодорхойгүй тул бүртгэсэн төлбөр доод хязгаар («+»).</p>}
+        {cash.availability === 'partial' && cash.source === 'ledger' && <p className="border-b border-border px-3.5 py-2.5 text-xs text-status-pending">{cash.unknownPaid} гэрээний төлсөн дүн тодорхойгүй тул бүртгэсэн төлбөр доод хязгаар («+»).</p>}
         <div className="overflow-x-auto">
             <table className="w-full min-w-[640px] border-separate border-spacing-0 text-sm">
                 <caption className="sr-only">{data.year} оны {segmentLabel} орсон мөнгөний төлөвлөгөө, гүйцэтгэл, биелэлт</caption>
@@ -322,7 +337,7 @@ function CashTable({ data, segment, segmentLabel }: { data: PlanResponse; segmen
                 </tfoot>
             </table>
         </div>
-        <p className="border-t border-border px-3.5 py-2.5 text-xs text-muted-foreground">Гэрээний нөхцлөөр төлөх урьдчилгаа, төлбөр хоцролтыг орсон мөнгө гэж тооцохгүй. Гараар оруулсан дүн байвал түүнийг, эс бөгөөс {cash.source === 'hub_paid' ? 'HUB файлын төлсөн дүнг' : 'системд бүртгэсэн төлбөрийг'} харуулна — хоёрыг нэмэхгүй.</p>
+        <p className="border-t border-border px-3.5 py-2.5 text-xs text-muted-foreground">Гэрээний нөхцлөөр төлөх урьдчилгаа, төлбөр хоцролтыг орсон мөнгө гэж тооцохгүй. Гараар оруулсан дүн байвал түүнийг, эс бөгөөс {cash.source === 'cash_report' ? 'касс, харилцахын тайлангийн орлогыг' : cash.source === 'hub_paid' ? 'HUB файлын төлсөн дүнг' : 'системд бүртгэсэн төлбөрийг'} харуулна — хоёрыг нэмэхгүй.</p>
     </section>;
 }
 
