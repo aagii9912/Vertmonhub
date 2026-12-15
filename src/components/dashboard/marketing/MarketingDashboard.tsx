@@ -210,7 +210,7 @@ function MarketingStrip({ home, today }: { home: ReturnType<typeof buildMarketin
     const range = ubMonth();
     const ads = useDashboardQuery<{ report: MetaAdsReport }>(['marketing-ads', 'home', range.from],
         `/api/marketing/meta-ads?${new URLSearchParams(range)}`);
-    const spend = ads.data?.report.spend;
+    const spend = ads.data?.report?.spend;
     const pending = <Skeleton className="h-8 w-24" />;
     const upcoming = home ? home.upcoming.reduce((sum, day) => sum + day.items.length, 0) : 0;
     return (
@@ -288,7 +288,7 @@ function ContentRow({ item, today, actions, onOpen }: {
 function MonthPlan({ home, month }: { home: ReturnType<typeof buildMarketingHome> | null; month: number }) {
     const plan = home?.month;
     return (
-        <Panel title={`${month}-р сарын төлөвлөгөө төрлөөр`}
+        <Panel title={`${month}-р сарын контент төлөвлөгөө`}
             right={<Link href="/marketing/calendar" className="inline-flex items-center gap-1 text-[13px] font-medium text-brand-strong hover:underline focus-ring">Календарь <ChevronRight className="h-3.5 w-3.5" /></Link>}
             bodyClassName="flex flex-col gap-3 p-4">
             {!plan ? <Skeleton className="h-28" /> : !plan.planned ? (
@@ -297,7 +297,7 @@ function MonthPlan({ home, month }: { home: ReturnType<typeof buildMarketingHome
                 <div>
                     <div className="flex items-baseline justify-between gap-2 text-[13px]">
                         <span className="text-muted-foreground">Нийтэлсэн</span>
-                        <span className="num text-foreground">{plan.published}/{plan.planned} · {plan.pct}%</span>
+                        <span className="text-foreground"><span className="num">{plan.published}/{plan.planned}</span> · {plan.pct}%</span>
                     </div>
                     <Progress value={plan.published} max={plan.planned} className="mt-2" />
                 </div>

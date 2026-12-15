@@ -65,10 +65,10 @@ async function setup(page: Page) {
     await page.getByLabel('Нууц үг', { exact: true }).fill('workflow-test-only');
     await page.getByRole('button', { name: 'Нэвтрэх', exact: true }).click();
     await expect(page).toHaveURL(/\/dashboard$/);
-    await page.goto('/marketing');
+    await page.goto('/marketing/performance');
     await page.getByLabel('Эхлэх өдөр', { exact: true }).fill('2026-09-01');
     await page.getByLabel('Дуусах өдөр', { exact: true }).fill('2026-09-30');
-    await expect(page.getByRole('button', { name: 'Нэгдсэн самбар', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Лид ба гэрээ', exact: true })).toBeVisible();
     await expect(page.getByText('Шинэ лид', { exact: true }).first()).toBeVisible();
     return state;
 }

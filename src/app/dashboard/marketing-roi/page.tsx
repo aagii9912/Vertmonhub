@@ -6,7 +6,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useDashboardQuery } from '@/hooks/useDashboardQuery';
 import { useModuleAccess } from '@/hooks/useModuleAccess';
 import { dashboardFetch } from '@/lib/api/dashboardFetch';
-import { TrendingUp, Users, Target, BarChart3, RefreshCw, Megaphone, DollarSign, Heart, MessageCircle, Share2, Eye } from 'lucide-react';
+import { BarChart3, RefreshCw, Megaphone, Heart, MessageCircle, Share2, Eye } from 'lucide-react';
 import { PageHeader } from '@/components/dashboard/PageHeader';
 import { StatBar, StatTile } from '@/components/dashboard/StatBar';
 import { Card } from '@/components/ui/Card';
@@ -15,10 +15,9 @@ import { Spinner } from '@/components/ui/Spinner';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/Alert';
 import { Progress } from '@/components/ui/Progress';
-import { DataTable, Money, StatusPill, type DataTableColumn } from '@/components/ui/DataTable';
+import { DataTable, Money, type DataTableColumn } from '@/components/ui/DataTable';
 import { ChartCard } from '@/components/ui/ChartCard';
 import { BarChart } from '@/components/charts/BarChart';
-import { ComboChart } from '@/components/charts/ComboChart';
 import {
     Select,
     SelectContent,
@@ -35,6 +34,8 @@ import type { CampaignRoi, MarketingRoi } from '@/lib/marketing/roi';
 import type { TimelineMonth } from '@/lib/marketing/timeline';
 import { MetaRangeFilter, MetaReportNotes, MetaResultList, MetaResultsTable, isMetaAdsRange, metaSpendTile, ubMonth } from '@/components/marketing/MetaAdsParts';
 import { MetaSpendSync } from '@/components/marketing/MetaSpendSync';
+import { MarketingNav } from '@/components/marketing/MarketingNav';
+import { RoiTabs } from '@/components/marketing/RoiTabs';
 import { toast } from 'sonner';
 
 interface AdAccount {
@@ -78,9 +79,6 @@ interface SourceRow {
 const accountKey = (id: string | null | undefined) => (id ? id.replace(/^act_/, '') : '');
 const pendingText = (pending: Record<string, number>) => formatMetaPending({ mnt: 0, complete: false, pending, native: pending });
 
-const conversionPillVariant = (rate: number) =>
-    rate >= 50 ? 'success' : rate >= 20 ? 'pending' : 'neutral';
-
 // Meta кампанит ажлын ROI хүснэгтийн багана (огноотой зардал + CRM лид, гэрээ). Төгрөг зөвхөн хадгалсан ханшаар.
 const ratioMNT = (value: number | null) => (value !== null ? <Money value={value} compact /> : '—');
 const roiColumns: DataTableColumn<CampaignRoi>[] = [
@@ -90,9 +88,9 @@ const roiColumns: DataTableColumn<CampaignRoi>[] = [
     },
     { key: 'spend', header: 'Зардал', align: 'right', sortable: true, accessor: (c) => c.spend?.mnt ?? -1, cell: (c) => <span className="num">{c.spend ? formatMetaSpend(c.spend, { compact: true }) : 'Бүртгэлгүй'}</span> },
     { key: 'results', header: 'Meta үр дүн', cell: (c) => <MetaResultList results={c.results} /> },
-    { key: 'leads', header: 'CRM лид', align: 'center', sortable: true, accessor: (c) => c.leads, cell: (c) => <span className="tabular-nums">{c.leads}</span> },
+    { key: 'leads', header: 'CRM лид', align: 'right', sortable: true, accessor: (c) => c.leads, cell: (c) => <span className="tabular-nums">{c.leads}</span> },
     { key: 'cpl', header: 'CPL', align: 'right', sortable: true, accessor: (c) => c.cpl ?? -1, cell: (c) => ratioMNT(c.cpl) },
-    { key: 'won', header: 'Гэрээтэй', align: 'center', sortable: true, accessor: (c) => c.won, cell: (c) => <span className="tabular-nums">{c.won}</span> },
+    { key: 'won', header: 'Гэрээтэй', align: 'right', sortable: true, accessor: (c) => c.won, cell: (c) => <span className="tabular-nums">{c.won}</span> },
     { key: 'revenue', header: 'Гэрээний дүн', align: 'right', sortable: true, accessor: (c) => c.revenue, cell: (c) => <Money value={c.revenue} compact /> },
     {
         key: 'roas',
@@ -111,27 +109,15 @@ const roiColumns: DataTableColumn<CampaignRoi>[] = [
     },
 ];
 
-// Эх үүсвэрийн шинжилгээний багана
+// Эх үүсвэрийн шинжилгээний багана: тоо баруун тийш, өнгө зөвхөн конверсын баганад (нэг өнгө).
 const sourceColumns: DataTableColumn<SourceRow>[] = [
     { key: 'label', header: 'Суваг', accessor: (s) => s.label, sortable: true, cell: (s) => <span className="font-medium text-foreground">{s.label}</span> },
-    { key: 'total', header: 'Лийд', align: 'center', sortable: true, accessor: (s) => s.total, cell: (s) => <span className="tabular-nums">{s.total}</span> },
-    { key: 'won', header: 'Амжилт', align: 'center', sortable: true, accessor: (s) => s.won, cell: (s) => <span className="font-medium text-status-success tabular-nums">{s.won}</span> },
-    { key: 'lost', header: 'Алдсан', align: 'center', sortable: true, accessor: (s) => s.lost, cell: (s) => <span className="text-status-danger tabular-nums">{s.lost}</span> },
-    { key: 'active', header: 'Идэвхтэй', align: 'center', sortable: true, accessor: (s) => s.active, cell: (s) => <span className="text-status-info tabular-nums">{s.active}</span> },
-    {
-        key: 'conversionRate',
-        header: 'Конверс',
-        align: 'center',
-        sortable: true,
-        accessor: (s) => s.conversionRate,
-        cell: (s) => <StatusPill variant={conversionPillVariant(s.conversionRate)}>{s.conversionRate}%</StatusPill>,
-    },
-    {
-        key: 'visual',
-        header: 'Визуал',
-        width: 140,
-        cell: (s) => <Progress value={s.conversionRate} size="md" />,
-    },
+    { key: 'total', header: 'Лид', align: 'right', sortable: true, accessor: (s) => s.total, cell: (s) => <span className="tabular-nums">{s.total}</span> },
+    { key: 'won', header: 'Амжилттай', align: 'right', sortable: true, accessor: (s) => s.won, cell: (s) => <span className="tabular-nums">{s.won}</span> },
+    { key: 'lost', header: 'Алдсан', align: 'right', sortable: true, accessor: (s) => s.lost, cell: (s) => <span className="tabular-nums">{s.lost}</span> },
+    { key: 'active', header: 'Идэвхтэй', align: 'right', sortable: true, accessor: (s) => s.active, cell: (s) => <span className="tabular-nums">{s.active}</span> },
+    { key: 'conversionRate', header: 'Конверс', align: 'right', sortable: true, accessor: (s) => s.conversionRate, cell: (s) => <span className="font-medium tabular-nums">{s.conversionRate}%</span> },
+    { key: 'visual', header: '', width: 140, cell: (s) => <Progress value={s.conversionRate} size="md" aria-label={`${s.label} конверс`} /> },
 ];
 
 export default function MarketingROIPage() {
@@ -164,15 +150,21 @@ export default function MarketingROIPage() {
     const socialDaily = socialQuery.data?.daily ?? null;
     const socialSync = socialQuery.data?.sync ?? null;
     const timeline = timelineQuery.data?.months ?? NO_MONTHS;
-    const timelineChart = useMemo(
-        () => timeline.map(({ label, leads, meetings, activity, spend }) => ({ label, leads, meetings, activity, spend })),
+    // Хоёр тэнхлэгтэй нэг чартын оронд хоёр тусдаа нэг өнгийн чарт: тоо ба төгрөг нэг тэнхлэгт холилдохгүй.
+    const timelineActivity = useMemo(
+        () => timeline.map(({ label, leads, meetings, activity }) => ({ label, leads, meetings, activity })),
+        [timeline],
+    );
+    // Зардал татагдаагүй сар null хэвээр (0 гэж зурахгүй) — багана гарахгүй.
+    const timelineSpend = useMemo(
+        () => timeline.map(({ label, spend }) => ({ label, spend })) as Array<Record<string, number | string>>,
         [timeline],
     );
     const pendingMonths = timeline.filter((m) => Object.keys(m.pending).length > 0);
     const partialSpendMonths = timeline.filter((m) => m.spendPartial).map((m) => `${m.label} (${m.spendDays} өдөр)`);
     const timelineSpendNote = !timeline.some((m) => m.spendDays > 0)
-        ? 'Meta зардал: өдрийн зардал татагдаагүй тул шугам хоосон. Доорх «Meta зарын данс» хэсгийн «Meta зардал татах»-аар татна уу.'
-        : `Meta зардал: өдрөөр татсан зардлыг тухайн (зарын дансны) өдрийн сард оноов — төгрөг нь өдөр бүрт хадгалсан ханшаар. Зардал татагдаагүй сард шугам тасарна.${partialSpendMonths.length ? ` Зөвхөн зарим өдөр нь татагдсан: ${partialSpendMonths.join(', ')}.` : ''}`;
+        ? 'Meta зардал: өдрийн зардал татагдаагүй тул багана хоосон. Дээрх «Meta зарын данс» хэсгийн «Meta зардал татах»-аар татна уу.'
+        : `Meta зардал: өдрөөр татсан зардлыг тухайн (зарын дансны) өдрийн сард оноов — төгрөг нь өдөр бүрт хадгалсан ханшаар. Зардал татагдаагүй сард багана гарахгүй.${partialSpendMonths.length ? ` Зөвхөн зарим өдөр нь татагдсан: ${partialSpendMonths.join(', ')}.` : ''}`;
     const adAccounts = adAccountsQuery.data?.accounts ?? NO_ACCOUNTS;
     const [pickedAdAccount, setPickedAdAccount] = useState<string | null>(null);
     const savedAdAccount = adAccountsQuery.data?.selected_id ?? metaTokenQuery.data?.accountId ?? null;
@@ -253,8 +245,17 @@ export default function MarketingROIPage() {
     const loadError = !sourcesQuery.data && sourcesQuery.isError && !sourcesQuery.isFetching;
     const loading = !loadError && (!sourcesQuery.data || [socialQuery, timelineQuery].some((q) => q.isPending) || (validRange && roiQuery.isPending));
 
+    const shell = (body: React.ReactNode) => (
+        <div className="mx-auto flex min-w-0 max-w-[1440px] flex-col gap-5">
+            <MarketingNav className="mb-1" />
+            <PageHeader title="Өгөөж (ROI)" subtitle="Meta зарын зардал, CRM лид ба гэрээний харьцаа; лидийн эх сурвалж" />
+            <RoiTabs active="meta" />
+            {body}
+        </div>
+    );
+
     if (loading)
-        return (
+        return shell(
             <Card>
                 <div className="flex items-center justify-center py-20">
                     <Spinner size="lg" />
@@ -263,7 +264,7 @@ export default function MarketingROIPage() {
         );
 
     if (loadError)
-        return (
+        return shell(
             <Card>
                 <div className="flex flex-col items-center justify-center gap-4 py-20 text-center">
                     <p className="font-medium text-foreground">Маркетингийн мэдээлэл ачаалахад алдаа гарлаа</p>
@@ -275,14 +276,8 @@ export default function MarketingROIPage() {
         );
 
     const roiTotals = roi?.totals;
-    return (
-        <div className="flex min-w-0 flex-col gap-5">
-            <PageHeader
-                eyebrow="Маркетинг"
-                title="Маркетинг ROI"
-                subtitle="Meta зарын огноотой зардал, үр дүн ба CRM лид, гэрээний харьцаа; эх үүсвэрийн шинжилгээ"
-            />
-
+    return shell(
+        <>
             <MetaRangeFilter range={range} onChange={setRange} />
 
             {roiQuery.isError ? (
@@ -295,19 +290,19 @@ export default function MarketingROIPage() {
                 <>
                     <MetaReportNotes notes={roi.meta.notes} />
                     <StatBar columns={4} className="mb-0">
-                        <StatTile label="Meta зардал" {...metaSpendTile(roiTotals.spend, `${roi.range.from} – ${roi.range.to}`)} icon={<DollarSign className="w-4 h-4" />} accent="warning" />
-                        <StatTile label="Кампанит ажлын CRM лид" value={roiTotals.leads} icon={<Users className="w-4 h-4" />} accent="info"
+                        <StatTile label="Meta зардал" {...metaSpendTile(roiTotals.spend, `${roi.range.from} – ${roi.range.to}`)} />
+                        <StatTile emphasis label="Кампанит ажлын CRM лид" value={roiTotals.leads}
                             helper={roiTotals.cpl !== null ? `CPL ${fmtMNT(roiTotals.cpl)}` : 'CPL тооцоогүй'} />
-                        <StatTile label="Гэрээтэй лид" value={roiTotals.won} icon={<Target className="w-4 h-4" />} accent="success"
+                        <StatTile label="Гэрээтэй лид" value={roiTotals.won}
                             helper={`Гэрээний дүн ${fmtMNT(roiTotals.revenue)}`} />
-                        <StatTile label="ROAS" value={roiTotals.roas !== null ? `${roiTotals.roas}x` : '—'} icon={<TrendingUp className="w-4 h-4" />} accent="brand"
+                        <StatTile label="ROAS" value={roiTotals.roas !== null ? `${roiTotals.roas}x` : '—'}
                             helper={roiTotals.cpa !== null ? `Гэрээтэй лидийн зардал ${fmtMNT(roiTotals.cpa)}` : 'Гэрээний дүн ÷ зардал'} />
                     </StatBar>
 
                     <Card className="overflow-hidden">
                         <div className="px-4 py-3 border-b border-border">
                             <h3 className="heading-section text-sm text-foreground">Meta-гийн үр дүн төрлөөр</h3>
-                            <p className="mt-1 text-xs text-muted-foreground">Дуудлага, мессеж, лид маягт… тус бүрийн тоо, нэг үр дүнгийн өртөг. Төрлүүдийг нэмэхгүй; CRM лидтэй адил биш.</p>
+                            <p className="mt-1 text-[13px] text-muted-foreground">Дуудлага, мессеж, лид маягт… тус бүрийн тоо, нэг үр дүнгийн өртөг. Төрлүүдийг нэмэхгүй; CRM лидтэй адил биш.</p>
                         </div>
                         <div className="p-4"><MetaResultsTable results={roi.meta.results} /></div>
                     </Card>
@@ -334,12 +329,12 @@ export default function MarketingROIPage() {
                             </div>
                         )}
                         {(roi.quality.unattributedMetaLeads > 0 || roi.quality.leadsWithoutSpend > 0) && (
-                            <p className="border-t border-border px-4 py-3 text-xs text-muted-foreground">
+                            <p className="border-t border-border px-4 py-3 text-[13px] text-muted-foreground">
                                 Кампанит ажилгүй Meta лид: <b>{roi.quality.unattributedMetaLeads}</b> (CPL-д ороогүй) · Энэ хугацаанд зардлын бүртгэлгүй кампанит ажлын лид: <b>{roi.quality.leadsWithoutSpend}</b>
                             </p>
                         )}
                     </Card>
-                    <details className="rounded-lg border border-border p-3 text-xs text-muted-foreground">
+                    <details className="rounded-lg border border-border p-3 text-[13px] text-muted-foreground">
                         <summary className="cursor-pointer font-medium">Тооцох дүрэм</summary>
                         <p className="mt-3 leading-relaxed">{roi.basis.note}</p>
                         <p className="mt-2 leading-relaxed">{roi.meta.basis}</p>
@@ -351,7 +346,6 @@ export default function MarketingROIPage() {
             <Card className="overflow-hidden">
                 <div className="px-4 py-3 border-b border-border flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-2">
-                        <Megaphone className="w-4 h-4 text-brand-strong" />
                         <h3 className="heading-section text-sm text-foreground">Meta зарын данс</h3>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -404,116 +398,27 @@ export default function MarketingROIPage() {
             {!analytics ? (
                 <Card>
                     <div className="py-12">
-                        <EmptyState icon={<BarChart3 className="w-7 h-7" />} title="Лийд өгөгдөл байхгүй" />
+                        <EmptyState icon={<BarChart3 className="w-7 h-7" />} title="Лидийн өгөгдөл алга" />
                     </div>
                 </Card>
             ) : (
                 <>
-                    <h2 className="text-sm font-semibold text-foreground">Лидийн эх үүсвэр</h2>
-                    <p className="-mt-3 text-xs text-muted-foreground">Огноо сонголтоос үл хамааран харах эрхтэй бүх лидээр.</p>
+                    <div className="mt-3">
+                        <h2 className="text-[16px] font-semibold text-foreground">Лидийн эх сурвалж</h2>
+                        <p className="mt-1 text-[13px] text-muted-foreground">Огноо сонголтоос үл хамааран харах эрхтэй бүх лидээр.</p>
+                    </div>
                     <StatBar columns={4} className="mb-0">
-                        <StatTile
-                            label="Нийт лийд"
-                            value={analytics.totalLeads}
-                            icon={<Users className="w-4 h-4" />}
-                            accent="info"
-                        />
-                        <StatTile
-                            label="Амжилттай"
-                            value={analytics.totalWon}
-                            icon={<Target className="w-4 h-4" />}
-                            accent="success"
-                        />
-                        <StatTile
-                            label="Конверс"
-                            value={`${analytics.overallConversion}%`}
-                            icon={<BarChart3 className="w-4 h-4" />}
-                            accent="brand"
-                        />
+                        <StatTile label="Нийт лид" value={analytics.totalLeads} />
+                        <StatTile label="Амжилттай" value={analytics.totalWon} />
+                        <StatTile label="Конверс" value={`${analytics.overallConversion}%`} />
                         <StatTile
                             label="Шилдэг суваг"
-                            value={analytics.bestSource?.label || '-'}
-                            icon={<TrendingUp className="w-4 h-4" />}
-                            accent="warning"
+                            value={analytics.bestSource?.label || '—'}
                             helper={
                                 analytics.bestSource ? `${analytics.bestSource.conversionRate}% конверс` : undefined
                             }
                         />
                     </StatBar>
-
-                    {/* Organic социал (хадгалсан түүх) */}
-                    <Card>
-                        <div className="px-4 py-3 border-b border-border flex items-center justify-between">
-                            <h3 className="heading-section text-sm text-foreground">Органик сошиал</h3>
-                            <Button variant="secondary" size="sm" onClick={syncSocial} isLoading={syncingSocial} disabled={syncingSocial}>
-                                {!syncingSocial && <RefreshCw className="w-4 h-4" />}
-                                Хадгалах
-                            </Button>
-                        </div>
-                        <div className="p-4">
-                            {socialQuery.error && !socialQuery.data ? (
-                                <Alert variant="danger">
-                                    <AlertTitle>Хадгалсан сошиал түүхийг ачаалж чадсангүй</AlertTitle>
-                                    <AlertDescription>{socialQuery.error.message}</AlertDescription>
-                                    <Button variant="secondary" size="sm" className="mt-1 self-start" onClick={() => void socialQuery.refetch()} isLoading={socialQuery.isFetching}>Дахин оролдох</Button>
-                                </Alert>
-                            ) : (
-                                <>
-                                    {socialQuery.data?.page && (
-                                        <div className="mb-4 space-y-3">
-                                            {socialDaily ? (
-                                                <>
-                                                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                                                        {SOCIAL_CARD_METRICS.map((name) => {
-                                                            const metric = socialDaily.metrics[name];
-                                                            if (!metric) return null;
-                                                            return (
-                                                                <div key={name} className="rounded-md border border-border p-3">
-                                                                    <p className="text-xs text-muted-foreground">{metric.label}</p>
-                                                                    <p className="num text-lg font-semibold text-foreground">{socialNumber(metric.value)}</p>
-                                                                    <p className="text-xs text-muted-foreground">{socialMetricCaption(metric)}</p>
-                                                                </div>
-                                                            );
-                                                        })}
-                                                    </div>
-                                                    <p className="text-xs text-muted-foreground">
-                                                        {socialQuery.data.page.name ?? 'Facebook Page'} · {socialDaily.from} – {socialDaily.to} (Meta-гийн өдөр, Номхон далайн цаг) · «—» = Meta өгөөгүй
-                                                    </p>
-                                                </>
-                                            ) : (
-                                                <p className="text-sm text-muted-foreground">Өдрийн үзүүлэлт хадгалагдаагүй байна. «Хадгалах» дарж Facebook-аас татна уу.</p>
-                                            )}
-                                            {socialSync?.last_error && (
-                                                <Alert variant="warning">
-                                                    <AlertDescription>{socialSync.last_error}</AlertDescription>
-                                                </Alert>
-                                            )}
-                                            {!!socialSync?.unavailable_metrics?.length && (
-                                                <p className="text-xs text-muted-foreground">Meta өгөөгүй үзүүлэлт: {socialSync.unavailable_metrics.join(', ')}</p>
-                                            )}
-                                        </div>
-                                    )}
-                                    {socialPosts.length === 0 ? (
-                                        <p className="text-sm text-muted-foreground py-4 text-center">Хадгалсан нийтлэл алга. &quot;Хадгалах&quot; дарж Facebook-аас татна уу.</p>
-                                    ) : (
-                                        <div className="divide-y divide-border/60">
-                                            {socialPosts.slice(0, 5).map((p) => (
-                                                <div key={p.id} className="py-2.5 flex items-start justify-between gap-3">
-                                                    <p className="text-sm text-foreground line-clamp-2 flex-1">{p.content || '(зураг)'}</p>
-                                                    <span className="flex items-center gap-3 text-xs text-muted-foreground whitespace-nowrap tabular-nums">
-                                                        <span className="flex items-center gap-1"><Heart className="w-3.5 h-3.5" /> {socialNumber(p.likes)}</span>
-                                                        <span className="flex items-center gap-1"><MessageCircle className="w-3.5 h-3.5" /> {socialNumber(p.comments)}</span>
-                                                        <span className="flex items-center gap-1"><Share2 className="w-3.5 h-3.5" /> {socialNumber(p.shares)}</span>
-                                                        <span className="flex items-center gap-1" title="Үзсэн хүн"><Eye className="w-3.5 h-3.5" /> {socialNumber(p.reach)}</span>
-                                                    </span>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    )}
-                                </>
-                            )}
-                        </div>
-                    </Card>
 
                     {/* Source Breakdown */}
                     <Card className="overflow-hidden">
@@ -543,41 +448,115 @@ export default function MarketingROIPage() {
                 </Alert>
             ) : timeline.length > 0 && (
                 <div>
-                    <ChartCard
-                        title="Маркетингийн нөлөөлөл"
-                        subtitle="Сүүлийн 6 сар (Улаанбаатарын сараар): идэвхжүүлэлт (пост, акц / кампанит ажил), лид, уулзалт ба Meta зардал (₮)"
-                        height={300}
-                    >
-                        <ComboChart
-                            data={timelineChart}
-                            xKey="label"
-                            bars={[
-                                { key: 'leads', name: 'Лийд' },
-                                { key: 'meetings', name: 'Уулзалт' },
-                                { key: 'activity', name: 'Идэвхжүүлэлт' },
-                            ]}
-                            line={{ key: 'spend', name: 'Meta зардал (₮)' }}
-                            lineFormatter={fmtMNT}
-                        />
-                    </ChartCard>
-                    <p className="mt-2 text-xs text-muted-foreground">{timelineSpendNote}</p>
+                    <div className="grid min-w-0 gap-4 xl:grid-cols-2 [&>*]:min-w-0">
+                        <ChartCard title="Идэвхжүүлэлт, лид, уулзалт" subtitle="Сүүлийн 6 сар (Улаанбаатарын сараар): пост ба акцын тоо, лид, уулзалт" height={260}>
+                            <BarChart
+                                data={timelineActivity}
+                                xKey="label"
+                                tone="mono"
+                                series={[
+                                    { key: 'activity', name: 'Идэвхжүүлэлт' },
+                                    { key: 'leads', name: 'Лид' },
+                                    { key: 'meetings', name: 'Уулзалт' },
+                                ]}
+                            />
+                        </ChartCard>
+                        <ChartCard title="Meta зардал (₮)" subtitle="Сар бүрийн өдрийн зардал, хадгалсан ханшаар" height={260}>
+                            <BarChart data={timelineSpend} xKey="label" series={[{ key: 'spend', name: 'Meta зардал (₮)' }]} valueFormatter={fmtMNT} />
+                        </ChartCard>
+                    </div>
+                    <p className="mt-2 text-[13px] text-muted-foreground">{timelineSpendNote}</p>
                     {pendingMonths.length > 0 && (
-                        <p className="mt-1 text-xs text-status-pending">
-                            Ханшгүй Meta зардал төгрөгийн шугамд ороогүй: {pendingMonths.map((m) => `${m.label} ${pendingText(m.pending)}`).join('; ')}.
+                        <p className="mt-1 text-[13px] text-status-pending">
+                            Ханшгүй Meta зардал төгрөгийн баганад ороогүй: {pendingMonths.map((m) => `${m.label} ${pendingText(m.pending)}`).join('; ')}.
                         </p>
                     )}
                 </div>
             )}
 
             {analytics && (
-                <ChartCard title="Сар бүрийн лийд" subtitle="Сүүлийн 6 сар (Улаанбаатарын сараар)" height={240}>
+                <ChartCard title="Сар бүрийн лид" subtitle="Сүүлийн 6 сар (Улаанбаатарын сараар), харах эрхтэй бүх лид" height={240}>
                     <BarChart
                         data={monthlyChartData}
                         xKey="month"
-                        series={[{ key: 'count', name: 'Лийд' }]}
+                        series={[{ key: 'count', name: 'Лид' }]}
                     />
                 </ChartCard>
             )}
-        </div>
+
+            {/* Органик сошиал (хадгалсан түүх): өдөр бүрийн синкийг гараар шинэчилнэ. */}
+            <Card>
+                <div className="px-4 py-3 border-b border-border flex items-center justify-between">
+                    <h3 className="heading-section text-sm text-foreground">Органик сошиал</h3>
+                    <Button variant="secondary" size="sm" onClick={syncSocial} isLoading={syncingSocial} disabled={syncingSocial}>
+                        {!syncingSocial && <RefreshCw className="w-4 h-4" />}
+                        Хадгалах
+                    </Button>
+                </div>
+                <div className="p-4">
+                    {socialQuery.error && !socialQuery.data ? (
+                        <Alert variant="danger">
+                            <AlertTitle>Хадгалсан сошиал түүхийг ачаалж чадсангүй</AlertTitle>
+                            <AlertDescription>{socialQuery.error.message}</AlertDescription>
+                            <Button variant="secondary" size="sm" className="mt-1 self-start" onClick={() => void socialQuery.refetch()} isLoading={socialQuery.isFetching}>Дахин оролдох</Button>
+                        </Alert>
+                    ) : (
+                        <>
+                            {socialQuery.data?.page && (
+                                <div className="mb-4 space-y-3">
+                                    {socialDaily ? (
+                                        <>
+                                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                                                {SOCIAL_CARD_METRICS.map((name) => {
+                                                    const metric = socialDaily.metrics[name];
+                                                    if (!metric) return null;
+                                                    return (
+                                                        <div key={name} className="rounded-md border border-border p-3">
+                                                            <p className="text-xs text-muted-foreground">{metric.label}</p>
+                                                            <p className="num text-lg font-semibold text-foreground">{socialNumber(metric.value)}</p>
+                                                            <p className="text-xs text-muted-foreground">{socialMetricCaption(metric)}</p>
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                            <p className="text-xs text-muted-foreground">
+                                                {socialQuery.data.page.name ?? 'Facebook Page'} · {socialDaily.from} – {socialDaily.to} (Meta-гийн өдөр, Номхон далайн цаг) · «—» = Meta өгөөгүй
+                                            </p>
+                                        </>
+                                    ) : (
+                                        <p className="text-sm text-muted-foreground">Өдрийн үзүүлэлт хадгалагдаагүй байна. «Хадгалах» дарж Facebook-аас татна уу.</p>
+                                    )}
+                                    {socialSync?.last_error && (
+                                        <Alert variant="warning">
+                                            <AlertDescription>{socialSync.last_error}</AlertDescription>
+                                        </Alert>
+                                    )}
+                                    {!!socialSync?.unavailable_metrics?.length && (
+                                        <p className="text-xs text-muted-foreground">Meta өгөөгүй үзүүлэлт: {socialSync.unavailable_metrics.join(', ')}</p>
+                                    )}
+                                </div>
+                            )}
+                            {socialPosts.length === 0 ? (
+                                <p className="text-sm text-muted-foreground py-4 text-center">Хадгалсан нийтлэл алга. &quot;Хадгалах&quot; дарж Facebook-аас татна уу.</p>
+                            ) : (
+                                <div className="divide-y divide-border/60">
+                                    {socialPosts.slice(0, 5).map((p) => (
+                                        <div key={p.id} className="py-2.5 flex items-start justify-between gap-3">
+                                            <p className="text-sm text-foreground line-clamp-2 flex-1">{p.content || '(зураг)'}</p>
+                                            <span className="flex items-center gap-3 text-xs text-muted-foreground whitespace-nowrap tabular-nums">
+                                                <span className="flex items-center gap-1"><Heart className="w-3.5 h-3.5" /> {socialNumber(p.likes)}</span>
+                                                <span className="flex items-center gap-1"><MessageCircle className="w-3.5 h-3.5" /> {socialNumber(p.comments)}</span>
+                                                <span className="flex items-center gap-1"><Share2 className="w-3.5 h-3.5" /> {socialNumber(p.shares)}</span>
+                                                <span className="flex items-center gap-1" title="Үзсэн хүн"><Eye className="w-3.5 h-3.5" /> {socialNumber(p.reach)}</span>
+                                            </span>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </>
+                    )}
+                </div>
+            </Card>
+        </>
     );
 }

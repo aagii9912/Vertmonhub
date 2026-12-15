@@ -14,14 +14,14 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => mocks.auth }));
 vi.mock('@/lib/api/dashboardFetch', () => ({ dashboardJson: mocks.json, dashboardFetch: mocks.fetch }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
-vi.mock('@/components/charts/BarChart', () => ({ BarChart: () => <div data-testid="bar-chart" /> }));
-// ResponsiveContainer jsdom-д 0 өргөнтэй тул чартын өгөгдлийг шууд харуулна.
-vi.mock('@/components/ui/ChartCard', () => ({ ChartCard: ({ title, children }: { title: string; children: React.ReactNode }) => <section><h3>{title}</h3>{children}</section> }));
-vi.mock('@/components/charts/ComboChart', () => ({
-    ComboChart: ({ data, line, lineFormatter }: { data: unknown[]; line?: { name?: string }; lineFormatter?: (value: number) => string }) => (
-        <div data-testid="combo-chart" data-line={`${line?.name} · ${lineFormatter?.(35000)}`}>{JSON.stringify(data)}</div>
+// Чартын өгөгдөл, цувааны нэр, форматлагчийг шууд харуулна (jsdom-д recharts зурагдахгүй).
+vi.mock('@/components/charts/BarChart', () => ({
+    BarChart: ({ data, series, valueFormatter }: { data: unknown[]; series: { name?: string }[]; valueFormatter?: (value: number) => string }) => (
+        <div data-testid="bar-chart" data-series={series.map((s) => s.name).join(',')} data-format={valueFormatter?.(35000) ?? ''}>{JSON.stringify(data)}</div>
     ),
 }));
+// ResponsiveContainer jsdom-д 0 өргөнтэй тул чартын өгөгдлийг шууд харуулна.
+vi.mock('@/components/ui/ChartCard', () => ({ ChartCard: ({ title, children }: { title: string; children: React.ReactNode }) => <section><h3>{title}</h3>{children}</section> }));
 vi.mock('@/components/marketing/MetaSpendSync', () => ({ MetaSpendSync: (props: { from: string; to: string }) => { mocks.sync(props); return <div data-testid="meta-sync" />; } }));
 
 import MarketingROIPage from './page';
@@ -100,22 +100,32 @@ describe('marketing ROI page', () => {
 
     it('draws timeline spend in tugrik from stored rates, leaves unsynced months empty and lists unconverted and partial months', async () => {
         renderPage();
-        const chart = await screen.findByTestId('combo-chart');
-        expect(JSON.parse(chart.textContent!)).toEqual([
-            { label: '8-р сар', leads: 2, meetings: 0, activity: 0, spend: null },
-            { label: '9-р сар', leads: 4, meetings: 2, activity: 1, spend: 35000 },
-            { label: '10-р сар', leads: 1, meetings: 0, activity: 0, spend: 7000 },
+        // Тоо ба төгрөг нэг тэнхлэгт холилдохгүй: хоёр тусдаа чарт.
+        await screen.findByText('Meta зардал (₮)');
+        const charts = screen.getAllByTestId('bar-chart');
+        const activity = charts.find((chart) => chart.dataset.series === 'Идэвхжүүлэлт,Лид,Уулзалт')!;
+        expect(JSON.parse(activity.textContent!)).toEqual([
+            { label: '8-р сар', leads: 2, meetings: 0, activity: 0 },
+            { label: '9-р сар', leads: 4, meetings: 2, activity: 1 },
+            { label: '10-р сар', leads: 1, meetings: 0, activity: 0 },
         ]);
-        expect(chart).toHaveAttribute('data-line', 'Meta зардал (₮) · 35,000₮');
-        expect(screen.getByText(/Зардал татагдаагүй сард шугам тасарна\. Зөвхөн зарим өдөр нь татагдсан: 9-р сар \(15 өдөр\)\./)).toBeInTheDocument();
-        expect(screen.getByText(/Ханшгүй Meta зардал төгрөгийн шугамд ороогүй: 10-р сар 4 USD/)).toBeInTheDocument();
+        const spendChart = charts.find((chart) => chart.dataset.series === 'Meta зардал (₮)')!;
+        expect(JSON.parse(spendChart.textContent!)).toEqual([
+            { label: '8-р сар', spend: null },
+            { label: '9-р сар', spend: 35000 },
+            { label: '10-р сар', spend: 7000 },
+        ]);
+        expect(spendChart).toHaveAttribute('data-format', '35,000₮');
+        expect(screen.getByText(/Зардал татагдаагүй сард багана гарахгүй\. Зөвхөн зарим өдөр нь татагдсан: 9-р сар \(15 өдөр\)\./)).toBeInTheDocument();
+        expect(screen.getByText(/Ханшгүй Meta зардал төгрөгийн баганад ороогүй: 10-р сар 4 USD/)).toBeInTheDocument();
     });
 
     it('says the daily Meta spend was never pulled instead of drawing a zero line', async () => {
         mocks.timeline = { months: [{ month: '2026-10', label: '10-р сар', leads: 1, meetings: 0, activity: 1, spend: null, pending: {}, spendDays: 0, spendPartial: false }] };
         renderPage();
-        expect(await screen.findByText(/өдрийн зардал татагдаагүй тул шугам хоосон/)).toBeInTheDocument();
-        expect(JSON.parse(screen.getByTestId('combo-chart').textContent!)[0].spend).toBeNull();
+        expect(await screen.findByText(/өдрийн зардал татагдаагүй тул багана хоосон/)).toBeInTheDocument();
+        const spendChart = screen.getAllByTestId('bar-chart').find((chart) => chart.dataset.series === 'Meta зардал (₮)')!;
+        expect(JSON.parse(spendChart.textContent!)[0].spend).toBeNull();
     });
 
     it('re-reads ROI for a new range and hands the whole range to the Meta sync, which limits it to 93 days itself', async () => {

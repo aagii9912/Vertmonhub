@@ -28,7 +28,7 @@ const posted = () => JSON.parse(mocks.json.mock.calls.find(([, init]) => init?.m
 
 beforeEach(() => {
     vi.clearAllMocks();
-    window.history.replaceState(null, '', '/marketing?tab=records');
+    window.history.replaceState(null, '', '/marketing/performance?tab=records');
     mocks.json.mockImplementation(async (_url: string, init?: { method?: string }) => init?.method === 'POST' ? { rows: 3, needsRate: false } : connected);
 });
 
@@ -54,7 +54,7 @@ it('starts the OAuth connection with a full page navigation (plain anchor, not n
 });
 
 it.each(['state_error', 'token_error', 'ads_read_error', 'connection_error', 'connected_short'] as const)('shows the specific message for %s and removes only the result from the URL', async result => {
-    window.history.replaceState(null, '', `/marketing?tab=records&meta_ads=${result}`);
+    window.history.replaceState(null, '', `/marketing/performance?tab=records&meta_ads=${result}`);
     renderSync();
     expect(await screen.findByText(META_ADS_OAUTH_NOTICES[result].message)).toBeInTheDocument();
     expect(window.location.search).toBe('?tab=records');
@@ -69,13 +69,13 @@ it('tells the user to retry from the button after a state error and where the de
 });
 
 it('confirms a connection with a toast and falls back to a general message for an unknown code', async () => {
-    window.history.replaceState(null, '', '/marketing?tab=records&meta_ads=connected');
+    window.history.replaceState(null, '', '/marketing/performance?tab=records&meta_ads=connected');
     const { unmount } = renderSync();
     await waitFor(() => expect(mocks.toast.success).toHaveBeenCalledWith('Meta Ads холбогдлоо.'));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     unmount();
 
-    window.history.replaceState(null, '', '/marketing?tab=records&meta_ads=something_new');
+    window.history.replaceState(null, '', '/marketing/performance?tab=records&meta_ads=something_new');
     renderSync();
     expect(await screen.findByText(/Meta Ads холболт амжилтгүй боллоо/)).toBeInTheDocument();
 });

@@ -226,8 +226,8 @@ for (const compact of [false, true]) {
         await expect(contractsTable.getByText('Г. Тэмүүлэн', { exact: true })).not.toBeVisible();
         await expect(contractsTable.getByText('Б. Энхжин', { exact: true })).toBeVisible();
 
-        await page.goto('/marketing');
-        await expect(page.getByRole('heading', { name: 'Маркетинг', exact: true })).toBeVisible();
+        await page.goto('/marketing/performance');
+        await expect(page.getByRole('heading', { name: 'Лид ба гэрээ', exact: true })).toBeVisible();
         await expect(page.getByRole('heading', { name: 'Төсөл бүрийн үр дүн' })).toBeVisible();
         const channels = page.getByRole('region', { name: 'Маркетингийн сувгийн KPI' });
         const google = channels.getByRole('row').filter({ has: page.getByRole('rowheader', { name: 'Google Ads', exact: true }) });
@@ -307,7 +307,7 @@ test('гэрээг өөр хүнд шилжүүлж эзэмшигчийн тү�
 test('маркетингийн ханш дутуу үед өртөг тэг гэж харагдахгүй', async ({ page }) => {
     const state = await setup(page);
     state.missingFx = true;
-    await page.goto('/marketing');
+    await page.goto('/marketing/performance');
     const cost = page.getByText('Нэг лидийн өртөг', { exact: true }).locator('..');
     await expect(cost.locator('dd').first()).toHaveText('—');
     await expect(cost).toContainText('Ханш дутуу · өртөг тооцоогүй');

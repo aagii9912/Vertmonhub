@@ -76,6 +76,8 @@ async function setup(page: Page, role: 'marketing' | 'admin') {
                 : { month: i + 1, budget: 0, spend: 0, revenue: 0, pct: null, status: 'none' });
             return reply({ year: Number(today.slice(0, 4)), available: true, overview: { months, totals: { budget: 10_000_000, spend: 4_200_000, revenue: 0, pct: 42, status: 'ok', roi: null } }, spendQuality: { missingFx: 0 } });
         }
+        if (path === '/api/marketing/meta-ads') return reply({ report: { range: { from: url.searchParams.get('from'), to: url.searchParams.get('to') },
+            spend: { mnt: 0, complete: false, pending: { USD: 245.5 }, native: { USD: 245.5 } }, delivery: null, results: [], campaigns: [], coverage: {}, notes: [], basis: '' } });
         if (/^\/api\/dashboard\/(director|my-stats|reports|kpi)/.test(path)) state.salesCalls.push(path);
         if (path === '/api/dashboard/director') return reply({ available: false });
         return reply({});
@@ -106,7 +108,14 @@ test('a marketing manager lands on the content plan dashboard, not the sales das
     const plan = page.locator('section', { has: page.getByRole('heading', { name: /сарын контент төлөвлөгөө/ }) });
     // Сарын хүрээнд байгаа контентоор (цуцалсныг тооцохгүй) — сарын эхэн/сүүлд хамаарч өөр байж болно.
     await expect(plan.getByText(/^\d+\/\d+$/).first()).toBeVisible();
-    await expect(plan.getByText('нийтэлсэн ·', { exact: false })).toBeVisible();
+    // Дээд зурвас: гол тоо нь сарын контент; Meta зардал зарын дансны валютаар, ханшгүй бол төгрөгт нэмэхгүй.
+    const strip = page.getByRole('group', { name: 'Маркетингийн тойм' });
+    await expect(strip).toContainText('% нийтэлсэн');
+    await expect(strip).toContainText('Хоцорсон контент');
+    await expect(strip).toContainText('48,210');
+    await expect(strip).toContainText('245.5');
+    await expect(strip).toContainText('ханшгүй — төгрөгт ороогүй');
+    await expect(strip).not.toContainText('₮');
     const facebook = page.locator('section', { has: page.getByRole('heading', { name: 'Facebook хуудас' }) });
     const short = (value: string) => `${value.slice(5, 7)}.${value.slice(8)}`;
     await expect(facebook.getByText(`Сүүлийн 7 хоног · ${short(day(-8))}–${short(day(-2))}`)).toBeVisible();

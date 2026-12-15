@@ -47,7 +47,7 @@ async function setup(page: Page, readonly = false) {
     await page.getByRole('button', { name: 'Нэвтрэх', exact: true }).click();
     await expect(page).toHaveURL(/\/dashboard$/);
     // The Meta import lives on the «Бүртгэл» tab.
-    await page.goto('/marketing?tab=records');
+    await page.goto('/marketing/performance?tab=records');
     return state;
 }
 async function preview(page: Page) {

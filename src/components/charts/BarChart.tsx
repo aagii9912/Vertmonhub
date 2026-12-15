@@ -72,7 +72,21 @@ export interface BarChartProps {
     colorByPoint?: boolean;
     /** subtle анимэйшн. default true */
     animate?: boolean;
+    /**
+     * 'mono' — олон цувааг нэг өнгөний (брэнд) сүүдрээр: эхнийх нь бүтэн, дараагийнх нь
+     * гадаргуу руу холилдсон. Цуваа ялгаатай өгөгдөл биш, нэг төрлийн тоо үед. default 'palette'.
+     */
+    tone?: 'palette' | 'mono';
 }
+
+/** #RRGGBB өнгийг `toward` өнгө рүү `t` (0–1) хэмжээгээр холино; hex биш бол өөрчлөхгүй. */
+function mixHex(color: string, toward: string, t: number): string {
+    const parse = (hex: string) => /^#[0-9a-f]{6}$/i.test(hex) ? [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) : null;
+    const a = parse(color), b = parse(toward);
+    if (!a || !b) return color;
+    return `#${a.map((v, i) => Math.round(v + (b[i] - v) * t).toString(16).padStart(2, '0')).join('')}`;
+}
+const MONO_STEPS = [0, 0.4, 0.62, 0.78];
 
 export function BarChart({
     data,
@@ -86,10 +100,13 @@ export function BarChart({
     radius = 6,
     colorByPoint = false,
     animate = true,
+    tone = 'palette',
 }: BarChartProps) {
     const c = useChartColors();
     const legend = showLegend ?? series.length > 1;
-    const colorAt = (i: number) => c.series[i % c.series.length];
+    const colorAt = (i: number) => tone === 'mono'
+        ? mixHex(c.series[0], c.surface, MONO_STEPS[Math.min(i, MONO_STEPS.length - 1)])
+        : c.series[i % c.series.length];
 
     const axisTick = { fontSize: 12, fill: c.axis };
     const axisLine = { stroke: c.grid };
