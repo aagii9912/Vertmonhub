@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildBuyers, buyerNameKey, filterBuyers, linkBuyerCustomers, summarizeBuyers, type BuyerContractRow, type BuyerCustomerRow } from '../buyers';
+import { buildBuyers, buyerNameKey, filterBuyers, linkBuyerCustomers, summarizeBuyers, withBuyerBalances, type BuyerContractRow, type BuyerCustomerRow } from '../buyers';
+import { contractBalance } from '@/lib/contracts/balance';
 
 const row = (id: string, over: Partial<BuyerContractRow>): BuyerContractRow => ({ id, shop_id: 'mg', total_price: 100, contract_date: '2026-01-01', ...over });
 
@@ -102,5 +103,19 @@ describe('linkBuyerCustomers', () => {
         expect(link({ name: 'Пүрэв Ганаа' })).toMatchObject({ buyerKey: 'name:ганаа пүрэв', by: 'name' });
         expect(link({ name: 'Ганаа' })).toBeUndefined();
         expect(link({ name: 'Бат.Дорж', registration_number: 'ЗЗ99999999' })).toBeUndefined();
+    });
+});
+
+describe('withBuyerBalances', () => {
+    it('attaches each contract balance and sums only live contracts per buyer', () => {
+        const { buyers } = buildBuyers([
+            row('1', { customer_registration: 'УБ90010101', customer_name: 'Бат.Дорж' }),
+            row('2', { customer_registration: 'УБ90010101', customer_name: 'Бат.Дорж' }),
+            row('3', { customer_registration: 'УБ90010101', customer_name: 'Бат.Дорж', contract_status: 'cancelled' }),
+        ]);
+        const balance = (id: string, paid: number | null) => contractBalance({ contractId: id, total: 100, hub: paid === null ? null : { asOf: '2026-12-01', cash: paid, barter: null }, cash: null, today: '2026-12-15' });
+        const [buyer] = withBuyerBalances(buyers, new Map([['1', balance('1', 40)], ['2', balance('2', null)], ['3', balance('3', 0)]]));
+        expect(buyer.contracts.find(contract => contract.id === '1')?.balance?.remaining).toBe(60);
+        expect(buyer.balance).toMatchObject({ remaining: 60, known: 1, unknown: 1 });
     });
 });

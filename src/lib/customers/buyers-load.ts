@@ -4,6 +4,8 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { fetchAllRows } from '@/lib/utils/pagination';
+import { loadContractBalances } from '@/lib/contracts/balance-load';
+import type { ContractBalance } from '@/lib/contracts/balance';
 import {
     BUYER_CONTRACT_COLUMNS, buildBuyers, linkBuyerCustomers,
     type Buyer, type BuyerContractRow, type BuyerCustomerLink, type BuyerCustomerRow,
@@ -47,4 +49,18 @@ export async function loadBuyerData(db: SupabaseClient, shopIds: string[]): Prom
     ]);
     const { buyers, unidentified } = buildBuyers(rows);
     return { rows, buyers, unidentified, links: linkBuyerCustomers(buyers, crm.customers), registrationAvailable: crm.registrationAvailable };
+}
+
+/**
+ * Худалдан авагчдын гэрээний үлдэгдэл төсөл бүрээр (`lib/contracts/balance.ts`): тулгалтад тэр төслийн бүх гэрээ (`data.rows`).
+ * `withCash` = санхүүгийн эрх — үгүй бол HUB файлын огнооны байдлаар л.
+ */
+export async function loadBuyerBalances(db: SupabaseClient, rows: readonly BuyerContractRow[], options: { withCash: boolean; today?: string }): Promise<Map<string, ContractBalance>> {
+    const byShop = new Map<string, BuyerContractRow[]>();
+    for (const row of rows) byShop.set(row.shop_id, [...(byShop.get(row.shop_id) ?? []), row]);
+    const result = new Map<string, ContractBalance>();
+    for (const [shopId, shopRows] of byShop) {
+        for (const [id, balance] of await loadContractBalances(db, shopId, shopRows, options)) result.set(id, balance);
+    }
+    return result;
 }

@@ -6,6 +6,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { dashboardFetch, dashboardJson, dashboardMutate } from '@/lib/api/dashboardFetch';
 import type { ContractTransfer, PropertyContract } from '@/types/property';
 import type { TransferContractInput } from '@/lib/contracts/transfer';
+import type { ContractBalance } from '@/lib/contracts/balance';
 
 export type ContractRow = PropertyContract;
 
@@ -140,6 +141,18 @@ const CONTRACT_DATE_READERS = ['contracts', 'director', 'operations-report', 'we
 export interface ContractManagerOption { name: string; roster: boolean; contracts: number }
 
 /** Гэрээний менежер сонгох нэрс (roster + гэрээнд бичигдсэн ERP нэр); засах үед л уншина. */
+/** Гэрээний үлдэгдэл (`lib/contracts/balance.ts`, уншихад тооцно). `['contracts', …]` түлхүүрээр импорт, төлөв солигдоход шинэчлэгдэнэ. */
+export function useContractBalance(id: string | null) {
+    const { shop } = useAuth();
+    return useQuery<{ balance: ContractBalance | null; finance: boolean }>({
+        queryKey: ['contracts', 'balance', shop?.id, id],
+        queryFn: () => dashboardJson<{ balance: ContractBalance | null; finance: boolean }>(`/api/dashboard/contracts/${id}/balance`),
+        enabled: !!shop?.id && !!id,
+        staleTime: 60_000,
+        meta: { inlineError: true },
+    });
+}
+
 export function useContractManagerOptions(enabled: boolean) {
     const { shop } = useAuth();
     return useQuery<ContractManagerOption[]>({

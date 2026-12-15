@@ -4,12 +4,15 @@ import { NextRequest } from 'next/server';
 import type { MemoryDb } from '@/test/memory-db';
 
 const { state, gate } = vi.hoisted(() => {
-    const state = { db: null as unknown as MemoryDb, granted: ['customers', 'contracts'] as string[], shops: ['shop-1', 'shop-2'] };
+    const state = { db: null as unknown as MemoryDb, granted: ['customers', 'contracts'] as string[], shops: ['shop-1', 'shop-2'], role: 'sales_manager' };
     const gate = async (module: string) => (state.granted.includes(module) ? null : new Response(JSON.stringify({ error: 'Эрхгүй' }), { status: 403 }));
     return { state, gate };
 });
 
-vi.mock('@/lib/auth/require-permission', () => ({ requireModule: gate, requireModuleWrite: gate, requireModuleDelete: gate, requireAnyModule: gate }));
+vi.mock('@/lib/auth/require-permission', () => ({
+    requireModule: gate, requireModuleWrite: gate, requireModuleDelete: gate, requireAnyModule: gate,
+    resolvePermissions: async () => ({ role: state.role, permissions: { modules: state.granted } }),
+}));
 vi.mock('@/lib/auth/supabase-auth', () => ({
     getUserShop: async () => ({ id: 'shop-1' }),
     getUserId: async () => 'user-1',
@@ -30,6 +33,7 @@ const get = (query = '') => GET(new NextRequest(`http://localhost/api/dashboard/
 beforeEach(() => {
     state.granted = ['customers', 'contracts'];
     state.shops = ['shop-1', 'shop-2'];
+    state.role = 'sales_manager';
     state.db = createMemoryDb({
         shops: [{ id: 'shop-1', name: 'Mandala Garden' }, { id: 'shop-2', name: 'Elysium Residence' }, { id: 'shop-3', name: 'Гадны' }],
         property_contracts: [
@@ -113,5 +117,44 @@ describe('buyer ↔ CRM customer', () => {
     it('needs customers write access', async () => {
         state.granted = ['contracts'];
         expect((await post()).status).toBe(403);
+    });
+});
+
+describe('buyer balances', () => {
+    beforeEach(() => {
+        const contract = (id: string, shop: string, name: string, unit: string, total: number) => ({ id, shop_id: shop, customer_name: name, total_price: total, deleted_at: null,
+            product_type: 'residential', unit_label: unit, contract_status: 'active', contract_date: '2026-11-01', order_date: '2026-11-01' });
+        const hubRow = (unit: string, paidTotal: number, barterTotal: number) => ({ row: 2, productType: 'residential', unitLabel: unit, orderDate: '2026-11-01', status: 'active', paidTotal, barterTotal });
+        state.db = createMemoryDb({
+            shops: [{ id: 'shop-1', name: 'Mandala Garden' }, { id: 'shop-2', name: 'Elysium Residence' }],
+            property_contracts: [contract('c1', 'shop-1', 'Бат.Дорж', 'Б1-1', 300), contract('c2', 'shop-2', 'Дорж Бат', 'Б2-5', 200)],
+            contract_list_imports: [
+                { shop_id: 'shop-1', report_date: '2026-12-01', created_at: '2026-12-01T01:00:00Z', rows: [hubRow('Б1-1', 100, 20)] },
+                { shop_id: 'shop-2', report_date: '2026-12-08', created_at: '2026-12-08T01:00:00Z', rows: [hubRow('Б2-5', 50, 0)] },
+            ],
+            cash_receipt_reports: [{
+                id: 'f1', shop_id: 'shop-1', deleted_at: null, sequence: 1, period_from: '2026-12-01', period_to: '2026-12-14', file_name: null,
+                created_at: '2026-12-15T01:00:00Z', created_by_name: null, row_count: 1, total_amount: 30,
+                rows: [{ row: 2, date: '2026-12-05', amount: 30, contractId: 'c1', match: 'number' }],
+            }],
+        });
+    });
+
+    it('subtracts the cash report after each HUB file date for finance users, across projects', async () => {
+        state.granted = ['customers', 'contracts', 'finance'];
+        const body = await (await get()).json();
+        const bat = body.buyers[0];
+        expect(body.finance).toBe(true);
+        expect(bat.contracts.find((contract: { id: string }) => contract.id === 'c1').balance)
+            .toMatchObject({ paidCash: 100, paidBarter: 20, receiptsState: 'included', receipts: { amount: 30 }, remaining: 150 });
+        expect(bat.contracts.find((contract: { id: string }) => contract.id === 'c2').balance).toMatchObject({ remaining: 150, paidAsOf: '2026-12-08' });
+        expect(bat.balance).toMatchObject({ remaining: 300, known: 2, unknown: 0 });
+    });
+
+    it('shows others the balance as of the HUB file date only', async () => {
+        const body = await (await get()).json();
+        expect(body.finance).toBe(false);
+        expect(body.buyers[0].contracts.find((contract: { id: string }) => contract.id === 'c1').balance)
+            .toMatchObject({ receiptsState: 'hidden', receipts: null, remaining: 180, asOf: '2026-12-01' });
     });
 });

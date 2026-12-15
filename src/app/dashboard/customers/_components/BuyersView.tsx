@@ -18,6 +18,7 @@ import { dashboardMutate } from '@/lib/api/dashboardFetch';
 import { useModuleAccess } from '@/hooks/useModuleAccess';
 import { filterBuyers, type Buyer as BuyerProfile, type BuyerCustomerLink, type BuyerSummary } from '@/lib/customers/buyers';
 import { BuyerContractList } from './BuyerContracts';
+import { BalanceTotalText, balanceTotalNote } from '@/components/contracts/ContractBalanceView';
 
 type Buyer = BuyerProfile & { customers: BuyerCustomerLink[] };
 
@@ -137,6 +138,14 @@ export function BuyersView({ onOpenCustomer }: { onOpenCustomer: (customerId: st
                 : <span><Money value={buyer.totalValue} compact />{buyer.valueMissing > 0 && '+'}</span>,
         },
         {
+            key: 'balance',
+            header: 'Үлдэгдэл',
+            sortable: true,
+            align: 'right',
+            accessor: buyer => (buyer.balance?.known ? buyer.balance.remaining : null),
+            cell: buyer => <BalanceTotalText total={buyer.balance} compact />,
+        },
+        {
             key: 'lastDate',
             header: 'Сүүлийн гэрээ',
             sortable: true,
@@ -243,6 +252,7 @@ export function BuyersView({ onOpenCustomer }: { onOpenCustomer: (customerId: st
                                             ? '—'
                                             : <><Money value={opened.totalValue} />{opened.valueMissing > 0 && '+'}</>}
                                     </Fact>
+                                    <Fact label="Үлдэгдэл"><BalanceTotalText total={opened.balance} /></Fact>
                                     <Fact label="Анхны / сүүлийн гэрээ">{opened.firstDate ?? '—'} / {opened.lastDate ?? '—'}</Fact>
                                     <Fact label="Менежер">{opened.managers.join(', ') || '—'}</Fact>
                                     {multipleProjects && (
@@ -287,6 +297,10 @@ export function BuyersView({ onOpenCustomer }: { onOpenCustomer: (customerId: st
                                 )}
                                 {opened.valueMissing > 0 && opened.valueMissing < opened.units && (
                                     <p className="text-xs text-muted-foreground">{opened.valueMissing} гэрээний үнэ бүртгэгдээгүй тул нийт дүн доод хязгаар («+»).</p>
+                                )}
+
+                                {opened.balance && balanceTotalNote(opened.balance) && (
+                                    <p className="text-xs text-muted-foreground">Үлдэгдэл: {balanceTotalNote(opened.balance)}.</p>
                                 )}
 
                                 <section>

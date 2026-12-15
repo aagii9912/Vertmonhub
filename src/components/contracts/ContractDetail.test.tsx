@@ -25,6 +25,7 @@ vi.mock('@/hooks/useContracts', async (importOriginal) => ({
     // Цуцлах / сэргээх: жинхэнэ hook (PATCH-ийг dashboardFetch-ийн mock-оор шалгана).
     useSetContractStatus: (await importOriginal<typeof import('@/hooks/useContracts')>()).useSetContractStatus,
     useContract: () => ({ ...mocks.contract, refetch: mocks.refetchContract }),
+    useContractBalance: () => ({ data: undefined }),
     usePayments: () => ({ ...mocks.payments, refetch: mocks.refetchPayments }),
     useContractTransfers: () => ({ data: { transfers: [] }, isError: false }),
     useAddPayment: () => ({ mutateAsync: mocks.add, isPending: false }),

@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { withRoute } from '@/lib/api/route';
-import { requireModule } from '@/lib/auth/require-permission';
+import { requireModule, resolvePermissions } from '@/lib/auth/require-permission';
+import { hasFinanceAccess } from '@/lib/finance/access';
 import { getAccessibleShopIds, getUserId } from '@/lib/auth/supabase-auth';
 import { supabaseAdmin } from '@/lib/supabase';
-import { buildBuyers, filterBuyers, summarizeBuyers, type BuyerCustomerLink } from '@/lib/customers/buyers';
-import { loadBuyerData } from '@/lib/customers/buyers-load';
+import { buildBuyers, filterBuyers, summarizeBuyers, withBuyerBalances, type BuyerCustomerLink } from '@/lib/customers/buyers';
+import { loadBuyerBalances, loadBuyerData } from '@/lib/customers/buyers-load';
 import { createBuyerProfiles } from '@/lib/customers/buyer-profiles';
 
 /**
@@ -28,17 +29,21 @@ export const GET = withRoute({ module: 'customers', error: 'Худалдан а�
     if (project && !accessible.has(project)) return NextResponse.json({ error: 'Энэ төсөлд хандах эрхгүй байна' }, { status: 403 });
 
     const db = supabaseAdmin();
-    const [data, shops] = await Promise.all([
+    const [data, shops, permissions] = await Promise.all([
         loadBuyerData(db, shopIds),
         db.from('shops').select('id, name').in('id', shopIds),
+        resolvePermissions(),
     ]);
     if (shops.error) throw new Error(shops.error.message);
     const { rows, unidentified } = data;
+    // Үлдэгдэл: HUB-ийн төлсөн дүнгийн огнооны байдлаар; D-ээс хойших касс тайлангийн орлого зөвхөн санхүүгийн эрхтэйд.
+    const finance = hasFinanceAccess(permissions);
+    const balances = await loadBuyerBalances(db, rows, { withCash: finance });
 
     // CRM харилцагчийн холбоос (РД / утас / нэрээр) — худалдан авагч бүрт.
     const linksByBuyer = new Map<string, BuyerCustomerLink[]>();
     for (const link of data.links) linksByBuyer.set(link.buyerKey, [...(linksByBuyer.get(link.buyerKey) ?? []), link]);
-    const buyers = data.buyers.map(buyer => ({ ...buyer, customers: linksByBuyer.get(buyer.key) ?? [] }));
+    const buyers = withBuyerBalances(data.buyers, balances).map(buyer => ({ ...buyer, customers: linksByBuyer.get(buyer.key) ?? [] }));
     const inProject = filterBuyers(buyers, { shopId: project });
     // Тоон үзүүлэлт хайлтаас үл хамаарна. Төслөөр шүүсэн үед тоо, үл хөдлөх нь зөвхөн тэр төслийн гэрээнээс;
     // «олон төсөлд авсан» нь тэдгээр хүмүүсийн бүх төслийн гэрээнээс.
@@ -51,6 +56,7 @@ export const GET = withRoute({ module: 'customers', error: 'Худалдан а�
         buyers: filterBuyers(inProject, { search: sp.get('search') }),
         summary,
         currentProject: shop.id,
+        finance,
         registrationAvailable: data.registrationAvailable,
         projects: (shops.data ?? []).map(row => ({ id: row.id as string, name: (row.name as string | null) ?? '' }))
             .sort((a, b) => Number(b.id === shop.id) - Number(a.id === shop.id) || a.name.localeCompare(b.name, 'mn')),

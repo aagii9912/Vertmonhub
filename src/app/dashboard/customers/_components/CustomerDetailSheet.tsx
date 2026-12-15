@@ -1,6 +1,7 @@
 'use client';
 
 import { BuyerContractList } from './BuyerContracts';
+import { BalanceTotalText, balanceTotalNote } from '@/components/contracts/ContractBalanceView';
 import type { Buyer } from '@/lib/customers/buyers';
 import {
     User,
@@ -412,6 +413,11 @@ export function CustomerDetailSheet({
                                 {selectedCustomer.purchases.buyer.registration ? ` · РД ${selectedCustomer.purchases.buyer.registration}` : ''}
                                 {selectedCustomer.purchases.by === 'name' ? ' — ижил нэртэй өөр хүн байж болзошгүй' : ''}
                             </p>
+                            {selectedCustomer.purchases.buyer.balance && selectedCustomer.purchases.buyer.balance.known > 0 && (
+                                <p className="mb-2 text-sm text-foreground" title={balanceTotalNote(selectedCustomer.purchases.buyer.balance) ?? undefined}>
+                                    Нийт үлдэгдэл: <BalanceTotalText total={selectedCustomer.purchases.buyer.balance} />
+                                </p>
+                            )}
                             <BuyerContractList contracts={selectedCustomer.purchases.buyer.contracts} />
                         </section>
                     )}

@@ -3,10 +3,11 @@ import { z } from 'zod';
 import { supabaseAdmin } from '@/lib/supabase';
 import { softDeleteCustomer } from '@/lib/services/CustomerOps';
 import { withRoute } from '@/lib/api/route';
-import { requireModule } from '@/lib/auth/require-permission';
+import { requireModule, resolvePermissions } from '@/lib/auth/require-permission';
+import { hasFinanceAccess } from '@/lib/finance/access';
 import { getAccessibleShopIds, getUserId } from '@/lib/auth/supabase-auth';
-import { loadBuyerData } from '@/lib/customers/buyers-load';
-import type { Buyer } from '@/lib/customers/buyers';
+import { loadBuyerBalances, loadBuyerData } from '@/lib/customers/buyers-load';
+import { withBuyerBalances, type Buyer } from '@/lib/customers/buyers';
 
 // Get single customer with full details
 export const GET = withRoute<{ id: string }>({ module: 'customers' }, async ({ shop: authShop, params }) => {
@@ -52,7 +53,12 @@ export const GET = withRoute<{ id: string }>({ module: 'customers' }, async ({ s
         const data = await loadBuyerData(supabase, [...accessible]);
         const link = data.links.find(item => item.customerId === id);
         const buyer = link ? data.buyers.find(item => item.key === link.buyerKey) : undefined;
-        if (link && buyer) purchases = { buyer, by: link.by };
+        if (link && buyer) {
+            // Үлдэгдэл: тулгалтад тэр төслүүдийн бүх гэрээ хэрэгтэй тул зөвхөн энэ хүний гэрээтэй төслүүдийг уншина.
+            const shopIds = new Set(buyer.contracts.map(contract => contract.shopId));
+            const balances = await loadBuyerBalances(supabase, data.rows.filter(row => shopIds.has(row.shop_id)), { withCash: hasFinanceAccess(await resolvePermissions()) });
+            purchases = { buyer: withBuyerBalances([buyer], balances)[0], by: link.by };
+        }
     }
 
     return NextResponse.json({

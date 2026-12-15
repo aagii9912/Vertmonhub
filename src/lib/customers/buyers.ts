@@ -14,6 +14,7 @@
  * Дүн = гэрээний үнэ (`total_price`), мөнгөн орлого биш; үнэгүй гэрээтэй бол доод хязгаар (`valueMissing`).
  */
 import { isBarterChannel } from '@/lib/contracts/barter';
+import { sumBalances, type BalanceTotal, type ContractBalance } from '@/lib/contracts/balance';
 import { contractUnitNumber } from '@/lib/contracts/list-format';
 import { normalizePhone } from '@/lib/utils/phone';
 
@@ -66,6 +67,8 @@ export interface BuyerContract {
     date: string | null;
     manager: string | null;
     barter: boolean;
+    /** Үлдэгдэл (`lib/contracts/balance.ts`) — хариунд л нэмэгдэнэ; null = амьд биш. */
+    balance?: ContractBalance | null;
 }
 
 export interface Buyer {
@@ -90,6 +93,16 @@ export interface Buyer {
     /** Амьд гэрээ төсөл (shop) бүрээр. */
     shops: Array<{ shopId: string; units: number }>;
     contracts: BuyerContract[];
+    /** Амьд гэрээнүүдийн нийт үлдэгдэл (`withBuyerBalances`). */
+    balance?: BalanceTotal | null;
+}
+
+/** Худалдан авагч бүрийн гэрээнд үлдэгдэл, хүнд нийт үлдэгдлийг нэмнэ (юу ч бичихгүй). */
+export function withBuyerBalances<T extends Buyer>(buyers: readonly T[], balances: ReadonlyMap<string, ContractBalance>): T[] {
+    return buyers.map(buyer => {
+        const contracts = buyer.contracts.map(contract => ({ ...contract, balance: balances.get(contract.id) ?? null }));
+        return { ...buyer, contracts, balance: sumBalances(contracts.filter(contract => contract.state === 'live').map(contract => contract.balance)) };
+    });
 }
 
 export interface BuyerSummary {

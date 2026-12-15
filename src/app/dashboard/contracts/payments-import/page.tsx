@@ -68,7 +68,7 @@ const NO_CONTRACT = 'Гэрээгүй';
 const money = (value: number) => value.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const dateTime = (value: string) => new Date(value).toLocaleString('mn-MN', { timeZone: 'Asia/Ulaanbaatar', dateStyle: 'short', timeStyle: 'short' });
 /** Мөнгөн урсгал уншдаг хуудаснууд — хадгалах, буцаахад шинэчилнэ. */
-const READERS = ['contracts', 'director', 'operations-report', 'weekly-sales', 'weekly-manual', 'kpi-report', 'my-stats', 'plan-performance', 'admin-sales-targets', 'cash-reports'];
+const READERS = ['contracts', 'director', 'operations-report', 'weekly-sales', 'weekly-manual', 'kpi-report', 'my-stats', 'plan-performance', 'admin-sales-targets', 'cash-reports', 'customers'];
 const HISTORY_KEY = 'cash-reports';
 
 export default function ContractPaymentsImportPage() {

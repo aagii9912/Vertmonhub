@@ -10,7 +10,7 @@ import { formatMNT, formatMNTShort } from '@/lib/utils/currency';
 import { formatShortDate, formatTime, ubDateStr } from '@/lib/utils/date';
 import { usePageTitle } from '@/lib/navigation/pageTitle';
 import {
-    useContract, useContractTransfers, usePayments, useAddPayment, useUpdatePayment, useSetContractOrderDate, useContractManagerOptions, useSetContractManager, useSetContractBarter,
+    useContract, useContractBalance, useContractTransfers, usePayments, useAddPayment, useUpdatePayment, useSetContractOrderDate, useContractManagerOptions, useSetContractManager, useSetContractBarter,
     type ContractRow, type PaymentRow,
 } from '@/hooks/useContracts';
 import { useDashboardMode } from '@/hooks/useDashboardMode';
@@ -30,6 +30,7 @@ import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { confirmToast } from '@/components/ui/Toast';
 import { EntityAttachments } from '@/components/dashboard/EntityAttachments';
+import { ContractBalanceBreakdown } from '@/components/contracts/ContractBalanceView';
 import { useRegisterAiContext } from '@/lib/ai/context';
 import { useReferralSources, useSetContractReferral } from '@/hooks/useReferralSources';
 import { REFERRAL_FIELD_LABEL, isActiveReferral, referralOptionLabel } from '@/lib/sales/referral-sources';
@@ -57,6 +58,9 @@ export function ContractDetail({ id }: { id: string }) {
     const c = data?.contract;
     usePageTitle(c?.contract_number ? c.contract_number : 'Гэрээ');
     useRegisterAiContext(c ? { type: 'contract', id: c.id, label: c.contract_number || c.unit_label || c.customer_name || 'Гэрээ' } : null);
+    // Үлдэгдэл: HUB-ийн «Бэлэн төлөлт» (+ бартер) ба түүнээс хойших касс тайлан — гэрээнд бичигдэхгүй, уншихад тооцно.
+    const balanceQuery = useContractBalance(id);
+    const hubBalance = balanceQuery.data?.balance;
     const paymentsQuery = usePayments(id);
     const pay = paymentsQuery.data;
     const payments = useMemo(() => (pay?.payments ?? []).slice().sort((a, b) => a.installment_number - b.installment_number), [pay]);
@@ -226,6 +230,12 @@ export function ContractDetail({ id }: { id: string }) {
                             {(c.overdue_days || 0) > 0 && (<><span className="text-status-danger">Хоцролт</span><span className="num text-right font-medium text-status-danger">{c.overdue_days} хоног{c.penalty_amount ? ` · ${formatMNTShort(c.penalty_amount)}` : ''}</span></>)}
                         </div>
                     </Panel>
+
+                    {hubBalance && hubBalance.missing !== 'paid' && (
+                        <Panel title="Үлдэгдэл (ERP + касс)" bodyClassName="p-4">
+                            <ContractBalanceBreakdown balance={hubBalance} finance={!!balanceQuery.data?.finance} />
+                        </Panel>
+                    )}
 
                     {(transfers.length > 0 || transfersFailed) && <HolderHistory transfers={transfers} failed={transfersFailed} />}
 

@@ -1135,13 +1135,15 @@ export interface StoredHubFile { /** Файлын огноо. */ asOf: string; r
  * зөвхөн шинэ гэрээтэй хэсэгчилсэн файл оруулдаг тул сүүлийн файл дангаараа өмнөх гэрээнүүдийн төлөлтийг «мартдаг» байсан.
  * Байр (`төрөл|код`) бүрийн мөрийг тухайн байрыг дурдсан хамгийн шинэ, дүнтэй (`carries`) файлаас авч, файл бүрийг ӨӨРИЙН
  * огноогоор тулгана (`hubRowsByContract`-ын `asOf` дүрэм хэвээр). Дүнгийн баганагүй файл юу ч хэлэхгүй — алгасна.
- * `asOf` = хувь нэмэр оруулсан хамгийн шинэ файл, `oldest` = хамгийн хуучин нь. Дүнтэй файл алга бол null.
+ * `asOf` = хувь нэмэр оруулсан хамгийн шинэ файл, `oldest` = хамгийн хуучин нь, `asOfByContract` = гэрээ бүрийн мөрийг
+ * өгсөн файлын огноо (үлдэгдэлд: тэр өдрөөс хойших касс тайлангийн орлогыг хасна). Дүнтэй файл алга бол null.
  */
 export function latestHubRowsByContract(
     files: readonly StoredHubFile[], contracts: readonly HubPaidContract[], carries: (row: HubPaidRow) => boolean,
-): { asOf: string; oldest: string; byContract: Map<string, HubPaidRow> } | null {
+): { asOf: string; oldest: string; byContract: Map<string, HubPaidRow>; asOfByContract: Map<string, string> } | null {
     const seen = new Set<string>();
     const byContract = new Map<string, HubPaidRow>();
+    const asOfByContract = new Map<string, string>();
     let asOf: string | null = null;
     let oldest: string | null = null;
     for (const file of [...files].sort((a, b) => b.asOf.localeCompare(a.asOf))) {
@@ -1150,11 +1152,15 @@ export function latestHubRowsByContract(
         const fresh = rows.filter(row => { const key = unitKeyOf(row.productType, row.unitLabel); return !!key && !seen.has(key); });
         for (const row of rows) { const key = unitKeyOf(row.productType, row.unitLabel); if (key) seen.add(key); }
         if (!fresh.length) continue;
-        for (const [id, row] of hubRowsByContract(fresh, contracts, file.asOf)) if (!byContract.has(id)) byContract.set(id, row);
+        for (const [id, row] of hubRowsByContract(fresh, contracts, file.asOf)) {
+            if (byContract.has(id)) continue;
+            byContract.set(id, row);
+            asOfByContract.set(id, file.asOf);
+        }
         asOf ??= file.asOf;
         oldest = file.asOf;
     }
-    return asOf && oldest ? { asOf, oldest, byContract } : null;
+    return asOf && oldest ? { asOf, oldest, byContract, asOfByContract } : null;
 }
 
 /**
