@@ -3,7 +3,7 @@
 import React from 'react';
 import { Card, CardContent } from '@/components/ui/Card';
 import { PageHeader } from '@/components/dashboard/PageHeader';
-import { StatsCard } from '@/components/dashboard/StatsCard';
+import { StatBar, StatTile } from '@/components/dashboard/StatBar';
 import { ChartCard } from '@/components/ui/ChartCard';
 import { BarChart } from '@/components/charts/BarChart';
 import { Button } from '@/components/ui/Button';
@@ -51,7 +51,6 @@ export default function BrandPage() {
     return (
         <div>
             <PageHeader
-                eyebrow="Маркетинг"
                 title="Брэнд мониторинг"
                 subtitle="Брэндийн дурдагдал болон сэтгэгдэл"
             />
@@ -64,32 +63,12 @@ export default function BrandPage() {
                 </Alert>
             ) : (
                 <div className="space-y-6">
-                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
-                        <StatsCard
-                            icon={Megaphone}
-                            iconColor="info"
-                            title="Нийт дурдагдал"
-                            value={mentions.length}
-                        />
-                        <StatsCard
-                            icon={ThumbsUp}
-                            iconColor="success"
-                            title="Эерэг"
-                            value={positive}
-                        />
-                        <StatsCard
-                            icon={ThumbsDown}
-                            iconColor="danger"
-                            title="Сөрөг"
-                            value={negative}
-                        />
-                        <StatsCard
-                            icon={Globe}
-                            iconColor="brand"
-                            title="Хүрэлт"
-                            value={totalReach.toLocaleString()}
-                        />
-                    </div>
+                    <StatBar columns={4} className="mb-0">
+                        <StatTile emphasis label="Нийт дурдагдал" value={mentions.length} />
+                        <StatTile label="Эерэг" value={positive} />
+                        <StatTile label="Сөрөг" value={<span className={negative > 0 ? 'text-status-danger' : undefined}>{negative}</span>} />
+                        <StatTile label="Хүрэлт" value={totalReach.toLocaleString()} />
+                    </StatBar>
 
                     {/* Sentiment distribution */}
                     {mentions.length > 0 && (
@@ -108,6 +87,7 @@ export default function BrandPage() {
                                 ]}
                                 horizontal
                                 stacked
+                                tone="mono"
                                 valueFormatter={(v) => v.toLocaleString()}
                             />
                         </ChartCard>

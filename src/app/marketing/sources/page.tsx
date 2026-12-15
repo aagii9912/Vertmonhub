@@ -13,7 +13,7 @@ import { useDashboardQuery } from '@/hooks/useDashboardQuery';
 import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
 import { FormField } from '@/components/ui/FormField';
-import { StatsCard } from '@/components/dashboard/StatsCard';
+import { StatBar, StatTile } from '@/components/dashboard/StatBar';
 import { Spinner } from '@/components/ui/Spinner';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/Alert';
@@ -302,7 +302,6 @@ export default function SourcesPage() {
     return (
         <div>
             <PageHeader
-                eyebrow="Маркетинг"
                 title="Маркетингийн сувгууд"
                 subtitle="Сурталчилгааны сувгууд, гэрээнүүд болон хугацааны хяналт (билборд, радио...)"
                 primaryAction={
@@ -332,12 +331,12 @@ export default function SourcesPage() {
                 </Alert>
             ) : (
                 <>
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-                        <StatsCard title="Нийт суваг" value={channels.length} icon={Layers} iconColor="brand" />
-                        <StatsCard title="Идэвхтэй" value={activeChannels} icon={CheckCircle2} iconColor="success" />
-                        <StatsCard title="Идэвхтэй төсөв" value={formatMNTShort(totalBudget)} icon={Wallet} iconColor="info" />
-                        <StatsCard title="30 хоногт дуусах гэрээ" value={endingSoon} icon={CalendarClock} iconColor={endingSoon > 0 ? 'warning' : 'success'} />
-                    </div>
+                    <StatBar columns={4} className="mb-6">
+                        <StatTile label="Нийт суваг" value={channels.length} />
+                        <StatTile label="Идэвхтэй" value={activeChannels} />
+                        <StatTile emphasis label="Идэвхтэй төсөв" value={formatMNTShort(totalBudget)} />
+                        <StatTile label="30 хоногт дуусах гэрээ" value={<span className={endingSoon > 0 ? 'text-status-pending' : undefined}>{endingSoon}</span>} />
+                    </StatBar>
 
                     {/* Гэрээний хугацааны таймлайн — билборд/радио зэрэг төлбөртэй сувгийг мартахгүй */}
                     {timelineContracts.length > 0 && (
@@ -349,7 +348,7 @@ export default function SourcesPage() {
                                 </CardTitle>
                             </CardHeader>
                             <CardContent className="space-y-3">
-                                <div className="grid grid-cols-12 text-[10px] text-muted-foreground">
+                                <div className="grid grid-cols-12 text-2xs text-muted-foreground">
                                     {Array.from({ length: 12 }, (_, i) => (
                                         <span key={i} className="text-center">{i + 1}с</span>
                                     ))}

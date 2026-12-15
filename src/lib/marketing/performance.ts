@@ -3,9 +3,9 @@ import { ubDateStr } from '@/lib/utils/date';
 import { hasRealContractFields } from '@/lib/leads/contracts';
 
 export const MARKETING_CHANNELS = {
-    meta_ads: 'Meta Ads', google_ads: 'Google Ads', organic: 'Website / Organic',
+    meta_ads: 'Meta Ads', google_ads: 'Google Ads', organic: 'Вэбсайт / органик',
     facebook: 'Facebook', instagram: 'Instagram', youtube: 'YouTube', tiktok: 'TikTok',
-    email: 'Email / Newsletter', event: 'Event / Open Day', content: 'Content / Video / PR', other: 'Бусад',
+    email: 'Имэйл товхимол', event: 'Өдөрлөг / нээлттэй өдөр', content: 'Контент / видео / PR', other: 'Бусад',
 } as const;
 export type MarketingChannel = keyof typeof MARKETING_CHANNELS;
 export const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(v => {

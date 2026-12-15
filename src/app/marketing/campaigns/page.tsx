@@ -8,7 +8,7 @@ import { useDashboardQuery } from '@/hooks/useDashboardQuery';
 import { PageHeader } from '@/components/dashboard/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { StatsCard } from '@/components/dashboard/StatsCard';
+import { StatBar, StatTile } from '@/components/dashboard/StatBar';
 import { Spinner } from '@/components/ui/Spinner';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/Alert';
 import {
@@ -160,7 +160,6 @@ export default function CampaignsPage() {
     return (
         <div>
             <PageHeader
-                eyebrow="Маркетинг"
                 title="Кампанит ажил"
                 subtitle="Маркетингийн кампанит ажлууд"
                 secondaryActions={
@@ -192,16 +191,11 @@ export default function CampaignsPage() {
             ) : (
                 <>
                     {/* Stats */}
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-                        <StatsCard title="Нийт кампани" value={campaigns.length} icon={Megaphone} iconColor="info" />
-                        <StatsCard title="Идэвхтэй" value={activeCampaigns} icon={Play} iconColor="success" />
-                        <StatsCard
-                            title="Нийт зарцуулалт"
-                            value={<Money value={totalSpend} compact />}
-                            icon={DollarSign}
-                            iconColor="brand"
-                        />
-                    </div>
+                    <StatBar columns={3} className="mb-6">
+                        <StatTile label="Нийт кампанит ажил" value={campaigns.length} />
+                        <StatTile label="Идэвхтэй" value={activeCampaigns} />
+                        <StatTile emphasis label="Нийт зарцуулалт" value={<Money value={totalSpend} compact />} />
+                    </StatBar>
 
                     {/* Campaigns Table */}
                     <DataTable

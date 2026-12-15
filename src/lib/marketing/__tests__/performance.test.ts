@@ -182,7 +182,7 @@ describe('marketing performance business rules', () => {
         const workbook = await exportMarketingPerformance(r);
         const rows = await readSheetRows(workbook, 'Сувгаар харьцаа');
         expect(rows.reduce((sum, row) => sum + Number(row.Lead), 0)).toBe(r.totals.leads);
-        expect(rows.find(t => t['Суваг'] === 'Event / Open Day')).toMatchObject({ Lead: 0, 'Зарцуулалт (₮)': 120, 'Зардлын төлөв': 'Бүртгэсэн зардал' });
+        expect(rows.find(t => t['Суваг'] === 'Өдөрлөг / нээлттэй өдөр')).toMatchObject({ Lead: 0, 'Зарцуулалт (₮)': 120, 'Зардлын төлөв': 'Бүртгэсэн зардал' });
         const team = await readSheetRows(workbook, 'Багийн гүйцэтгэл');
         expect(team.find(t => t['Менежер'] === 'Номин')).toMatchObject({ 'Зөрүү (₮)': 20, 'Нэг лидийн зардал (₮)': 40, 'Нэг шилжүүлэлтийн зардал (₮)': 120, 'Нэг гэрээтэй лидийн зардал (₮)': 120 });
         const projects = await readSheetRows(workbook, 'Төсөл бүрийн гүйцэтгэл');

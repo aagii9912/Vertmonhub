@@ -39,12 +39,12 @@ export function allocateAnnualBudget(amount: number): Array<{ month: number; amo
 /** Зарцуулалтын гар бүртгэлийн канон сувгууд + монгол нэрс. */
 export const SPEND_CHANNELS: Record<string, string> = {
     meta_ads: 'Meta Ads',
-    organic: 'Website / Organic',
+    organic: 'Вэбсайт / органик',
     facebook: 'Facebook',
     instagram: 'Instagram',
     youtube: 'YouTube',
     tiktok: 'TikTok',
-    email: 'Email / Newsletter',
+    email: 'Имэйл товхимол',
     facebook_ads: 'Facebook Ads',
     google_ads: 'Google Ads',
     board: 'Билборд / Самбар',

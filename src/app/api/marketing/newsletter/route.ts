@@ -86,7 +86,7 @@ export async function POST(req: NextRequest) {
             if (saved.error) return dbError();
             return NextResponse.json({ connected: true });
         }
-        if (!settings.data?.segment_id) return NextResponse.json({ error: 'Эхлээд Newsletter холболтыг үүсгэнэ үү' }, { status: 409 });
+        if (!settings.data?.segment_id) return NextResponse.json({ error: 'Эхлээд товхимлын холболтыг үүсгэнэ үү' }, { status: 409 });
         const segmentId = settings.data.segment_id;
         if (input.action === 'subscribe') {
             const existing = await resend.contacts.get(input.email);

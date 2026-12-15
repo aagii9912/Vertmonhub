@@ -220,7 +220,7 @@ describe('campaigns', () => {
         mocks.json.mockResolvedValueOnce({ rows: [] });
         fireEvent.click(within(alert).getByRole('button', { name: 'Дахин оролдох' }));
         await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
-        expect(screen.getByText('Нийт кампани')).toBeInTheDocument();
+        expect(screen.getByText('Нийт кампанит ажил')).toBeInTheDocument();
 
         mocks.mutate.mockResolvedValueOnce({ row: {} });
         mocks.json.mockResolvedValueOnce({ rows: [{ id: 'k1', name: 'Намрын урамшуулал', type: 'social', status: 'draft', budget: 0, spend: 0, start_date: '2026-10-01', end_date: null, metrics: {} }] });

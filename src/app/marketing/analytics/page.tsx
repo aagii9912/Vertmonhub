@@ -4,7 +4,7 @@ import React from 'react';
 import { useDashboardQuery } from '@/hooks/useDashboardQuery';
 import { Card, CardContent } from '@/components/ui/Card';
 import { PageHeader } from '@/components/dashboard/PageHeader';
-import { StatsCard } from '@/components/dashboard/StatsCard';
+import { StatBar, StatTile } from '@/components/dashboard/StatBar';
 import { ChartCard } from '@/components/ui/ChartCard';
 import { BarChart } from '@/components/charts/BarChart';
 import { Button } from '@/components/ui/Button';
@@ -79,7 +79,6 @@ export default function AnalyticsPage() {
     return (
         <div>
             <PageHeader
-                eyebrow="Маркетинг"
                 title="Вэб аналитик"
                 subtitle="Вэбсайтын хандалтын статистик"
             />
@@ -92,32 +91,12 @@ export default function AnalyticsPage() {
                 </Alert>
             ) : (
                 <div className="space-y-6">
-                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
-                        <StatsCard
-                            icon={Eye}
-                            iconColor="info"
-                            title="Нийт зочид"
-                            value={totalVisitors.toLocaleString()}
-                        />
-                        <StatsCard
-                            icon={Globe}
-                            iconColor="success"
-                            title="Хуудас үзэлт"
-                            value={totalPageViews.toLocaleString()}
-                        />
-                        <StatsCard
-                            icon={ArrowUpRight}
-                            iconColor="warning"
-                            title="Буцах хувь"
-                            value={`${avgBounce.toFixed(1)}%`}
-                        />
-                        <StatsCard
-                            icon={Clock}
-                            iconColor="brand"
-                            title="Дундаж хугацаа"
-                            value={`${Math.floor(avgTime / 60)}:${String(avgTime % 60).padStart(2, '0')}`}
-                        />
-                    </div>
+                    <StatBar columns={4} className="mb-0">
+                        <StatTile emphasis label="Нийт зочид" value={totalVisitors.toLocaleString()} />
+                        <StatTile label="Хуудас үзэлт" value={totalPageViews.toLocaleString()} />
+                        <StatTile label="Буцах хувь" value={`${avgBounce.toFixed(1)}%`} />
+                        <StatTile label="Дундаж хугацаа" value={`${Math.floor(avgTime / 60)}:${String(avgTime % 60).padStart(2, '0')}`} />
+                    </StatBar>
 
                     {data.length === 0 ? (
                         <EmptyState
@@ -158,7 +137,6 @@ export default function AnalyticsPage() {
                                             xKey="source"
                                             series={[{ key: 'visitors', name: 'Зочид' }]}
                                             horizontal
-                                            colorByPoint
                                             valueFormatter={(v) => v.toLocaleString()}
                                         />
                                     </ChartCard>

@@ -8,7 +8,7 @@ import { useDashboardQuery } from '@/hooks/useDashboardQuery';
 import { PageHeader } from '@/components/dashboard/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { StatsCard } from '@/components/dashboard/StatsCard';
+import { StatBar, StatTile } from '@/components/dashboard/StatBar';
 import { Spinner } from '@/components/ui/Spinner';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/Alert';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/Tabs';
@@ -116,7 +116,7 @@ export default function MessagingPage() {
         },
         {
             key: 'clicked',
-            header: 'Click',
+            header: 'Дарсан',
             align: 'right',
             sortable: true,
             accessor: (c) => c.clicked,
@@ -133,7 +133,6 @@ export default function MessagingPage() {
     return (
         <div>
             <PageHeader
-                eyebrow="Маркетинг"
                 title="Мессеж маркетинг"
                 subtitle="Имэйл болон SMS кампанит ажлууд"
                 primaryAction={
@@ -167,12 +166,12 @@ export default function MessagingPage() {
             ) : (
                 <>
                     {/* Stats */}
-                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-                        <StatsCard title="Илгээсэн" value={totalSent.toLocaleString()} icon={Send} iconColor="info" />
-                        <StatsCard title="Хүргэсэн" value={totalDelivered.toLocaleString()} icon={MousePointer} iconColor="success" />
-                        <StatsCard title="Нээсэн хувь" value={`${openRate.toFixed(1)}%`} icon={Eye} iconColor="brand" />
-                        <StatsCard title="Click хувь" value={`${clickRate.toFixed(1)}%`} icon={MousePointer} iconColor="warning" />
-                    </div>
+                    <StatBar columns={4} className="mb-6">
+                        <StatTile label="Илгээсэн" value={totalSent.toLocaleString()} />
+                        <StatTile label="Хүргэсэн" value={totalDelivered.toLocaleString()} />
+                        <StatTile emphasis label="Нээсэн хувь" value={`${openRate.toFixed(1)}%`} />
+                        <StatTile label="Дарсан хувь" value={`${clickRate.toFixed(1)}%`} />
+                    </StatBar>
 
                     {/* Campaigns Table */}
                     {isLoading || isPlaceholderData ? (
