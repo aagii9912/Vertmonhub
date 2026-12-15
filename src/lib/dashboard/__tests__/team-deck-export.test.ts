@@ -105,6 +105,22 @@ describe('exportTeamDeck (browser export)', () => {
         expect((await slideTexts(blobs[1])).layouts).not.toContain('<p:pic>');
     });
 
+    it('«glass» look loads only the two 3D renders of the image set', async () => {
+        const requested: string[] = [];
+        vi.mocked(fetch).mockImplementation(async input => {
+            const url = String(input);
+            requested.push(url);
+            if (url.startsWith('/report-backgrounds/elysium/')) return picture();
+            return json({ error: 'Түр боломжгүй' }, 503);
+        });
+        const result = await exportTeamDeck({ projectName: 'Elysium Residence', meetingDate, range, slides: [], look: 'glass' });
+        expect(result.failedImages).toBe(0);
+        expect(requested.filter(url => url.startsWith('/report-backgrounds/')).sort()).toEqual(['/report-backgrounds/elysium/3d-court.png', '/report-backgrounds/elysium/3d-hero.png']);
+        const { text, layouts } = await slideTexts(blobs[0]);
+        expect(layouts.match(/Төслийн 3D загвар/g)).toHaveLength(2);
+        expect(text[0]).toBe('Elysium Residence 2026 оны 10.14-10.20 хүртэлх тайлан');
+    });
+
     it('marks the month contracts and floor maps unavailable when the page could not load the weekly report', async () => {
         vi.mocked(fetch).mockImplementation(async input => {
             const url = String(input);

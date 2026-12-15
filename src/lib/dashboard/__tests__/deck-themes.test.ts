@@ -26,5 +26,11 @@ describe('deck image sets', () => {
             expect([...bytes.subarray(0, 3)], url).toEqual([0xff, 0xd8, 0xff]);
             expect(bytes.length, url).toBeLessThan(400_000);
         }
+        // «glass» загварын 3D зураг: тунгалаг дэвсгэртэй PNG (ed3d-ийн 3D загвараас).
+        for (const file of [theme.hero3d!.cover, theme.hero3d!.closing]) {
+            const bytes = readFileSync(join(process.cwd(), 'public', deckThemeUrl(theme, file)));
+            expect([...bytes.subarray(0, 4)], file).toEqual([0x89, 0x50, 0x4e, 0x47]);
+            expect(bytes.length, file).toBeLessThan(400_000);
+        }
     });
 });

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import JSZip from 'jszip';
 import PptxGenJS from 'pptxgenjs';
 import { SaxesParser } from 'saxes';
-import { buildTeamDeck, planBlocks, teamDeckPeriod, wholePct, type TeamDeckInput } from '../team-deck';
+import { buildTeamDeck, planBlocks, TEAM_DECK_NAV, teamDeckPeriod, wholePct, type TeamDeckInput } from '../team-deck';
 import { BOTTOM, weeklyDeckFileName, type DeckImage } from '../weekly-deck';
 import { EMPTY_REPORT_BRANDING, hasReportBranding } from '../report-branding';
 import { buildSalesActivity } from '../sales-activity';
@@ -495,6 +495,46 @@ describe('team-format Wednesday deck (.pptx)', () => {
         expect(late.notes[late.text.indexOf(slide)]).toContain('Ярилцаж буй гэрээний жагсаалт түүхгүй: хурлын өдрийн (2026.10.21) биш, татсан өдрийн (2026.10.23) төлөв, үнээр');
         const empty = await render(teamInput({ negotiations: { ...negotiations(true), asOf: '2026-10-23' } }));
         expect(at(empty.text, 'ЯРИГДАЖ БУЙ ГЭРЭЭНИЙ ДЭЛГЭРЭНГҮЙ')).toContain('хурлын (2026.10.21) дараа татсан');
+    });
+
+    it('«glass» look: the same slides, order and text as the default look — dark canvas, section nav and the 3D hero in the masters', async () => {
+        const shot = (n: number): DeckImage => ({ data: PNG, width: 1500 + n, height: 760 });
+        const band = await render(teamInput());
+        const glass = await render(teamInput({ look: 'glass', backgrounds: { cover: null, closing: null, content: [], hero: { cover: shot(1), closing: shot(2) } } }));
+        await validXml(glass.zip);
+        // Дараалал алдагдахгүй: слайдын тоо, слайд бүрийн бичвэр, тэмдэглэл яг ижил.
+        expect(glass.text).toEqual(band.text);
+        expect(glass.notes).toEqual(band.notes);
+        const layouts = await Promise.all(Object.keys(glass.zip.files).filter(name => /slideLayout\d+\.xml$/.test(name)).map(name => glass.zip.file(name)!.async('string')));
+        const texts = (layout: string) => [...layout.matchAll(/<a:t>([^<]*)<\/a:t>/g)].map(match => match[1]);
+        const sections = layouts.filter(layout => TEAM_DECK_NAV.every(label => texts(layout).includes(label)));
+        // Хэсэг бүрд нэг мастер: бараан дэвсгэр, хэсгийн цэс (идэвхтэй нь алтлаг шошго), ард нь хэсгийн нэр аварга бүдэг бичвэрээр.
+        expect(sections.length).toBe(8);
+        for (const layout of sections) {
+            expect(layout).toContain('<a:srgbClr val="070E26"/>');
+            expect(layout.match(/prst="roundRect"/g)).toHaveLength(1);
+            expect(TEAM_DECK_NAV.map(label => label.toUpperCase()).filter(label => texts(layout).includes(label))).toHaveLength(1);
+        }
+        expect(new Set(sections.map(layout => TEAM_DECK_NAV.find(label => texts(layout).includes(label.toUpperCase())))).size).toBe(8);
+        // Слайд → мастер: гэрээ, төлөвлөгөө, давхрын зураглал тус тусын хэсэгт.
+        const active = async (needle: string) => {
+            const index = glass.text.findIndex(slide => slide.includes(needle));
+            const rel = (await glass.zip.file(`ppt/slides/_rels/slide${index + 1}.xml.rels`)!.async('string')).match(/slideLayouts\/(slideLayout\d+)\.xml/)![1];
+            const layout = await glass.zip.file(`ppt/slideLayouts/${rel}.xml`)!.async('string');
+            return TEAM_DECK_NAV.find(label => texts(layout).includes(label.toUpperCase()));
+        };
+        expect(await Promise.all(['САР ЗАХИАЛГЫН ГЭРЭЭНИЙ', 'Б1 БЛОК', 'ТООН МЭДЭЭЛЭЛ', 'НИЙТ УУЛЗАЛТЫН', 'ДАВХРЫН ЗУРАГЛАЛ'].map(active))).toEqual(['Гэрээ', 'Төлөвлөгөө', 'Идэвх', 'Уулзалт', 'Зураглал']);
+        // Бие бараан палитраар: цайвар бичвэр, шилэн карт (тунгалаг цагаан), хүснэгтийн толгой хөх.
+        const planSlide = glass.xml[glass.text.findIndex(slide => slide.includes('Б1 БЛОК'))];
+        expect(planSlide).toContain('<a:srgbClr val="FFFFFF"><a:alpha val="7000"/>');
+        expect(planSlide).not.toContain('<a:srgbClr val="12151C"/>');
+        expect(glass.xml.join(' ')).toContain('<a:srgbClr val="1A2857"/>');
+        // 3D зураг нүүр, төгсгөлийн мастерт (гэрэлтэлтийн PNG-тэй хамт).
+        const heroes = layouts.filter(layout => layout.includes('Төслийн 3D загвар'));
+        expect(heroes).toHaveLength(2);
+        // Дараагийн илтгэл анхдагч загвараар: палитр буцна (цагаан бие, хар бичвэр).
+        const again = await render(teamInput());
+        expect(again.xml).toEqual(band.xml);
     });
 
     it('uses the branding footer, cover image and logo; falls back to the project name and «ВЕРТМОН ПРОПЕРТИС»', async () => {

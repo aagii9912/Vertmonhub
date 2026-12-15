@@ -13,6 +13,8 @@ export interface DeckTheme {
     cover: string;
     closing: string;
     content: readonly string[];
+    /** «glass» загварын тунгалаг дэвсгэртэй 3D зураг (нүүр, төгсгөл) — төслийн 3D загвараас рендерлэсэн PNG. */
+    hero3d?: { cover: string; closing: string };
 }
 
 const THEMES: readonly { match: RegExp; theme: DeckTheme }[] = [
@@ -21,6 +23,8 @@ const THEMES: readonly { match: RegExp; theme: DeckTheme }[] = [
         theme: {
             key: 'elysium', cover: 'towers-dusk.jpg', closing: 'towers-dusk.jpg',
             content: ['towers-winter.jpg', 'podium.jpg', 'elevation.jpg', 'canal.jpg', 'garden-path.jpg', 'towers-low.jpg', 'courtyard.jpg', 'masterplan.jpg'],
+            // `ed3d` репогийн `public/models/exterior/elysium.glb`-ийг three.js-ээр рендерлэсэн (цамхгуудын орчмыг тайрсан).
+            hero3d: { cover: '3d-hero.png', closing: '3d-court.png' },
         },
     },
 ];

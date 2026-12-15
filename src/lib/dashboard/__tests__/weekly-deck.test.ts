@@ -325,6 +325,34 @@ describe('weekly meeting deck (.pptx)', () => {
         expect(plain.xml[2]).toMatch(/<a:srgbClr val="FFFFFF"\/><\/a:solidFill>[\s\S]*?<a:t>Борлуулалтын тойм<\/a:t>/);
     });
 
+    it('«glass» look: sales and marketing decks keep every slide, its order and text; the nav names the sections in deck order', async () => {
+        for (const kind of ['sales', 'marketing'] as const) {
+            const band = await render(input({ kind }));
+            const glass = await render(input({ kind, look: 'glass' }));
+            await validXml(glass.zip);
+            expect(glass.text).toEqual(band.text);
+            const layouts = await Promise.all(Object.keys(glass.zip.files).filter(name => /slideLayout\d+\.xml$/.test(name)).map(name => glass.zip.file(name)!.async('string')));
+            const nav = kind === 'sales' ? ['Хэлэлцэх', 'Тойм', 'Гэрээ', 'Үлдэгдэл', 'Лид', 'Нэмэлт', 'Явц'] : ['Хэлэлцэх', 'Контент', 'Facebook', 'Instagram', 'Нэмэлт', 'Зар', 'Төсөв', 'Төлөвлөгөө', 'Явц'];
+            const texts = (layout: string) => [...layout.matchAll(/<a:t>([^<]*)<\/a:t>/g)].map(match => match[1]);
+            const sections = layouts.filter(layout => nav.every(label => texts(layout).includes(label)));
+            expect(sections.length).toBeGreaterThanOrEqual(4);
+            // Слайдын дарааллаар идэвхтэй хэсэг цэсийн дарааллаас ухрахгүй.
+            const order: number[] = [];
+            for (let index = 1; index < glass.xml.length - 1; index++) {
+                const rel = (await glass.zip.file(`ppt/slides/_rels/slide${index + 1}.xml.rels`)!.async('string')).match(/slideLayouts\/(slideLayout\d+)\.xml/)![1];
+                const layout = await glass.zip.file(`ppt/slideLayouts/${rel}.xml`)!.async('string');
+                const at = nav.findIndex(label => texts(layout).includes(label.toUpperCase()));
+                if (at >= 0) order.push(at);
+            }
+            expect(order.length).toBeGreaterThan(3);
+            expect(order).toEqual([...order].sort((a, b) => a - b));
+            expect(glass.xml[1]).not.toContain('<a:srgbClr val="12151C"/>');
+        }
+        // Палитр буцна.
+        const plain = await render(input());
+        expect(plain.xml.join(' ')).toContain('<a:srgbClr val="12151C"/>');
+    });
+
     it('sales deck: a period chosen on the meeting page is named «хугацаа», not «7 хоног», and compared with the previous period of the same length', async () => {
         const period = { from: '2026-09-30', to: '2026-10-13' };
         const sales = { ...weeklySales(), ...buildWeeklySales({ range: period, sales: { info: { date: range.to, source: 'Elysium гэрээ' }, rows: [sale('EL-1|Б1-1', {})] }, previousSales: null, crmContracts: null, inventory: null, monthTarget: null }) };

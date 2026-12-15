@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { inflateSync, crc32 } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { gradientPng, gradientPngBytes } from '../deck-gradient';
+import { glowPng, gradientPng, gradientPngBytes } from '../deck-gradient';
 
 /** PNG-ийн хэсгүүд: [төрөл, өгөгдөл]; CRC бүрийг шалгана. */
 function chunks(bytes: Buffer): Array<[string, Buffer]> {
@@ -39,5 +39,19 @@ describe('deck gradient overlay (PNG without a canvas)', () => {
         expect(alphas).toEqual([245, 207, 122, 38, 0]);
         // Ижил хүсэлт ижил мөр (нэг зураг файлд нэг удаа).
         expect(gradientPng('0E1A3A', 0.96, 0, 'x', 5)).toBe(data);
+    });
+
+    it('paints soft glow spots on a transparent canvas for the dark look', () => {
+        const data = glowPng([{ x: 0.25, y: 0.5, r: 0.3, hex: '2D5FDD', alpha: 0.5 }], 8, 4);
+        const [ihdr, idat] = chunks(Buffer.from(data.split(',')[1], 'base64'));
+        expect([ihdr[1].readUInt32BE(0), ihdr[1].readUInt32BE(4)]).toEqual([8, 4]);
+        const raw = [...inflateSync(idat[1])];
+        expect(raw).toHaveLength(4 * (1 + 8 * 4));
+        const pixel = (x: number, y: number) => raw.slice(y * 33 + 1 + x * 4, y * 33 + 5 + x * 4);
+        // Толбын төвд хөх, хагас тунгалаг; холын буланд бүрэн тунгалаг.
+        const centre = pixel(1, 1);
+        expect(centre.slice(0, 3)).toEqual([0x2d, 0x5f, 0xdd]);
+        expect(centre[3]).toBeGreaterThan(80);
+        expect(pixel(7, 0)[3]).toBe(0);
     });
 });

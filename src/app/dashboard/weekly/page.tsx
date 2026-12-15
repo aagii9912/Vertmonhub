@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Suspense, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { userCanWrite, userCanDelete } from '@/lib/rbac';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -40,6 +40,18 @@ import { contentPlanWindow, useContentPlan, WeeklyContentPlan } from '@/componen
 import { WEEKLY_SLIDE_PART_MODULE, type WeeklySlidePart } from '@/lib/dashboard/weekly-slides';
 import { summarizeContentPlan } from '@/lib/marketing/content-plan';
 import type { WeeklyDeckFileKind } from '@/lib/dashboard/weekly-deck';
+import { DECK_LOOK_LABEL, DECK_LOOK_STORAGE_KEY, DECK_LOOKS, isDeckLook, type DeckLook } from '@/lib/dashboard/deck-look';
+
+const DECK_LOOK_EVENT = 'vertmonhub:deck-look';
+const readDeckLook = (): DeckLook => {
+    const saved = window.localStorage.getItem(DECK_LOOK_STORAGE_KEY);
+    return isDeckLook(saved) ? saved : 'band';
+};
+function subscribeDeckLook(notify: () => void) {
+    window.addEventListener('storage', notify);
+    window.addEventListener(DECK_LOOK_EVENT, notify);
+    return () => { window.removeEventListener('storage', notify); window.removeEventListener(DECK_LOOK_EVENT, notify); };
+}
 import { undatedContractsHint, undatedContractsShort } from '@/lib/dashboard/contract-dates';
 import { weeklyContractAmount, weeklyContractCount } from '@/lib/dashboard/weekly-mark';
 import { weeklyFilesStatus } from '@/lib/dashboard/weekly-files';
@@ -112,6 +124,12 @@ function WeeklyReview({ initial }: { initial: Initial }) {
     const canImportHub = canImportErp && can('contracts') && mode?.isManager === false;
     const canImportCash = userCanWrite(user, 'contracts') && can('finance') && mode?.isManager === false;
     const [exporting, setExporting] = useState<WeeklyDeckFileKind | null>(null);
+    // Слайдын загвар (цайвар / шөнө) — сүүлд сонгосныг хөтөч санана (localStorage; серверт анхдагч «цайвар»).
+    const deckLook = useSyncExternalStore(subscribeDeckLook, readDeckLook, () => 'band' as DeckLook);
+    const chooseDeckLook = (next: DeckLook) => {
+        window.localStorage.setItem(DECK_LOOK_STORAGE_KEY, next);
+        window.dispatchEvent(new Event(DECK_LOOK_EVENT));
+    };
     const params = new URLSearchParams(range);
     const salesQuery = useQuery<OperationsReport>({
         queryKey: ['operations-report', shop?.id, range.from, range.to, user?.id, can('finance')],
@@ -193,13 +211,13 @@ function WeeklyReview({ initial }: { initial: Initial }) {
             // Маркетингийн илтгэл хурлын 7 хоногоор; борлуулалтын хоёр илтгэл сонгосон тайлант хугацаагаар.
             const marketingDeck = kind === 'marketing';
             const result = kind === 'sales-team'
-                ? await exportTeamDeck({ projectName, meetingDate, range, weeklySales, weeklySalesError: weeklySalesQuery.error?.message, slides })
+                ? await exportTeamDeck({ projectName, meetingDate, range, weeklySales, weeklySalesError: weeklySalesQuery.error?.message, slides, look: deckLook })
                 : await exportWeeklyDeck({
                     kind, projectName, meetingDate,
                     range: marketingDeck ? meetingWeek : range, previousRange: marketingDeck ? previousMeetingWeek : previousRange,
                     discussion: discussionItems.map(({ title, detail, part }) => ({ title, detail, part })), notices,
                     sales, previousSales, weeklySales, marketing: marketingDeck ? marketingWeek : marketing, contentPlan, updates: updates?.updates,
-                    slides, canReports: can('reports'), canMarketing: can('marketing-roi'),
+                    slides, canReports: can('reports'), canMarketing: can('marketing-roi'), look: deckLook,
                 });
             const label = kind === 'marketing' ? 'Маркетингийн' : kind === 'sales-team' ? 'Борлуулалтын албаны загварын' : 'Борлуулалтын';
             const problems = [
@@ -308,6 +326,13 @@ function WeeklyReview({ initial }: { initial: Initial }) {
         <p className="mt-1 whitespace-pre-wrap break-words text-fg-2">{item.detail}</p>
     </li>)}</ul> : <p className="text-sm text-muted-foreground">Хадгалсан мэдээллээс хэлэлцэх асуудал илрээгүй.</p>;
     const slideButton = (kind: WeeklyDeckFileKind, label: string) => <Button key={kind} disabled={!exportable || !!exporting} isLoading={exporting === kind} onClick={() => void downloadSlides(kind)}>{exporting !== kind && <Presentation />}{label}</Button>;
+    const lookPicker = <div role="group" aria-label="Слайдын загвар" className="flex items-center gap-2">
+        <span className="text-xs text-muted-foreground">Слайдын загвар</span>
+        <div className="flex rounded-lg bg-surface-2 p-1">
+            {DECK_LOOKS.map(item => <button key={item} type="button" aria-pressed={item === deckLook} disabled={!!exporting} onClick={() => chooseDeckLook(item)}
+                className={cn('min-h-8 rounded-md px-3 text-xs font-medium transition-colors focus-ring', item === deckLook ? 'bg-surface text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>{DECK_LOOK_LABEL[item]}</button>)}
+        </div>
+    </div>;
     const assistantButton = can('ai-assistant') && <button type="button" disabled={!exportable} onClick={() => openAiPanel(`Доорх хурлын тайлангаас 3 гол дүгнэлт, хэлэлцэх асуудал, дараагийн 7 хоногийн алхмыг бэлд. Байхгүй тоог бүү таамагла. Хадгалах эсвэл илгээх үйлдэл бүү хий.\n\n${text}`)} className="flex w-full items-start gap-3 rounded-2xl bg-surface-2 p-5 text-left transition-colors hover:bg-surface-3 disabled:opacity-50 focus-ring"><Sparkles className="mt-0.5 size-5 shrink-0" /><span><span className="block text-sm font-medium">AI-аар дүгнэлт бэлдэх</span><span className="mt-1 block text-xs leading-relaxed text-muted-foreground">Энэ тайлан дээр үндэслэн хурлын ярих зүйлээ цэгцлээрэй.</span></span><ArrowUpRight className="ml-auto size-4 shrink-0" /></button>;
     const addTaskButton = <button type="button" disabled={!canWrite} onClick={() => openQuickCreate('task')} className="flex min-h-11 w-full items-center gap-2 px-2 text-sm text-fg-2 hover:text-foreground disabled:opacity-50 focus-ring"><Plus className="size-4" />Хурлаас гарсан ажил нэмэх</button>;
 
@@ -337,6 +362,7 @@ function WeeklyReview({ initial }: { initial: Initial }) {
                 <div className="space-y-3 rounded-2xl border border-border p-5">
                     <h3 className="text-sm font-semibold">{part ? 'Слайд татах' : 'Тайлан хуулах'}</h3>
                     <p className="text-xs leading-relaxed text-muted-foreground">{loading ? 'Мэдээлэл ачаалж байна…' : dirty ? 'Хадгалаагүй шинэчлэл байна. «Миний шинэчлэл» алхамд хадгална уу.' : part ? 'Өмнөх алхмуудын мэдээллээр .pptx файл үүснэ. Засвар оруулсан бол эхлээд «Шинэчлэх» дарна.' : 'Хурлын тайланг текстээр хуулж мессеж, имэйлд буулгана.'}</p>
+                    {part && lookPicker}
                     <div className="flex flex-wrap gap-2">
                         {part === 'sales' && [slideButton('sales', 'Борлуулалтын слайд'), slideButton('sales-team', 'Борлуулалт (албаны загвар)')]}
                         {part === 'marketing' && slideButton('marketing', 'Маркетингийн слайд')}
@@ -470,13 +496,14 @@ function WeeklyReview({ initial }: { initial: Initial }) {
                             note={customRange && can('marketing-roi') ? `Маркетингийн хэсэг хурлын 7 хоногоор: ${meetingWeek.from} — ${meetingWeek.to}.` : null} />
                         : view === 'steps' && <p className="text-xs text-muted-foreground tabular-nums">Тайлант хугацаа<span className="mt-1 block text-sm text-foreground">{range.from} — {range.to}</span></p>}
                 </div>
-                {view === 'full' ? <div className="flex flex-wrap gap-2">
+                {view === 'full' ? <div className="flex flex-wrap items-center gap-2">
                     <Button variant="ghost" disabled={!exportable} onClick={copy}><ClipboardCopy />Хуулах</Button>
                     <Button variant="secondary" disabled={!exportable} onClick={() => void reportRef.current?.requestFullscreen?.().catch(() => toast.error('Бүтэн дэлгэц нээгдсэнгүй. PDF / хэвлэх үйлдлийг ашиглана уу.'))}><Maximize2 />Танилцуулах</Button>
                     <Button variant="secondary" disabled={!exportable} onClick={() => window.print()}><Printer />PDF / хэвлэх</Button>
                     {can('reports') && slideButton('sales', 'Борлуулалтын слайд')}
                     {can('reports') && slideButton('sales-team', 'Борлуулалт (албаны загвар)')}
                     {can('marketing-roi') && slideButton('marketing', 'Маркетингийн слайд')}
+                    {(can('reports') || can('marketing-roi')) && lookPicker}
                 </div> : tracks.length > 1 && <div role="group" aria-label="Тайлан" className="flex rounded-lg bg-surface-2 p-1">
                     {tracks.map(item => <button key={item.id} type="button" aria-pressed={item.id === track.id} onClick={() => changeTrack(item.id)}
                         className={cn('min-h-9 rounded-md px-4 text-sm font-medium transition-colors focus-ring', item.id === track.id ? 'bg-surface text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>{item.label}</button>)}
