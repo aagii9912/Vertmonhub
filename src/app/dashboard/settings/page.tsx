@@ -107,7 +107,7 @@ export default function SettingsPage() {
             ? 'Хөтчийн тохиргоонд мэдэгдлийг хориглосон байна. Тэндээс зөвшөөрсний дараа асаана уу.'
             : 'Шинэ лид, даалгаврын сануулга зэрэг мэдэгдлийг энэ төхөөрөмж дээр авах';
 
-    const SaveButton = () => (
+    const saveButton = (
         <Button onClick={handleSave} disabled={loading}>
             {saveStatus === 'saving' ? (
                 <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Хадгалж байна...</>
@@ -163,7 +163,7 @@ export default function SettingsPage() {
                     </div>
 
                     <div className="flex flex-col items-end gap-2">
-                        <SaveButton />
+                        {saveButton}
                         {saveError && (
                             <p role="alert" className="text-sm text-status-danger">{saveError}</p>
                         )}
