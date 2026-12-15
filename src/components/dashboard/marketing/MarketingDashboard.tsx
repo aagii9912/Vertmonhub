@@ -227,10 +227,13 @@ function MarketingStrip({ home, today }: { home: ReturnType<typeof buildMarketin
             <StatTile label="Facebook үзэлт · 7 хоног"
                 value={week.isPending ? pending : views ? count(views.value) : '—'}
                 helper={week.isError ? 'Ачаалж чадсангүй' : week.isPending ? undefined : !week.data.page ? 'Хуудас холбогдоогүй' : !views || views.value === null ? 'Meta өгөөгүй' : socialDelta(views)} />
+            {/* Бүх зардал ханшгүй бол дүнг доор давтахгүй; зөвхөн хэсэг нь ханшгүй бол тэр хэсгийг эх валютаар. */}
             <StatTile label={`Meta зар · ${month}-р сар`}
                 value={ads.isPending ? pending : ads.isError ? '—' : formatMetaNative(spend)}
                 helper={ads.isError ? 'Ачаалж чадсангүй' : ads.isPending ? undefined : !hasMetaSpend(spend) ? 'Зардал бүртгэгдээгүй'
-                    : spend.complete ? `${formatMNT(spend.mnt, { compact: true })} · хадгалсан ханшаар` : `${formatMetaPending(spend)} ханшгүй — төгрөгт ороогүй`} />
+                    : spend.complete ? `${formatMNT(spend.mnt, { compact: true })} · хадгалсан ханшаар`
+                    : Object.keys(spend.native).every(c => (spend.pending[c] ?? 0) >= spend.native[c]) ? 'Ханшгүй — төгрөгт ороогүй'
+                    : `${formatMetaPending(spend)} ханшгүй — төгрөгт ороогүй`} />
         </StatBar>
     );
 }

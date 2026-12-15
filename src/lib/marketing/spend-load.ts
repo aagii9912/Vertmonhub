@@ -17,7 +17,7 @@ export function mergeMarketingSpend(manual: MarketingSpend[], daily: MetaSpendRo
         return { id: `meta:${s.id}`, spent_at: s.spent_at, amount: s.amount_mnt ?? 0, channel: 'meta_ads',
             project_id: activity?.project_id ?? null, marketing_owner_name: activity?.marketing_owner_name ?? null,
             marketing_campaign_id: activity?.id ?? null, source: 'meta', ingestionSource: s.ingestion_source ?? 'api', exclusion: s.amount_mnt === null ? 'missing_fx' : null,
-            native_amount: Number(s.native_amount), currency: s.currency,
+            native_amount: Number(s.native_amount), currency: s.currency, campaign_name: s.campaign_name,
             note: `${s.ingestion_source === 'file' ? 'Файл импорт' : 'API'} · ${s.campaign_name} · ${s.campaign_id} · ${s.account_id} · ${s.timezone} · 1 ${s.currency} = ${s.mnt_per_unit ?? '—'}₮`,
         };
     });

@@ -24,6 +24,7 @@ import {
     SelectValue,
 } from '@/components/ui/Select';
 import { formatShortDate, ubDateStr, ubParts } from '@/lib/utils/date';
+import { formatMetaAmount } from '@/lib/marketing/meta-ads-report';
 import { allocateAnnualBudget, MarketingBudgetSchema, MAX_BUDGET_AMOUNT, type BudgetOverview, type BudgetStatus } from '@/lib/marketing/budget';
 import type { spendQuality } from '@/lib/marketing/performance';
 import {
@@ -45,7 +46,10 @@ import {
 interface SpendEntry {
     source?: 'manual' | 'meta';
     ingestionSource?: 'api' | 'file';
-    exclusion?: string | null;
+    exclusion?: 'manual_overlap' | 'missing_fx' | null;
+    native_amount?: number;
+    currency?: string;
+    campaign_name?: string;
     id: string;
     spent_at: string;
     amount: number;
@@ -506,32 +510,46 @@ function MarketingBudgetWorkspace({ shopId, userId, canWrite, canDelete }: { sho
 
                             {(data.entries || []).length > 0 ? (
                                 <div className="divide-y divide-border/60 border-t border-border/60">
-                                    {(data.entries || []).map((e) => (
+                                    {(data.entries || []).map((e) => {
+                                        const meta = e.source === 'meta';
+                                        return (
                                         <div key={e.id} className="py-2.5 flex items-center justify-between gap-3">
                                             <div className="min-w-0">
-                                                <p className="text-sm text-foreground">
-                                                    {channelLabels[e.channel] || e.channel}
-                                                    {e.source === 'meta' ? ` · Meta ${e.ingestionSource === 'file' ? 'файл импорт' : 'API'}` : ''}{e.exclusion ? ' · Нийтээс хассан' : ''}
-                                                    {e.note ? ` · ${e.note}` : ''}
+                                                {/* Meta мөр: кампанит ажлын нэр; данс, кампанийн ID, цагийн бүс нь «Өгөөж (ROI)» → Meta зарын дансанд. */}
+                                                <p className="text-sm text-foreground truncate">
+                                                    {meta ? (e.campaign_name || 'Meta зар') : (channelLabels[e.channel] || e.channel)}
                                                 </p>
-                                                <p className="text-xs text-muted-foreground tabular-nums">
-                                                    {formatShortDate(e.spent_at)}
+                                                <p className="text-xs text-muted-foreground">
+                                                    <span className="tabular-nums">{formatShortDate(e.spent_at)}</span>
+                                                    {meta ? ` · Meta зар · ${e.ingestionSource === 'file' ? 'файл импорт' : 'API'}` : (e.note ? ` · ${e.note}` : '')}
                                                 </p>
                                             </div>
                                             <div className="flex items-center gap-2 flex-shrink-0">
-                                                {e.exclusion ? <span className="text-xs text-muted-foreground">Нийтэд ороогүй</span> : <Money value={e.amount} className="text-sm font-medium" />}
-                                                {canDelete && <Button
+                                                {e.exclusion === 'missing_fx' && e.currency ? (
+                                                    <span className="text-right">
+                                                        <span className="block text-sm font-medium num">{formatMetaAmount(e.native_amount ?? 0, e.currency)}</span>
+                                                        <span className="block text-xs text-muted-foreground">ханшгүй — ₮-д ороогүй</span>
+                                                    </span>
+                                                ) : e.exclusion ? (
+                                                    <span className="text-right">
+                                                        <Money value={e.amount} className="block text-sm text-muted-foreground" />
+                                                        <span className="block text-xs text-muted-foreground">Meta-тай давхардсан — нийтэд ороогүй</span>
+                                                    </span>
+                                                ) : <Money value={e.amount} className="text-sm font-medium" />}
+                                                {canDelete && !meta && <Button
                                                     variant="ghost"
                                                     size="iconSm"
-                                                    disabled={e.source === 'meta' || removeSpend.isPending}
+                                                    disabled={removeSpend.isPending}
                                                     onClick={() => removeSpend.mutate(e.id)}
                                                     title="Устгах"
+                                                    aria-label="Зарцуулалтыг устгах"
                                                 >
                                                     <Trash2 className="w-4 h-4 text-status-danger" />
                                                 </Button>}
                                             </div>
                                         </div>
-                                    ))}
+                                        );
+                                    })}
                                 </div>
                             ) : (
                                 <p className="text-sm text-muted-foreground">

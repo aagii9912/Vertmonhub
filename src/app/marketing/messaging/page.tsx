@@ -169,8 +169,8 @@ export default function MessagingPage() {
                     <StatBar columns={4} className="mb-6">
                         <StatTile label="Илгээсэн" value={totalSent.toLocaleString()} />
                         <StatTile label="Хүргэсэн" value={totalDelivered.toLocaleString()} />
-                        <StatTile emphasis label="Нээсэн хувь" value={`${openRate.toFixed(1)}%`} />
-                        <StatTile label="Дарсан хувь" value={`${clickRate.toFixed(1)}%`} />
+                        <StatTile emphasis label="Нээсэн хувь" value={totalDelivered > 0 ? `${openRate.toFixed(1)}%` : '—'} />
+                        <StatTile label="Дарсан хувь" value={totalDelivered > 0 ? `${clickRate.toFixed(1)}%` : '—'} />
                     </StatBar>
 
                     {/* Campaigns Table */}

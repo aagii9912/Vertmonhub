@@ -50,7 +50,7 @@ export interface MarketingContract {
 }
 export interface MarketingSpend {
     id: string; spent_at: string; amount: number | string; channel: string;
-    source?: 'manual' | 'meta'; ingestionSource?: 'api' | 'file'; exclusion?: 'manual_overlap' | 'missing_fx' | null; native_amount?: number; currency?: string;
+    source?: 'manual' | 'meta'; ingestionSource?: 'api' | 'file'; exclusion?: 'manual_overlap' | 'missing_fx' | null; native_amount?: number; currency?: string; campaign_name?: string;
     project_id: string | null; marketing_owner_name: string | null; marketing_campaign_id: string | null; note: string | null;
 }
 export const SPEND_BASIS = 'Зардал = гар бүртгэл + Meta өдрийн зардал (API / файл). Meta нь зарын дансны цагийн бүсээр; төгрөгт хөрвүүлсэн дүнгээр тооцно. API-аар татсан эсвэл файлаар оруулсан өдрийн гар Meta Ads бүртгэлийг давхардлаас сэргийлж нийтээс хасна; өөр дансны гар зардал байвал тулгана. API-аар баталгаажсан өдрийг файл дарахгүй. Ханшгүй зардал нийтэд орохгүй. Meta snapshot нэмэхгүй.';

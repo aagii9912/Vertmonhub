@@ -94,8 +94,8 @@ export default function AnalyticsPage() {
                     <StatBar columns={4} className="mb-0">
                         <StatTile emphasis label="Нийт зочид" value={totalVisitors.toLocaleString()} />
                         <StatTile label="Хуудас үзэлт" value={totalPageViews.toLocaleString()} />
-                        <StatTile label="Буцах хувь" value={`${avgBounce.toFixed(1)}%`} />
-                        <StatTile label="Дундаж хугацаа" value={`${Math.floor(avgTime / 60)}:${String(avgTime % 60).padStart(2, '0')}`} />
+                        <StatTile label="Буцах хувь" value={data.length > 0 ? `${avgBounce.toFixed(1)}%` : '—'} />
+                        <StatTile label="Дундаж хугацаа" value={data.length > 0 ? `${Math.floor(avgTime / 60)}:${String(avgTime % 60).padStart(2, '0')}` : '—'} />
                     </StatBar>
 
                     {data.length === 0 ? (

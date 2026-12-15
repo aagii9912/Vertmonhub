@@ -183,7 +183,9 @@ function deliveryOf(rows: readonly { spend: number; spendMnt: number | null; imp
     };
 }
 
-const formatAmount = (amount: number, currency: string) => currency === 'MNT' ? formatMNT(amount) : formatChannelValue(amount, 'money', currency);
+/** Нэг дүн өөрийн валютаар: «260.44 USD», төгрөг бол «1,200₮». */
+export const formatMetaAmount = (amount: number, currency: string) => currency === 'MNT' ? formatMNT(amount) : formatChannelValue(amount, 'money', currency);
+const formatAmount = formatMetaAmount;
 /** «245.3 USD» — зарын дансны эх валютаар нийт зардал (ханштай эсэхээс үл хамааран); бүртгэлгүй бол «—». */
 export function formatMetaNative(spend: MetaSpend | null | undefined): string {
     if (!hasMetaSpend(spend)) return '—';

@@ -293,4 +293,13 @@ describe('analytics', () => {
         expect(screen.getByText('1:15')).toBeInTheDocument();
         expect(mocks.json).toHaveBeenLastCalledWith('/api/marketing/data/web_analytics?order=date.desc&limit=100');
     });
+
+    it('shows «—» for the bounce rate and average time when there is no data, not 0.0% and 0:00', async () => {
+        mocks.json.mockResolvedValueOnce({ rows: [] });
+        renderPage(<AnalyticsPage />);
+        expect(await screen.findByText('Мэдээлэл байхгүй')).toBeInTheDocument();
+        expect(screen.queryByText('0.0%')).not.toBeInTheDocument();
+        expect(screen.queryByText('0:00')).not.toBeInTheDocument();
+        expect(screen.getAllByText('—')).toHaveLength(2);
+    });
 });

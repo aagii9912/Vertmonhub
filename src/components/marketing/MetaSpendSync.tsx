@@ -86,7 +86,7 @@ export function MetaSpendSync({ shopId, canWrite, from, to }: { shopId?: string;
         {insights?.last_error && <Alert variant="danger">Дэлгэрэнгүй үр дүн: {insights.last_error} Өмнө хадгалсан тайлан хэвээр байна.</Alert>}
         {status?.currency && status.currency !== 'MNT' && <div className="space-y-2 text-xs text-muted-foreground">
             <p>Тооцооны ханш: 1 {status.currency} = {status.mnt_per_unit ?? '—'}₮. Ханшгүй мөрүүд төгрөгийн нийтэд орохгүй.</p>
-            {canWrite && <div className="flex flex-wrap items-end gap-2"><label className="grid gap-1">1 {status.currency}-ийн төгрөгийн ханш<input aria-label="Meta төгрөгийн ханш" className={marketingInputClass} type="number" min="0.000001" max="1000000" step="0.000001" placeholder="Байгууллагын тооцооны ханш" value={rate} onChange={e => setRate(e.target.value)} /></label>
+            {canWrite && <div className="flex flex-wrap items-end gap-2"><label className="grid gap-1 min-w-60">1 {status.currency}-ийн төгрөгийн ханш<input aria-label="Meta төгрөгийн ханш" className={marketingInputClass} type="number" min="0.000001" max="1000000" step="0.000001" placeholder="Байгууллагын тооцооны ханш" value={rate} onChange={e => setRate(e.target.value)} /></label>
                 <Button variant="secondary" size="sm" disabled={busy || !(Number(rate) > 0) || Number(rate) > 1000000} onClick={() => void sync(true)}>Ханшаар дахин тооцож татах</Button></div>}
             <p>Ханш оруулж татахад сонгосон хугацааг дахин тооцно; энэ ханшийг цаашдын шинэ мөрүүдэд хэрэглэнэ. Өмнөх өдрийн хадгалсан ханшийг автомат синк өөрчлөхгүй.</p>
         </div>}

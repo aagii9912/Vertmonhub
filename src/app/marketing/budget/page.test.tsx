@@ -98,3 +98,21 @@ it('removes financial content when module access is revoked', async () => {
     expect(screen.getByText('Маркетингийн төсөв харах эрх алга.')).toBeInTheDocument();
     expect(screen.queryByText('Жилийн төсөв')).not.toBeInTheDocument();
 });
+
+it('lists an unconverted Meta day by its campaign and its own currency, without account ids or a delete button', async () => {
+    mocks.auth.user.permissions = { modules: ['marketing-roi'], canWrite: true, canDelete: true };
+    const year = ubParts().year;
+    mocks.fetch.mockResolvedValue(response({ ...body(), channels: { board: 'Билборд', meta_ads: 'Meta Ads' }, entries: [
+        { id: 'meta:1', spent_at: `${year}-12-11`, amount: 0, channel: 'meta_ads', source: 'meta', ingestionSource: 'api', exclusion: 'missing_fx',
+            native_amount: 260.44, currency: 'USD', campaign_name: 'Гадаадаас Монголдоо байр авах', project_id: null,
+            note: 'API · Гадаадаас Монголдоо байр авах · 120249472669430618 · act_1403588647619417 · Asia/Ulaanbaatar · 1 USD = —₮' },
+        { id: 'm-1', spent_at: `${year}-12-10`, amount: 500000, channel: 'board', source: 'manual', exclusion: null, project_id: null, note: 'Зайсан' },
+    ] }));
+    render(<QueryClientProvider client={client()}><Page /></QueryClientProvider>);
+    expect(await screen.findByText('Гадаадаас Монголдоо байр авах')).toBeInTheDocument();
+    expect(screen.getByText('260.44 USD')).toBeInTheDocument();
+    expect(screen.getByText('ханшгүй — ₮-д ороогүй')).toBeInTheDocument();
+    expect(screen.queryByText(/act_1403588647619417/)).not.toBeInTheDocument();
+    // Meta-гийн автомат мөрийг устгахгүй; зөвхөн гар бүртгэл устгах товчтой.
+    expect(screen.getAllByRole('button', { name: 'Зарцуулалтыг устгах' })).toHaveLength(1);
+});
