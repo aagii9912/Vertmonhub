@@ -2,7 +2,7 @@
 
 import { Suspense, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { BarChart3, DollarSign, Eye, MousePointer, RefreshCw, Target } from 'lucide-react';
+import { BarChart3, RefreshCw } from 'lucide-react';
 import { PageHeader } from '@/components/dashboard/PageHeader';
 import { StatBar, StatTile } from '@/components/dashboard/StatBar';
 import { SectionCard } from '@/components/ui/SectionCard';
@@ -21,11 +21,11 @@ const percent = (value: number | null | undefined) => value === null || value ==
 const columns: DataTableColumn<MetaCampaignReport>[] = [
     {
         key: 'name', header: 'Кампанит ажил', sortable: true, accessor: c => c.name,
-        cell: c => <div><p className="font-medium text-foreground">{c.name}</p><p className="num mt-0.5 text-[11px] text-muted-foreground">{c.campaignId} · {c.days} өдөр</p></div>,
+        cell: c => <div><p className="font-medium text-foreground">{c.name}</p><p className="num mt-0.5 text-2xs text-muted-foreground">{c.campaignId} · {c.days} өдөр</p></div>,
     },
     { key: 'spend', header: 'Зардал', align: 'right', sortable: true, accessor: c => c.spend.mnt, cell: c => <span className="num">{formatMetaSpend(c.spend, { compact: true })}</span> },
     { key: 'impressions', header: 'Харагдалт', align: 'right', sortable: true, accessor: c => c.delivery?.impressions ?? -1, cell: c => <span className="num">{integer(c.delivery?.impressions)}</span> },
-    { key: 'link_clicks', header: 'Link click', align: 'right', sortable: true, accessor: c => c.delivery?.linkClicks ?? -1, cell: c => <span className="num">{integer(c.delivery?.linkClicks)}</span> },
+    { key: 'link_clicks', header: 'Холбоос дарсан', align: 'right', sortable: true, accessor: c => c.delivery?.linkClicks ?? -1, cell: c => <span className="num">{integer(c.delivery?.linkClicks)}</span> },
     { key: 'ctr', header: 'CTR', align: 'right', sortable: true, accessor: c => c.delivery?.ctr ?? -1, cell: c => <span className="num">{percent(c.delivery?.ctr)}</span> },
     { key: 'cpc', header: 'CPC', align: 'right', cell: c => <span className="num">{formatMetaMoney(c.delivery?.cpc)}</span> },
     { key: 'results', header: 'Үр дүн (төрлөөр)', cell: c => <MetaResultList results={c.results} /> },
@@ -54,11 +54,10 @@ function AdsReport({ initialRange }: { initialRange: MetaAdsRange }) {
     return (
         <div className="mx-auto flex min-w-0 max-w-[1440px] flex-col gap-5">
             <PageHeader
-                eyebrow="Маркетинг"
                 title="Зар сурталчилгаа"
                 subtitle="Meta зарын зардал, харагдалт, үр дүн төрлөөр — өдрийн бүртгэлээс"
                 secondaryActions={<>
-                    <Button href="/dashboard/marketing-roi" variant="secondary">ROI</Button>
+                    <Button href="/dashboard/marketing-roi" variant="secondary">Өгөөж (ROI)</Button>
                     <Button href="/marketing/performance?tab=records" variant="secondary"><RefreshCw className="w-4 h-4" />Meta зардал татах</Button>
                 </>}
             />
@@ -74,16 +73,16 @@ function AdsReport({ initialRange }: { initialRange: MetaAdsRange }) {
                 </Alert>
             ) : report && (
                 <>
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-[13px] text-muted-foreground">
                         {report.range.from} – {report.range.to}{report.coverage.lastSpendDay ? ` · сүүлийн зардлын өдөр ${report.coverage.lastSpendDay}` : ''}{isFetching ? ' · шинэчилж байна…' : ''}
                     </p>
                     <MetaReportNotes notes={report.notes} />
-                    <StatBar className="mb-0 md:grid-cols-5">
-                        <StatTile label="Нийт зардал" {...metaSpendTile(report.spend, 'Тооцооны ханшаар')} icon={<DollarSign />} accent="warning" />
-                        <StatTile label="Харагдалт" value={integer(delivery?.impressions)} icon={<Eye />} accent="info" helper={delivery?.cpm ? `CPM ${formatMetaMoney(delivery.cpm)}` : undefined} />
-                        <StatTile label="Link click" value={integer(delivery?.linkClicks)} icon={<MousePointer />} accent="brand" helper={delivery ? `CTR ${percent(delivery.ctr)}` : undefined} />
-                        <StatTile label="CPC" value={formatMetaMoney(delivery?.cpc)} icon={<Target />} accent="success" helper="Нэг link click-ийн өртөг" />
-                        <StatTile label="Кампанит ажил" value={report.campaigns.length} icon={<BarChart3 />} accent="neutral" />
+                    <StatBar columns={5} className="mb-0">
+                        <StatTile emphasis label="Нийт зардал" {...metaSpendTile(report.spend, 'Тооцооны ханшаар')} />
+                        <StatTile label="Харагдалт" value={integer(delivery?.impressions)} helper={delivery?.cpm ? `CPM ${formatMetaMoney(delivery.cpm)}` : undefined} />
+                        <StatTile label="Холбоос дарсан" value={integer(delivery?.linkClicks)} helper={delivery ? `CTR ${percent(delivery.ctr)}` : undefined} />
+                        <StatTile label="CPC" value={formatMetaMoney(delivery?.cpc)} helper="Нэг дарсны өртөг" />
+                        <StatTile label="Кампанит ажил" value={report.campaigns.length} />
                     </StatBar>
 
                     <SectionCard title="Үр дүн төрлөөр" description="Дуудлага, мессеж, лид маягт… тус бүрийн тоо, кампанит ажлын зорилгоор ногдсон зардал, нэг үр дүнгийн өртөг. Төрлүүдийг нэг тоонд нэмэхгүй; Meta-гийн үр дүн CRM лидтэй адил биш.">
@@ -101,7 +100,7 @@ function AdsReport({ initialRange }: { initialRange: MetaAdsRange }) {
                         </div>
                     </SectionCard>
 
-                    <details className="rounded-lg border border-border p-3 text-xs text-muted-foreground">
+                    <details className="rounded-lg border border-border p-3 text-[13px] text-muted-foreground">
                         <summary className="cursor-pointer font-medium">Тооцох дүрэм</summary>
                         <p className="mt-3 leading-relaxed">{report.basis}</p>
                     </details>

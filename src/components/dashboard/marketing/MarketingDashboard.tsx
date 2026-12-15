@@ -335,7 +335,7 @@ function useLatestSocialWeek() {
 function FacebookWeek() {
     const week = useLatestSocialWeek();
     const link = <Link href="/marketing/social" className="inline-flex items-center gap-1 text-[13px] font-medium text-brand-strong hover:underline focus-ring">Сошиал <ChevronRight className="h-3.5 w-3.5" /></Link>;
-    const sub = week.data?.page && week.data.syncedTo ? `Сүүлийн 7 хоног · ${shortDay(week.data.range.from)}–${shortDay(week.data.range.to)}` : undefined;
+    const sub = week.data?.page && week.data.syncedTo ? `7 хоног · ${shortDay(week.data.range.from)}–${shortDay(week.data.range.to)}` : undefined;
     return (
         <Panel title="Facebook хуудас" sub={sub} right={link} bodyClassName="p-4">
             {week.isPending ? <Skeleton className="h-28" />

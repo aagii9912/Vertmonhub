@@ -6,7 +6,7 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import { PageHeader } from '@/components/dashboard/PageHeader';
 import { Card, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { StatsCard } from '@/components/dashboard/StatsCard';
+import { StatBar, StatTile } from '@/components/dashboard/StatBar';
 import { StatusPill } from '@/components/ui/StatusPill';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/Tabs';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -18,8 +18,8 @@ import {
 } from '@/components/ui/Dialog';
 import {
     Share2, Heart, MessageCircle, Eye, Plus, Facebook, Instagram,
-    TrendingUp, Users, ExternalLink, RefreshCw, Image as ImageIcon,
-    Send, ThumbsUp, BarChart3, AlertCircle, CheckCircle2,
+    ExternalLink, RefreshCw, Image as ImageIcon,
+    Send, BarChart3, AlertCircle, CheckCircle2,
     Loader2, X
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
@@ -351,11 +351,11 @@ function SocialPageContent() {
 
             setPageSelectorOpen(false);
             const subNote = data.webhookSubscribed === false
-                ? ' (⚠️ Webhook subscribe хийгдсэнгүй — App Dashboard дээр гараар тохируулна уу)'
+                ? '. Анхааруулга: Webhook subscribe хийгдсэнгүй — App Dashboard дээр гараар тохируулна уу.'
                 : data.leadAdsSubscribed === false
-                    ? ' (⚠️ Lead Ads-ийн лид автоматаар орохгүй — leads_retrieval эрхтэйгээр Facebook-ээ дахин холбоно уу)'
+                    ? '. Анхааруулга: Lead Ads-ийн лид автоматаар орохгүй — leads_retrieval эрхтэйгээр Facebook-ээ дахин холбоно уу.'
                     : '';
-            setOauthBanner(`✅ "${data.page?.name ?? ''}" амжилттай холбогдлоо${subNote}`);
+            setOauthBanner(`«${data.page?.name ?? ''}» амжилттай холбогдлоо${subNote}`);
             router.replace('/marketing/social');
             if (connectFlow === 'facebook') fetchFacebookData();
             else fetchInstagramData();
@@ -455,7 +455,7 @@ function SocialPageContent() {
             {/* Header */}
             <PageHeader
                 title="Сошиал медиа"
-                subtitle="Facebook & Instagram нийтлэлүүд"
+                subtitle="Facebook, Instagram хуудасны үзүүлэлт ба нийтлэлүүд"
                 primaryAction={
                     fbConnected && activeTab === 'facebook' ? (
                         <Button onClick={() => setShowPublishModal(true)}>
@@ -808,9 +808,8 @@ function FacebookTabContent({
                         <img
                             src={page.cover.source}
                             alt="Хавтасны зураг"
-                            className="w-full h-full object-cover opacity-80"
+                            className="w-full h-full object-cover"
                         />
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/30 to-transparent" />
                     </div>
                 )}
                 {!page?.cover?.source && (
@@ -822,10 +821,10 @@ function FacebookTabContent({
                             <img
                                 src={page.picture.data.url}
                                 alt={page.name}
-                                className="w-16 h-16 rounded-xl border-4 border-surface shadow-lg"
+                                className="w-16 h-16 rounded-xl border-4 border-surface"
                             />
                         ) : (
-                            <div className="w-16 h-16 rounded-xl border-4 border-surface shadow-lg bg-status-info-soft flex items-center justify-center">
+                            <div className="w-16 h-16 rounded-xl border-4 border-surface bg-status-info-soft flex items-center justify-center">
                                 <Facebook className="w-8 h-8 text-status-info" />
                             </div>
                         )}
@@ -861,43 +860,24 @@ function FacebookTabContent({
             </Card>
 
             {/* Stats */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                <StatsCard
-                    title="Дагагчид"
-                    value={typeof page?.followers_count === 'number' ? formatNumber(page.followers_count) : '—'}
-                    icon={Users}
-                    iconColor="info"
-                />
-                <StatsCard
-                    title="Like тоо"
-                    value={typeof page?.fan_count === 'number' ? formatNumber(page.fan_count) : '—'}
-                    icon={ThumbsUp}
-                    iconColor="brand"
-                />
-                <StatsCard
-                    title="Нийтлэл"
-                    value={posts.length}
-                    icon={Share2}
-                    iconColor="success"
-                />
-                <StatsCard
-                    title="Нийт engagement"
+            <StatBar columns={4} className="mb-0">
+                <StatTile emphasis label="Дагагч"
+                    value={typeof page?.followers_count === 'number' ? formatNumber(page.followers_count) : '—'} />
+                <StatTile label="Хуудасны лайк"
+                    value={typeof page?.fan_count === 'number' ? formatNumber(page.fan_count) : '—'} />
+                <StatTile label="Нийтлэл" value={posts.length} helper="Татсан сүүлийн нийтлэлүүд" />
+                <StatTile label="Нийт оролцоо"
                     value={formatNumber(posts.reduce((s, p) => s + (p.likes ?? 0) + (p.comments ?? 0) + (p.shares ?? 0), 0))}
-                    icon={TrendingUp}
-                    iconColor="warning"
-                />
-            </div>
+                    helper="Лайк, сэтгэгдэл, хуваалцсан" />
+            </StatBar>
 
             {/* Insights (Graph v26, сүүлийн дууссан өдрүүд, Meta-гийн PT өдөр) */}
             {(insights || insightsError) && (
                 <Card>
                     <CardContent className="p-5">
-                        <h3 className="heading-section text-foreground mb-1 flex items-center gap-2">
-                            <BarChart3 className="w-5 h-5 text-brand-strong" />
-                            Хуудасны үзүүлэлт
-                        </h3>
+                        <h3 className="heading-section text-foreground mb-1">Хуудасны үзүүлэлт</h3>
                         {insights && (
-                            <p className="text-xs text-muted-foreground mb-4">
+                            <p className="text-[13px] text-muted-foreground mb-4">
                                 {insights.from} – {insights.to} ({insights.days} өдөр, Meta-гийн өдөр Номхон далайн цагаар). «—» = Meta өгөөгүй.
                             </p>
                         )}
@@ -912,10 +892,10 @@ function FacebookTabContent({
                                     const metric = insights.metrics[name];
                                     if (!metric) return null;
                                     return (
-                                        <div key={name} className="bg-surface-2 rounded-md p-3">
-                                            <p className="text-xs text-muted-foreground">{metric.label}</p>
-                                            <p className="text-lg font-bold text-foreground tabular-nums">{metric.value === null ? '—' : formatNumber(metric.value)}</p>
-                                            <p className="text-[11px] text-muted-foreground">
+                                        <div key={name} className="rounded-lg border border-border p-3">
+                                            <p className="text-[13px] text-muted-foreground">{metric.label}</p>
+                                            <p className="num text-lg font-semibold text-foreground">{metric.value === null ? '—' : formatNumber(metric.value)}</p>
+                                            <p className="text-2xs text-muted-foreground">
                                                 {metric.value === null ? 'өгөгдөлгүй' : metric.kind === 'sum' ? `${metric.days} өдрийн нийлбэр` : `${metric.day}-ны байдлаар`}
                                             </p>
                                         </div>
@@ -1026,28 +1006,13 @@ function AllPostsContent({
 
     return (
         <div className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <StatsCard
-                    title="Нийт нийтлэл"
-                    value={posts.length}
-                    icon={Share2}
-                    iconColor="info"
-                />
-                <StatsCard
-                    title="Нийт like"
-                    value={totalLikes.toLocaleString()}
-                    icon={Heart}
-                    iconColor="brand"
-                />
-                <StatsCard
-                    title="Нэг нийтлэлийн хамгийн их хүрэлт"
-                    value={showCount(topReach)}
-                    icon={Eye}
-                    iconColor="success"
-                />
-            </div>
+            <StatBar columns={3} className="mb-0">
+                <StatTile emphasis label="Нийт нийтлэл" value={posts.length} />
+                <StatTile label="Нийт лайк" value={totalLikes.toLocaleString()} />
+                <StatTile label="Нэг нийтлэлийн хамгийн их хүрэлт" value={showCount(topReach)} />
+            </StatBar>
 
-            <p className="text-xs leading-relaxed text-muted-foreground">Хүрэлт нь тухайн нийтлэлийг үзсэн давхардалгүй хүн — олон нийтлэл үзсэн хүн давхардах тул нийтлэл, платформын хооронд нэмэхгүй. Facebook постын хүрэлтийг Meta өгдөггүй («—»).</p>
+            <p className="text-[13px] leading-relaxed text-muted-foreground">Хүрэлт нь тухайн нийтлэлийг үзсэн давхардалгүй хүн — олон нийтлэл үзсэн хүн давхардах тул нийтлэл, платформын хооронд нэмэхгүй. Facebook постын хүрэлтийг Meta өгдөггүй («—»).</p>
 
             <Card>
                 <CardContent className="p-0">
@@ -1275,10 +1240,10 @@ function InstagramTabContent({
                             <img
                                 src={account.profile_picture_url}
                                 alt={account.username}
-                                className="w-16 h-16 rounded-xl border-4 border-surface shadow-lg"
+                                className="w-16 h-16 rounded-xl border-4 border-surface"
                             />
                         ) : (
-                            <div className="w-16 h-16 rounded-xl border-4 border-surface shadow-lg bg-brand-soft flex items-center justify-center">
+                            <div className="w-16 h-16 rounded-xl border-4 border-surface bg-brand-soft flex items-center justify-center">
                                 <Instagram className="w-8 h-8 text-brand-strong" />
                             </div>
                         )}

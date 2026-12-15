@@ -118,7 +118,7 @@ test('a marketing manager lands on the content plan dashboard, not the sales das
     await expect(strip).not.toContainText('₮');
     const facebook = page.locator('section', { has: page.getByRole('heading', { name: 'Facebook хуудас' }) });
     const short = (value: string) => `${value.slice(5, 7)}.${value.slice(8)}`;
-    await expect(facebook.getByText(`Сүүлийн 7 хоног · ${short(day(-8))}–${short(day(-2))}`)).toBeVisible();
+    await expect(facebook.getByText(`7 хоног · ${short(day(-8))}–${short(day(-2))}`)).toBeVisible();
     await expect(facebook.getByText(`синк ${day(-2)} хүртэл`)).toBeVisible();
     await expect(facebook.getByText('48,210')).toBeVisible();
     await expect(facebook.getByText('+20.5%')).toBeVisible();

@@ -129,7 +129,7 @@ export function BarChart({
             ) : (
                 <>
                     <XAxis dataKey={xKey} tick={axisTick} tickLine={false} axisLine={axisLine} />
-                    <YAxis tick={axisTick} tickLine={false} axisLine={axisLine} tickFormatter={valueFormatter} width={48} />
+                    <YAxis tick={axisTick} tickLine={false} axisLine={axisLine} tickFormatter={valueFormatter} width={valueFormatter ? 76 : 48} />
                 </>
             )}
             <Tooltip

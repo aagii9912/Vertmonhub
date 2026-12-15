@@ -32,13 +32,12 @@ import {
     Pencil,
     Plus,
     Trash2,
-    TrendingUp,
     Wallet,
 } from 'lucide-react';
 
 /**
- * «Төсвийн хяналт» — жилийн/сарын маркетингийн төсөв vs бүртгэсэн зарцуулалт vs
- * борлуулалтын орлого (гэрээний дүн). Зарцуулалт төсвийн <80% ногоон,
+ * «Төсвийн хяналт» — жилийн/сарын маркетингийн төсөв vs бүртгэсэн зарцуулалт. Гэрээний
+ * дүн, өгөөж энд биш — «Өгөөж (ROI)» хэсэгт (маркетингийг гэрээгээр хэмжихгүй). Зарцуулалт төсвийн <80% ногоон,
  * 80–100% шар, >100% улаан өнгөөр ялгарна. Зарцуулалтыг гараар бүртгэнэ
  * (билборд, радио, boost...); Meta Ads-ийн автомат spend тусдаа харагдана.
  */
@@ -218,11 +217,10 @@ function MarketingBudgetWorkspace({ shopId, userId, canWrite, canDelete }: { sho
     const resetSpendDraft = () => { setAmount(''); setNote(''); };
 
     return (
-        <div className="mx-auto max-w-5xl">
+        <div className="max-w-5xl">
             <PageHeader
-                eyebrow="Маркетинг"
                 title="Төсвийн хяналт"
-                subtitle="Төслийн маркетингийн жилийн үндсэн төсвийг сараар хуваарилж, бүртгэсэн зарцуулалт, гэрээний дүнтэй харьцуулна"
+                subtitle="Төслийн маркетингийн жилийн төсвийг сараар хуваарилж, бүртгэсэн зарцуулалттай харьцуулна"
                 secondaryActions={
                     <div className="flex items-center gap-1">
                         <Button variant="secondary" size="iconSm" disabled={scopeBusy || year <= 2020} onClick={() => { setYear((y) => y - 1); resetSpendDraft(); }} title="Өмнөх он">
@@ -304,24 +302,11 @@ function MarketingBudgetWorkspace({ shopId, userId, canWrite, canDelete }: { sho
                                 {[
                                     { label: 'Жилийн төсөв', node: <Money value={overview?.totals.budget} compact /> },
                                     { label: 'Зарцуулалт', node: <Money value={overview?.totals.spend} compact /> },
-                                    {
-                                        label: 'Гэрээний нийт дүн',
-                                        node: <Money value={overview?.totals.revenue} compact />,
-                                    },
-                                    {
-                                        label: 'Гэрээний дүн / зардал',
-                                        node: (
-                                            <span className="inline-flex items-center gap-1.5">
-                                                <TrendingUp className="w-3.5 h-3.5 text-status-success" />
-                                                {overview?.totals.roi !== null && overview?.totals.roi !== undefined
-                                                    ? `${overview.totals.roi}x`
-                                                    : '—'}
-                                            </span>
-                                        ),
-                                    },
+                                    // Төсөв оруулаагүй бол үлдэгдэл тооцохгүй («—»), сөрөг бол хэтэрсэн.
+                                    { label: 'Үлдсэн төсөв', node: <Money value={overview?.totals.budget ? overview.totals.budget - overview.totals.spend : null} compact /> },
                                 ].map((row) => (
                                     <div key={row.label} className="flex items-baseline justify-between gap-3 py-2.5">
-                                        <span className="text-2xs font-mono uppercase tracking-[0.14em] text-muted-foreground/80">
+                                        <span className="text-[13px] text-muted-foreground">
                                             {row.label}
                                         </span>
                                         <span className="heading-display text-xl tabular-nums text-foreground">
@@ -381,7 +366,6 @@ function MarketingBudgetWorkspace({ shopId, userId, canWrite, canDelete }: { sho
                                             <th className="px-2 py-2 font-medium text-right">Төсөв</th>
                                             <th className="px-2 py-2 font-medium text-right">Зарцуулалт</th>
                                             <th className="px-2 py-2 font-medium w-[26%]">Гүйцэтгэл</th>
-                                            <th className="px-2 py-2 font-medium text-right">Гэрээний дүн</th>
                                             <th className="px-4 py-2 font-medium text-right">Төлөв</th>
                                         </tr>
                                     </thead>
@@ -420,9 +404,6 @@ function MarketingBudgetWorkspace({ shopId, userId, canWrite, canDelete }: { sho
                                                             style={{ width: `${Math.min(100, m.pct ?? 0)}%` }}
                                                         />
                                                     </div>
-                                                </td>
-                                                <td className="px-2 py-2.5 text-right">
-                                                    <Money value={m.revenue || null} />
                                                 </td>
                                                 <td className="px-4 py-2.5 text-right">
                                                     <StatusPill variant={STATUS_PILL[m.status]}>
@@ -500,7 +481,7 @@ function MarketingBudgetWorkspace({ shopId, userId, canWrite, canDelete }: { sho
 
                             {(data.byChannel || []).length > 0 && (
                                 <div className="space-y-2">
-                                    <p className="text-2xs font-mono uppercase tracking-[0.14em] text-muted-foreground/80">
+                                    <p className="text-[13px] font-medium text-muted-foreground">
                                         Сувгаар
                                     </p>
                                     {(() => {

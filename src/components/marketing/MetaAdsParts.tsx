@@ -27,7 +27,7 @@ export function ubLastDays(days: number): MetaAdsRange {
 export const isMetaAdsRange = (range: MetaAdsRange) => MetaAdsRangeSchema.safeParse(range).success;
 
 export function MetaRangeFilter({ range, onChange }: { range: MetaAdsRange; onChange: (range: MetaAdsRange) => void }) {
-    return <div className="flex flex-wrap items-end gap-3 rounded-2xl bg-surface-2 p-4">
+    return <div className="flex flex-wrap items-end gap-3">
         <label className="grid gap-1 text-xs text-muted-foreground">Эхлэх өдөр
             <input aria-label="Эхлэх өдөр" className={marketingInputClass} type="date" value={range.from} onChange={e => onChange({ ...range, from: e.target.value })} /></label>
         <label className="grid gap-1 text-xs text-muted-foreground">Дуусах өдөр
@@ -60,8 +60,8 @@ const costText = (result: MetaResultSummary) => result.cost
 export function MetaResultsTable({ results }: { results: MetaResultSummary[] }) {
     if (!results.length) return <p className="text-sm text-muted-foreground">Энэ хугацаанд төрлөөр тоологдсон Meta үр дүн алга.</p>;
     return <div className="max-w-full overflow-x-auto" tabIndex={0} role="region" aria-label="Meta-гийн үр дүн төрлөөр">
-        <table className="w-full min-w-[560px] text-left text-sm">
-            <thead className="bg-surface-2 text-xs text-muted-foreground"><tr>
+        <table className="w-full min-w-[560px] text-left text-[13px]">
+            <thead className="border-b border-border text-2xs text-muted-foreground"><tr>
                 <th scope="col" className="px-3 py-2 font-medium">Үр дүн</th>
                 <th scope="col" className="px-3 py-2 text-right font-medium">Тоо</th>
                 <th scope="col" className="px-3 py-2 text-right font-medium">Ногдсон зардал</th>

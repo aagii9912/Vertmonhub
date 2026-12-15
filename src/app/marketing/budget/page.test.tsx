@@ -82,7 +82,7 @@ it('resets unsaved plans and hides previous-account cached finance while the new
     page.rerender(<QueryClientProvider client={queryClient}><Page /></QueryClientProvider>);
     await waitFor(() => expect(finish).toBeTypeOf('function'));
     expect(screen.queryByLabelText('1-р сарын төсөв')).not.toBeInTheDocument();
-    expect(screen.queryByText('Гэрээний нийт дүн')).not.toBeInTheDocument();
+    expect(screen.queryByText('Жилийн төсөв')).not.toBeInTheDocument();
     await act(async () => finish(response({ error: 'Хандах эрх алга' }, 403)));
     expect(await screen.findByText('Хандах эрх алга')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Төсөв засах' })).not.toBeInTheDocument();
@@ -96,5 +96,5 @@ it('removes financial content when module access is revoked', async () => {
     mocks.auth.user.permissions.modules = [];
     page.rerender(<QueryClientProvider client={queryClient}><Page /></QueryClientProvider>);
     expect(screen.getByText('Маркетингийн төсөв харах эрх алга.')).toBeInTheDocument();
-    expect(screen.queryByText('Гэрээний нийт дүн')).not.toBeInTheDocument();
+    expect(screen.queryByText('Жилийн төсөв')).not.toBeInTheDocument();
 });
