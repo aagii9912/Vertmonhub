@@ -212,8 +212,9 @@ for (const compact of [false, true]) {
         await expect(page.getByRole('heading', { name: 'Гэрээнүүд', exact: true })).toBeVisible();
         await expect(page.getByRole('link', { name: 'Гэрээ үүсгэх' })).toBeVisible();
         // HUB загвар (анхдагч): «Нэр» нь салгасан нэргүй гэрээнд бүтэн нэрийг харуулна.
+        // ERP-ийн 16 багана + «Суваг» (эзний шийдвэр 2026-12-08) = CONTRACT_LIST_VIEW_COLUMNS.
         const contractsTable = page.locator('#workspace-content table');
-        await expect(contractsTable.getByRole('columnheader')).toHaveCount(16);
+        await expect(contractsTable.getByRole('columnheader')).toHaveCount(17);
         await expect(contractsTable.getByText('Б. Энхжин', { exact: true })).toBeVisible();
         await shot('contracts');
         await page.getByRole('button', { name: 'Төлбөр, менежер', exact: true }).click();
@@ -250,7 +251,7 @@ for (const compact of [false, true]) {
         await expect(page.getByLabel('Дуусах өдөр', { exact: true })).toHaveValue(range.to);
         await page.getByRole('button', { name: 'Бүртгэл', exact: true }).click();
         await expect(page.getByRole('heading', { name: 'Зардлын эх үүсвэр' })).toBeVisible();
-        await page.getByRole('button', { name: 'Нэгдсэн самбар', exact: true }).click();
+        await page.getByRole('button', { name: 'Лид ба гэрээ', exact: true }).click();
         await page.getByLabel('Эхлэх өдөр', { exact: true }).fill('2027-12-31');
         await expect(page.getByText('Эхлэх, дуусах өдрөө зөв дарааллаар сонгоно уу.', { exact: false })).toBeVisible();
         await expect(page.getByRole('button', { name: 'Excel', exact: true })).toBeDisabled();

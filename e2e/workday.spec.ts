@@ -384,9 +384,15 @@ for (const compact of [false, true]) {
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         if (!compact) {
             await page.getByRole('button', { name: 'Танилцуулах', exact: true }).click();
-            await expect(page.locator('article:fullscreen')).toBeVisible();
-            await page.getByRole('button', { name: 'Танилцуулгыг хаах', exact: true }).click();
-            await expect(page.locator('article:fullscreen')).toHaveCount(0);
+            // Суулгасан Chrome-ийн headless горим (E2E_BROWSER_CHANNEL=chrome) бүтэн дэлгэцийг зөвшөөрдөггүй («not granted»):
+            // тэр үед хуудас PDF / хэвлэх рүү чиглүүлэх анхааруулга гаргах ёстой. Зөвшөөрсөн хөтөчид танилцуулга нээгдэж хаагдана.
+            const fullscreen = page.locator('article:fullscreen');
+            const refused = page.getByText('Бүтэн дэлгэц нээгдсэнгүй. PDF / хэвлэх үйлдлийг ашиглана уу.');
+            await expect(fullscreen.or(refused)).toBeVisible();
+            if (await fullscreen.count()) {
+                await page.getByRole('button', { name: 'Танилцуулгыг хаах', exact: true }).click();
+                await expect(fullscreen).toHaveCount(0);
+            }
         }
         await page.screenshot({ path: `output/workday/${compact ? 'compact' : 'desktop'}-weekly.png`, fullPage: true });
         expect(state.writes).toBe(1);
@@ -754,8 +760,10 @@ test('борлуулалтын албаны загварын слайд: алб�
         expect(deck.text, needle).toContain(needle);
     }
     for (const needle of ['Хаалганд tag байршуулах', 'Хийгдсэн 1/1', '✓']) expect(deck.text, needle).toContain(needle);
-    // Хуучин борлуулалтын илтгэлийн хэсэг, блок тус бүрийн карт, нэмэлт төлөвлөгөөгүй сарын мөр орохгүй.
-    for (const needle of ['Борлуулалтын тойм', 'Энэ хурлаар шийдэх', 'Б2 БЛОК', 'Нэмэлт төлөвлөгөө:']) expect(deck.text).not.toContain(needle);
+    // Fixture-д сарын төлөвлөгөө Б1, Б2, зогсоолоор задарсан тул блок тус бүрийн слайд ба нийт дүнгийн слайд гарна (2026-12-01, `blockPlanSlides`).
+    for (const needle of ['Б1 БЛОК', 'Б2 БЛОК', 'ДУЛААН ЗОГСООЛ', `${month}-Р САРЫН ГЭРЭЭНИЙ НИЙТ ТӨЛӨВЛӨГӨӨ`]) expect(deck.text, needle).toContain(needle);
+    // Хуучин борлуулалтын илтгэлийн хэсэг, нэмэлт төлөвлөгөөгүй сарын мөр орохгүй.
+    for (const needle of ['Борлуулалтын тойм', 'Энэ хурлаар шийдэх', 'Нэмэлт төлөвлөгөө:']) expect(deck.text).not.toContain(needle);
     // Нүүрний зураг, лого (брэнд) орно.
     expect(deck.media.length).toBeGreaterThanOrEqual(2);
     for (const path of ['/api/dashboard/reports/plan-performance', '/api/dashboard/reports/sales-activity', '/api/dashboard/reports/meeting-details',
