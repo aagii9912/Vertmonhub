@@ -12,7 +12,12 @@
  * 12.14 хүртэлх орлогыг хамардаг.
  *
  * Нарийвчлал (файлыг бүхэлд нь хүлээж авахгүй): алдаатай мөр (огноо, дүн танигдаагүй, ирээдүйн огноо, ≤ 0 дүн), хугацаанаас
- * гадуурх мөр, файлын «нийт» мөрийн дүн уншсан мөрийн нийлбэртэй таарахгүй байх.
+ * гадуурх мөр, файлын «нийт» мөрийн дүн уншсан мөрийн нийлбэртэй таарахгүй байх, кассын тайлантай хоёр ба түүнээс олон хуудас.
+ *
+ * Нэгтгэсэн файл (хэд хэдэн тайланг нэг хуудсанд хуулсан): хэсэг бүрийн давтагдсан толгой, гарчгийн мөрийг алгасаж, гарчгийн
+ * хугацаануудыг завсаргүй бол нэгтгэнэ (`chainPeriods`); хэсэг бүрийн «нийт» мөрийн нийлбэр мөрийн нийлбэртэй тэнцвэл хүлээж
+ * авна. Файл дотор яг ижил (огноо, харилцагч, регистр, утга, дүн) мөр давхар хуулсан байж болох тул шалгах мөр болно —
+ * жинхэнэ хоёр тусдаа төлбөрөөс ялгах багана файлд алга тул хэзээ ч өөрөө хасахгүй.
  *
  * Тулгалтын дараалал:
  *  1. «Гүйлгээний утга» доторх гэрээний дугаар (641-EL-A-25/12 = 641 el a 25／12; урт дугаар богинохоо агуулбал урт нь);
@@ -27,7 +32,7 @@ import { roundMoney } from '@/lib/erp/product-contracts';
 import { buyerRegistrationKey } from '@/lib/customers/buyers';
 import { contractUnitNumber } from '@/lib/contracts/list-format';
 import { canonicalJson } from '@/lib/contracts/list-import';
-import type { CashMatch, CashRange, CashReportRow } from '@/lib/finance/cash-report';
+import { shiftDay, type CashMatch, type CashRange, type CashReportRow } from '@/lib/finance/cash-report';
 
 // ---------------------------------------------------------------- Файл задлах
 
@@ -66,12 +71,18 @@ export interface ReceiptSkipped { row: number; reason: string; amount: number | 
 export interface ReceiptParse {
     found: boolean;
     sheetName: string | null;
+    /** Кассын тайлангийн толгойтой бусад харагдах хуудас — байвал файлыг хүлээж авахгүй (нэгийг л уншвал мөнгөн урсгал дутна). */
+    otherSheets: string[];
     rows: ReceiptRow[];
     skipped: ReceiptSkipped[];
     /** Толгойн дээрх гарчигт бичсэн хугацаа («2026.12.01 - 2026.12.14»). */
     titlePeriod: CashRange | null;
+    /** Бүх гарчгийн хугацаа (толгойн дээрх ба нэгтгэсэн файлын хэсгүүдийн), давхардалгүй, олдсон дарааллаар. */
+    titlePeriods: CashRange[];
     /** Файлын «нийт» мөрийн дүн (сүүлийнх) — уншсан мөрийн нийлбэртэй тулгана. */
     fileTotal: number | null;
+    /** Бүх «нийт» мөрийн дүн (нэгтгэсэн файлд хэсэг бүрийнх). */
+    fileTotals: number[];
 }
 
 const headerKey = (value: unknown) => (typeof value === 'string' ? value.trim().replace(/\s+/g, ' ').toLowerCase() : '');
@@ -124,6 +135,21 @@ function findHeader(grid: ReceiptGrid): { index: number; columns: Partial<Record
     return null;
 }
 
+/**
+ * Нэгтгэсэн файлын гарчгуудын хугацаа: завсаргүй (давхцсан эсвэл дараалсан) бол нэг хугацаа; завсартай бол null ба
+ * эхний завсар — тэр өдрүүдийн орлого файлд байхгүй тул хамарсан гэж тооцохгүй.
+ */
+export function chainPeriods(periods: readonly CashRange[]): { period: CashRange | null; gap: CashRange | null } {
+    if (!periods.length) return { period: null, gap: null };
+    const sorted = [...periods].sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to));
+    const period = { ...sorted[0] };
+    for (const next of sorted.slice(1)) {
+        if (next.from > shiftDay(period.to, 1)) return { period: null, gap: { from: shiftDay(period.to, 1), to: shiftDay(next.from, -1) } };
+        if (next.to > period.to) period.to = next.to;
+    }
+    return { period, gap: null };
+}
+
 /** Энэ sheet «Касс, харилцахын тайлан» мөн эсэх (ERP импорт, HUB импортын хуудас танихад). */
 export function isCashReportGrid(grid: ReceiptGrid): boolean {
     return findHeader(grid) !== null;
@@ -140,45 +166,66 @@ export function isCashReportSheet(sheet: { name: string; columns: readonly strin
 export const CASH_REPORT_REDIRECT = 'Энэ бол «Касс, харилцахын тайлан» — мөнгөн урсгалын файл. «Гэрээ» → «Орлого импорт»-оор оруулна уу';
 
 /**
- * Кассын тайланг задлана: «Огноо», «Гүйлгээний утга», «Төгрөгөөр» толгойтой эхний харагдах sheet. Мөрийн алдааг мөрөнд
- * тэмдэглэнэ (урьдчилан харахад харуулж, батлахыг хориглоно). `today` (УБ) — ирээдүйн огноотой орлого хүлээж авахгүй.
+ * Кассын тайланг задлана: «Огноо», «Гүйлгээний утга», «Төгрөгөөр» толгойтой эхний харагдах sheet (ийм өөр хуудас байвал
+ * `otherSheets` — сервер файлыг хүлээж авахгүй). Мөрийн алдааг мөрөнд тэмдэглэнэ (урьдчилан харахад харуулж, батлахыг хориглоно). `today` (УБ) — ирээдүйн огноотой орлого хүлээж авахгүй.
  */
 export function parseReceiptFile(grids: readonly ReceiptGrid[], options: { today: string }): ReceiptParse {
-    for (const grid of grids) {
-        if (grid.hidden) continue;
-        const header = findHeader(grid);
-        if (!header) continue;
-        const rows: ReceiptRow[] = [];
-        const skipped: ReceiptSkipped[] = [];
-        let titlePeriod: CashRange | null = null;
-        for (const { cells } of grid.rows.slice(0, header.index)) {
-            for (const cell of cells) titlePeriod ??= periodFromText(typeof cell === 'string' ? cell : null);
-        }
-        let fileTotal: number | null = null;
-        for (const { row, cells } of grid.rows.slice(header.index + 1)) {
-            const at = (column: ReceiptColumn) => (header.columns[column] === undefined ? undefined : cells[header.columns[column]!]);
-            if ((Object.keys(RECEIPT_COLUMNS) as ReceiptColumn[]).every(column => blank(at(column)))) continue;
-            const date = toDateStr(at('date'));
-            const description = cellText(at('description'));
-            const amount = receiptAmount(at('amount'));
-            const amountValue = typeof amount === 'number' ? amount : null;
-            // Нийт дүнгийн мөр: огноогүй, утга нь хоосон эсвэл «Нийт…» (огнооны баганад «Нийт» бичсэн ч мөн).
-            if (!date && (!description || TOTAL_LABEL.test(description) || TOTAL_LABEL.test(cellText(at('date')) ?? ''))) {
-                skipped.push({ row, reason: amountValue === null ? 'Огноо, гүйлгээний утгагүй мөр' : 'Нийт дүнгийн мөр', amount: amountValue });
-                if (amountValue !== null) fileTotal = amountValue;
-                continue;
-            }
-            let error: string | null = null;
-            if (!date) error = 'Огноо танигдсангүй';
-            else if (date > options.today) error = 'Ирээдүйн огноо';
-            else if (amountValue === null) error = 'Дүн танигдсангүй';
-            else if (amountValue <= 0) error = 'Дүн 0-ээс их байх ёстой (зарлага, буцаалт кассын орлогын тайланд орохгүй)';
-            else if (amountValue > 1e15) error = 'Дүн хэт их';
-            rows.push({ row, date, customer: cellText(at('customer')), registration: cellText(at('registration')), description, amount: amountValue, error });
-        }
-        return { found: true, sheetName: grid.name, rows, skipped, titlePeriod, fileTotal };
+    const reports = grids.filter(grid => !grid.hidden).map(grid => ({ grid, header: findHeader(grid) }))
+        .filter((item): item is { grid: ReceiptGrid; header: NonNullable<ReturnType<typeof findHeader>> } => item.header !== null);
+    if (!reports.length) {
+        return { found: false, sheetName: null, otherSheets: [], rows: [], skipped: [], titlePeriod: null, titlePeriods: [], fileTotal: null, fileTotals: [] };
     }
-    return { found: false, sheetName: null, rows: [], skipped: [], titlePeriod: null, fileTotal: null };
+    const [{ grid, header }] = reports;
+    const rows: ReceiptRow[] = [];
+    const skipped: ReceiptSkipped[] = [];
+    const titlePeriods: CashRange[] = [];
+    const addTitle = (cells: readonly unknown[]) => {
+        for (const cell of cells) {
+            const period = periodFromText(typeof cell === 'string' ? cell : null);
+            if (period && !titlePeriods.some(item => item.from === period.from && item.to === period.to)) titlePeriods.push(period);
+            if (period) return period;
+        }
+        return null;
+    };
+    let titlePeriod: CashRange | null = null;
+    for (const { cells } of grid.rows.slice(0, header.index)) titlePeriod ??= addTitle(cells);
+    const fileTotals: number[] = [];
+    for (const { row, cells } of grid.rows.slice(header.index + 1)) {
+        const at = (column: ReceiptColumn) => (header.columns[column] === undefined ? undefined : cells[header.columns[column]!]);
+        if ((Object.keys(RECEIPT_COLUMNS) as ReceiptColumn[]).every(column => blank(at(column)))) continue;
+        // Нэгтгэсэн файлын дараагийн хэсгийн толгой.
+        if (REQUIRED_COLUMNS.every(column => headerKey(at(column)) === RECEIPT_COLUMNS[column].toLowerCase())) {
+            skipped.push({ row, reason: 'Давтагдсан толгой мөр (нэгтгэсэн файл)', amount: null });
+            continue;
+        }
+        const date = toDateStr(at('date'));
+        const description = cellText(at('description'));
+        const amount = receiptAmount(at('amount'));
+        const amountValue = typeof amount === 'number' ? amount : null;
+        // Огноогүй, дүнгийн нүд хоосон — гарчиг, тайлбар (мөнгө алдагдахгүй); хугацаа бичсэн бол хэсгийн гарчиг.
+        if (!date && blank(at('amount'))) {
+            const period = addTitle(cells);
+            skipped.push({ row, reason: period ? `Гарчгийн мөр (${period.from} – ${period.to})` : 'Гарчиг, тайлбарын мөр (огноо, дүнгүй)', amount: null });
+            continue;
+        }
+        // Нийт дүнгийн мөр: огноогүй, утга нь хоосон эсвэл «Нийт…» (огнооны баганад «Нийт» бичсэн ч мөн).
+        if (!date && (!description || TOTAL_LABEL.test(description) || TOTAL_LABEL.test(cellText(at('date')) ?? ''))) {
+            skipped.push({ row, reason: amountValue === null ? 'Огноо, гүйлгээний утгагүй мөр' : 'Нийт дүнгийн мөр', amount: amountValue });
+            if (amountValue !== null) fileTotals.push(amountValue);
+            continue;
+        }
+        let error: string | null = null;
+        if (!date) error = 'Огноо танигдсангүй';
+        else if (date > options.today) error = 'Ирээдүйн огноо';
+        else if (amountValue === null) error = 'Дүн танигдсангүй';
+        else if (amountValue <= 0) error = 'Дүн 0-ээс их байх ёстой (зарлага, буцаалт кассын орлогын тайланд орохгүй)';
+        else if (amountValue > 1e15) error = 'Дүн хэт их';
+        rows.push({ row, date, customer: cellText(at('customer')), registration: cellText(at('registration')), description, amount: amountValue, error });
+    }
+    return {
+        found: true, sheetName: grid.name, otherSheets: reports.slice(1).map(item => item.grid.name), rows, skipped,
+        titlePeriod, titlePeriods, fileTotal: fileTotals.at(-1) ?? null, fileTotals,
+    };
 }
 
 // ---------------------------------------------------------------- Гэрээ тулгах
@@ -304,6 +351,8 @@ export interface ReceiptPlanRow extends ReceiptRow {
     warning: string | null;
     /** Хэрэглэгч «Гэрээгүй» гэж сонгосон. */
     noContract: boolean;
+    /** Файлын өмнөх мөртэй яг ижил (огноо, харилцагч, регистр, утга, дүн) — тэр мөрийн дугаар; шалгах мөр. */
+    duplicateOf: number | null;
 }
 /** Мөр → гараар сонгосон гэрээ; null = «Гэрээгүй» (автомат тулгалтыг ч дарна). */
 export type ReceiptAssignments = ReadonlyMap<number, string | null>;
@@ -313,8 +362,10 @@ export interface ReceiptPlan {
     period: CashRange;
     rows: ReceiptPlanRow[];
     counts: Record<ReceiptStatus, number>;
-    /** Холболтыг хэрэглэгч заавал шалгах мөр: тоот/нэрээр, өмнөх файлаар тулгасан эсвэл тохироогүй. */
+    /** Холболтыг хэрэглэгч заавал шалгах мөр: тоот/нэрээр, өмнөх файлаар тулгасан, тохироогүй эсвэл файлд давхардсан. */
     review: number;
+    /** Файлын өөр мөртэй яг ижил мөрийн тоо (`duplicateOf`). */
+    duplicates: number;
     total: number;
     matchedTotal: number;
     unmatchedTotal: number;
@@ -345,6 +396,8 @@ export function planReceiptImport(input: {
     assignments?: ReceiptAssignments;
     /** Файлын «нийт» мөрийн дүн (`parseReceiptFile`). */
     fileTotal?: number | null;
+    /** Бүх «нийт» мөрийн дүн — нэгтгэсэн файлд хэсгүүдийн нийтийн нийлбэр ч тэнцэж болно. */
+    fileTotals?: readonly number[];
 }): ReceiptPlan {
     const matcher = buildReceiptMatcher(input.contracts);
     const byId = new Map(input.contracts.map(contract => [contract.id, contract]));
@@ -366,6 +419,7 @@ export function planReceiptImport(input: {
     for (const row of input.rows) {
         const plan: ReceiptPlanRow = {
             ...row, status: 'error', match: null, contractId: null, contractLabel: null, candidates: [], message: row.error, warning: null, noContract: false,
+            duplicateOf: null,
         };
         rows.push(plan);
         if (row.error) continue;
@@ -443,6 +497,18 @@ export function planReceiptImport(input: {
         }
     }
 
+    // Файл доторх яг ижил мөр: нэгтгэхдээ давхар хуулсан эсвэл жинхэнэ хоёр төлбөр — ялгах багана алга тул хэрэглэгч шалгана.
+    const seen = new Map<string, number>();
+    for (const plan of rows) {
+        if (plan.status === 'error') continue;
+        const key = JSON.stringify([plan.date, plan.amount, buyerRegistrationKey(plan.registration),
+            ...[plan.customer, plan.description].map(value => normalizeReceiptText(value ?? '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim())]);
+        const first = seen.get(key);
+        if (first === undefined) { seen.set(key, plan.row); continue; }
+        plan.duplicateOf = first;
+        plan.warning = [plan.warning, `${first}-р мөртэй яг ижил — давхар хуулсан бол файлаас хасна уу`].filter(Boolean).join(' · ');
+    }
+
     const counts: Record<ReceiptStatus, number> = { matched: 0, unmatched: 0, error: 0 };
     for (const row of rows) counts[row.status] += 1;
     const sumCents = (list: ReceiptPlanRow[]) => list.reduce((sum, row) => sum + Math.round((row.amount ?? 0) * 100), 0) / 100;
@@ -455,7 +521,12 @@ export function planReceiptImport(input: {
     const outside = rows.filter(row => !row.error && row.status === 'error').length;
     if (rowErrors) issues.push({ code: 'row_errors', message: `${rowErrors} мөр алдаатай — ERP-д засаад дахин экспортлоно уу (алдаатай мөрийг алгасаж мөнгөн урсгал дутуу гаргахгүй)` });
     if (outside) issues.push({ code: 'outside_period', message: `${outside} мөрийн огноо хугацаанаас гадуур — хугацааг засна уу` });
-    if (input.fileTotal !== null && input.fileTotal !== undefined && !rowErrors && Math.abs(input.fileTotal - sumCents(rows)) >= 0.005) {
+    const rowSum = sumCents(rows);
+    const totals = input.fileTotals ?? [];
+    const totalsSum = totals.reduce((sum, value) => sum + Math.round(value * 100), 0) / 100;
+    const totalMatches = (input.fileTotal !== null && input.fileTotal !== undefined && Math.abs(input.fileTotal - rowSum) < 0.005)
+        || (totals.length > 1 && Math.abs(totalsSum - rowSum) < 0.005);
+    if (input.fileTotal !== null && input.fileTotal !== undefined && !rowErrors && !totalMatches) {
         issues.push({ code: 'total_mismatch', message: `Файлын нийт дүн ${money(input.fileTotal)}₮ уншсан мөрийн нийлбэр ${money(sumCents(rows))}₮-тэй таарахгүй байна` });
     }
     const stored: CashReportRow[] = valid.map(row => ({
@@ -470,7 +541,8 @@ export function planReceiptImport(input: {
         period: input.period,
         rows,
         counts,
-        review: rows.filter(row => row.status === 'unmatched' || row.match === 'unit' || row.match === 'remembered').length,
+        review: rows.filter(row => row.status === 'unmatched' || row.match === 'unit' || row.match === 'remembered' || row.duplicateOf !== null).length,
+        duplicates: rows.filter(row => row.duplicateOf !== null).length,
         total,
         matchedTotal: sumCents(rows.filter(row => row.status === 'matched')),
         unmatchedTotal: sumCents(rows.filter(row => row.status === 'unmatched')),

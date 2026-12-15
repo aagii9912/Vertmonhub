@@ -17,7 +17,7 @@ import { ERP_LIMITS } from '@/lib/erp/import';
 import { fetchAllRows } from '@/lib/utils/pagination';
 import { ubDateStr } from '@/lib/utils/date';
 import {
-    CASH_PERIOD_MAX_DAYS, RECEIPT_CONTRACT_FIELDS, parseReceiptFile, periodFromText, planReceiptImport,
+    CASH_PERIOD_MAX_DAYS, RECEIPT_CONTRACT_FIELDS, chainPeriods, parseReceiptFile, periodFromText, planReceiptImport,
     type ReceiptAssignments, type ReceiptContract, type ReceiptParse, type ReceiptPlan,
 } from '@/lib/contracts/receipts-import';
 import { effectiveCashReport, type CashRange, type CashReportFile } from '@/lib/finance/cash-report';
@@ -56,11 +56,19 @@ async function readGrids(file: ReceiptImportFile) {
 const DAY = 86_400_000;
 const days = (range: CashRange) => (Date.parse(`${range.to}T00:00:00Z`) - Date.parse(`${range.from}T00:00:00Z`)) / DAY + 1;
 
-export type PeriodSource = 'input' | 'file_name' | 'title' | 'rows';
+export type PeriodSource = 'input' | 'titles' | 'file_name' | 'title' | 'rows';
 
-/** Хугацаа: хэрэглэгчийн засвар ?? файлын нэр ?? гарчгийн мөр ?? мөрийн хамгийн эрт–хожуу огноо (шалгах ёстой). */
-export function resolveCashPeriod(input: { period?: CashRange | null; fileName: string; parse: ReceiptParse }): { period: CashRange | null; source: PeriodSource | null } {
+/**
+ * Хугацаа: хэрэглэгчийн засвар ?? нэгтгэсэн файлын гарчгууд (2+, завсаргүй бол нэгдэл — файлын нэр ихэвчлэн эхний хэсгийнх
+ * үлддэг) ?? файлын нэр ?? гарчгийн мөр ?? мөрийн хамгийн эрт–хожуу огноо (шалгах ёстой). Гарчгууд завсартай бол хугацаа
+ * тогтоохгүй (`gap`): тэр өдрүүдийн орлого файлд алга, хамарсан гэж тооцвол 0₮ болж харагдана.
+ */
+export function resolveCashPeriod(input: { period?: CashRange | null; fileName: string; parse: ReceiptParse }): { period: CashRange | null; source: PeriodSource | null; gap?: CashRange } {
     if (input.period) return { period: input.period, source: 'input' };
+    if (input.parse.titlePeriods.length > 1) {
+        const chained = chainPeriods(input.parse.titlePeriods);
+        return chained.period ? { period: chained.period, source: 'titles' } : { period: null, source: null, gap: chained.gap! };
+    }
     const fromName = periodFromText(input.fileName);
     if (fromName) return { period: fromName, source: 'file_name' };
     if (input.parse.titlePeriod) return { period: input.parse.titlePeriod, source: 'title' };
@@ -93,8 +101,17 @@ async function buildPlan(ctx: ReceiptImportContext, file: ReceiptImportFile, opt
         return fail(400, error instanceof Error ? error.message : 'Файл уншиж чадсангүй');
     }
     if (!parse.found) return fail(400, '«Огноо», «Гүйлгээний утга», «Төгрөгөөр» баганатай касс, харилцахын тайлан олдсонгүй');
+    if (parse.otherSheets.length) {
+        const names = [parse.sheetName, ...parse.otherSheets].map(name => `«${name}»`).join(', ');
+        return fail(400, `Файлд кассын тайлантай ${parse.otherSheets.length + 1} хуудас байна (${names}) — нэгийг л уншвал мөнгөн урсгал дутна. `
+            + 'Бүх мөрийг нэг хуудсанд нэгтгэх эсвэл хуудас бүрийг тусдаа файл болгож оруулна уу', { code: 'several_sheets' });
+    }
     if (!parse.rows.length) return fail(400, 'Импортлох мөр алга', { skipped: parse.skipped });
-    const { period, source } = resolveCashPeriod({ period: options.period, fileName: file.name, parse });
+    const { period, source, gap } = resolveCashPeriod({ period: options.period, fileName: file.name, parse });
+    if (gap) {
+        return fail(400, `Нэгтгэсэн файлын хэсгүүдийн хугацаа завсартай: ${gap.from} – ${gap.to} хоорондох орлого файлд алга. `
+            + 'Тэр хугацааны тайланг нэмж нэгтгэх, хэсгүүдийг тусад нь оруулах, эсвэл хугацааг гараар оруулна уу', { code: 'period_gap', gap });
+    }
     if (!period || !source) return fail(400, 'Тайлангийн хугацааг тогтоож чадсангүй — эхлэх, дуусах өдрийг оруулна уу');
     const invalid = periodError(period, today);
     if (invalid) return fail(400, invalid, { code: 'invalid_period', period, periodSource: source });
@@ -106,7 +123,7 @@ async function buildPlan(ctx: ReceiptImportContext, file: ReceiptImportFile, opt
     ]);
     if (existing === null) return fail(503, CASH_TABLE_MISSING, { code: 'not_installed' });
     const plan = planReceiptImport({
-        rows: parse.rows, period, contracts, assignments: options.assignments, fileTotal: parse.fileTotal,
+        rows: parse.rows, period, contracts, assignments: options.assignments, fileTotal: parse.fileTotal, fileTotals: parse.fileTotals,
         remembered: existing.flatMap(item => item.rows),
     });
     return { parse, plan, hash: createHash('sha256').update(plan.canonical).digest('hex'), periodSource: source, existing, today };
@@ -152,6 +169,7 @@ export async function previewReceiptImport(ctx: ReceiptImportContext, file: Rece
             fileTotal: parse.fileTotal,
             counts: plan.counts,
             review: plan.review,
+            duplicates: plan.duplicates,
             total: plan.total,
             matchedTotal: plan.matchedTotal,
             unmatchedTotal: plan.unmatchedTotal,
@@ -167,7 +185,7 @@ export async function previewReceiptImport(ctx: ReceiptImportContext, file: Rece
 export interface ReceiptCommitOptions extends ReceiptImportOptions {
     planHash: string;
     requestId: string;
-    /** Тоот/нэрээр, өмнөх файлаар тулгасан ба тохироогүй мөрийг хэрэглэгч шалгасан. */
+    /** Тоот/нэрээр, өмнөх файлаар тулгасан, тохироогүй ба файлд давхардсан мөрийг хэрэглэгч шалгасан. */
     reviewed: boolean;
     actorId: string;
     actorName: string | null;
@@ -181,7 +199,7 @@ export async function commitReceiptImport(ctx: ReceiptImportContext, file: Recei
     if (hash !== options.planHash) return fail(409, STALE, { code: 'stale_preview' });
     if (plan.issues.length) return fail(400, plan.issues.map(issue => issue.message).join('. '), { code: 'issues', issues: plan.issues });
     if (plan.review > 0 && !options.reviewed) {
-        return fail(400, 'Тоот, нэрээр эсвэл өмнөх файлаар тулгасан, тохироогүй мөрүүдийг шалгаснаа тэмдэглэнэ үү', { code: 'review_required' });
+        return fail(400, 'Тоот, нэрээр эсвэл өмнөх файлаар тулгасан, тохироогүй, давхардсан мөрүүдийг шалгаснаа тэмдэглэнэ үү', { code: 'review_required' });
     }
     const duplicate = await duplicateOf(ctx, built);
     if (duplicate) return { status: 200, body: { ok: true, duplicate: true, id: duplicate.id, period: plan.period, total: plan.total, rows: plan.stored.length } };

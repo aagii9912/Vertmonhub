@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { buildWorkbookBuffer } from '@/lib/utils/xlsx';
 import { commitReceiptImport, deleteCashReport, listCashReports, previewReceiptImport, resolveCashPeriod } from '../ContractReceiptImportService';
 
 vi.mock('@/lib/utils/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() } }));
@@ -36,6 +37,7 @@ const LINES = [
 ];
 const FILE = csv('2026.12.01-2026.12.14_1.csv', LINES);
 const TODAY = '2026-12-15';
+const PERIOD_INPUT = { from: '2026-12-01', to: '2026-12-14' };
 const options = { assignments: new Map<number, string | null>(), today: TODAY };
 const commit = (planHash: string, extra: Partial<Parameters<typeof commitReceiptImport>[2]> = {}) => commitReceiptImport(ctx, FILE, {
     ...options, planHash, requestId: '11111111-1111-4111-8111-111111111111', reviewed: false, actorId: 'user-1', actorName: 'Админ', ...extra,
@@ -129,9 +131,67 @@ describe('ContractReceiptImportService', () => {
             .toMatchObject({ status: 400, body: { code: 'invalid_period' } });
         expect(await previewReceiptImport(ctx, unnamed, { ...options, period: { from: '2025-01-01', to: '2026-12-14' } }))
             .toMatchObject({ status: 400, body: { code: 'invalid_period' } });
-        const parse = { found: true, sheetName: 's', rows: [], skipped: [], titlePeriod: { from: '2026-12-01', to: '2026-12-07' }, fileTotal: null };
-        expect(resolveCashPeriod({ fileName: 'a.xlsx', parse })).toEqual({ period: { from: '2026-12-01', to: '2026-12-07' }, source: 'title' });
-        expect(resolveCashPeriod({ fileName: 'a.xlsx', parse: { ...parse, titlePeriod: null } })).toEqual({ period: null, source: null });
+        const week = { from: '2026-12-01', to: '2026-12-07' };
+        const parse = { found: true, sheetName: 's', otherSheets: [], rows: [], skipped: [], titlePeriod: week, titlePeriods: [week], fileTotal: null, fileTotals: [] };
+        expect(resolveCashPeriod({ fileName: 'a.xlsx', parse })).toEqual({ period: week, source: 'title' });
+        expect(resolveCashPeriod({ fileName: 'a.xlsx', parse: { ...parse, titlePeriod: null, titlePeriods: [] } })).toEqual({ period: null, source: null });
+        // Нэгтгэсэн файл: хэсгүүдийн гарчиг завсаргүй бол нэгдэл (файлын нэр эхний хэсгийнх үлдсэн ч), завсартай бол хугацаа тогтоохгүй.
+        const merged = { ...parse, titlePeriods: [week, { from: '2026-12-08', to: '2026-12-14' }] };
+        expect(resolveCashPeriod({ fileName: '2026.12.01-2026.12.07_1.xlsx', parse: merged }))
+            .toEqual({ period: { from: '2026-12-01', to: '2026-12-14' }, source: 'titles' });
+        expect(resolveCashPeriod({ fileName: 'a.xlsx', parse: { ...parse, titlePeriods: [week, { from: '2026-12-15', to: '2026-12-21' }] } }))
+            .toEqual({ period: null, source: null, gap: { from: '2026-12-08', to: '2026-12-14' } });
+        expect(resolveCashPeriod({ fileName: 'a.xlsx', period: PERIOD_INPUT, parse: { ...parse, titlePeriods: [week, { from: '2026-12-15', to: '2026-12-21' }] } }))
+            .toEqual({ period: PERIOD_INPUT, source: 'input' });
+    });
+
+    it('нэгтгэсэн файл: хоёр долоо хоногийн тайланг нэг хуудсанд — хугацаа гарчгуудаас, хэсгийн нийтүүдийн нийлбэр, давхар мөр шалгана', async () => {
+        const merged = csv('negtgesen.csv', [
+            'Касс харилцахын тайлан 2026.12.01-2026.12.07,,,,',
+            'Огноо,Харилцагч,Харилцагчийн регистр,Гүйлгээний утга,Төгрөгөөр',
+            '2026-12-01,Бат,УП90010101,641-EL-A-25/12 гэрээний төлбөр,17000000',
+            ',,,,17000000',
+            'Касс харилцахын тайлан 2026.12.08-2026.12.14,,,,',
+            'Огноо,Харилцагч,Харилцагчийн регистр,Гүйлгээний утга,Төгрөгөөр',
+            '2026-12-09,Дорж,,"урьдчилгаа, тоот 12",3000000',
+            '2026-12-09,Дорж,,"урьдчилгаа, тоот 12",3000000',
+            ',,,,6000000',
+        ]);
+        const preview = await previewReceiptImport(ctx, merged, options);
+        expect(preview.status).toBe(200);
+        expect(preview.body).toMatchObject({
+            period: { from: '2026-12-01', to: '2026-12-14' }, periodSource: 'titles', issues: [], total: 23_000_000, duplicates: 1,
+        });
+        expect((preview.body.skipped as Array<{ reason: string }>).map(item => item.reason)).toEqual([
+            'Нийт дүнгийн мөр', 'Гарчгийн мөр (2026-12-08 – 2026-12-14)', 'Давтагдсан толгой мөр (нэгтгэсэн файл)', 'Нийт дүнгийн мөр',
+        ]);
+        const rows = preview.body.rows as Array<{ row: number; duplicateOf: number | null; warning: string | null }>;
+        expect(rows.map(row => [row.row, row.duplicateOf])).toEqual([[3, null], [7, null], [8, 7]]);
+        expect(rows[2].warning).toBe('7-р мөртэй яг ижил — давхар хуулсан бол файлаас хасна уу');
+        // Давхар мөр шалгах мөр: тэмдэглээгүй бол хадгалахгүй.
+        const planHash = String(preview.body.planHash);
+        const save = (reviewed: boolean) => commitReceiptImport(ctx, merged, { ...options, planHash, requestId: 'r', reviewed, actorId: 'u', actorName: null });
+        expect(await save(false)).toMatchObject({ status: 400, body: { code: 'review_required' } });
+        expect(await save(true)).toMatchObject({ status: 200, body: { ok: true, total: 23_000_000, rows: 3 } });
+    });
+
+    it('кассын тайлантай хоёр хуудас, завсартай нэгтгэсэн файлыг хүлээж авахгүй', async () => {
+        const sheet = (date: string) => [['Огноо', 'Харилцагч', 'Харилцагчийн регистр', 'Гүйлгээний утга', 'Төгрөгөөр'], [date, 'Бат', '', 'төлбөр', 1000]];
+        const buffer = await buildWorkbookBuffer([{ name: '1-р долоо хоног', aoa: sheet('2026-12-02') }, { name: '2-р долоо хоног', aoa: sheet('2026-12-09') }]);
+        const bytes = buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength) as ArrayBuffer;
+        const result = await previewReceiptImport(ctx, { name: 'kass.xlsx', buffer: bytes }, options);
+        expect(result).toMatchObject({ status: 400, body: { code: 'several_sheets' } });
+        expect(String(result.body.error)).toContain('«1-р долоо хоног», «2-р долоо хоног»');
+
+        const gapped = csv('kass.csv', [
+            'Касс 2026.12.01-2026.12.07,,,,',
+            'Огноо,Харилцагч,Харилцагчийн регистр,Гүйлгээний утга,Төгрөгөөр',
+            '2026-12-02,Бат,,төлбөр,1000',
+            'Касс 2026.12.15-2026.12.15,,,,',
+            '2026-12-15,Бат,,төлбөр,1000',
+        ]);
+        expect(await previewReceiptImport(ctx, gapped, options))
+            .toMatchObject({ status: 400, body: { code: 'period_gap', gap: { from: '2026-12-08', to: '2026-12-14' } } });
     });
 
     it('.xls, танигдахгүй файл, хүснэгт суугаагүй', async () => {

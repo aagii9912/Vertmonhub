@@ -30,7 +30,7 @@ import type { ReceiptContractOption, ReceiptPlanIssue, ReceiptPlanRow, ReceiptSk
  */
 
 type Step = 'file' | 'review' | 'done';
-type PeriodSource = 'input' | 'file_name' | 'title' | 'rows';
+type PeriodSource = 'input' | 'titles' | 'file_name' | 'title' | 'rows';
 
 interface Preview {
     fileName: string;
@@ -42,6 +42,7 @@ interface Preview {
     fileTotal: number | null;
     counts: Record<ReceiptStatus, number>;
     review: number;
+    duplicates: number;
     total: number;
     matchedTotal: number;
     unmatchedTotal: number;
@@ -57,6 +58,7 @@ interface StoredFile { id: string; periodFrom: string; periodTo: string; fileNam
 const STEPS: Array<[Step, string]> = [['file', 'Файл'], ['review', 'Шалгах'], ['done', 'Хадгалсан']];
 const PERIOD_SOURCE: Record<PeriodSource, string> = {
     input: 'гараар оруулсан',
+    titles: 'нэгтгэсэн файлын гарчгуудаас',
     file_name: 'файлын нэрээс',
     title: 'тайлангийн гарчгаас',
     rows: 'мөрийн эхний, сүүлийн огнооноос',
@@ -396,6 +398,15 @@ function ReviewStep({ preview, busy, dirty, typed, reviewed, period, periodParti
                     <AlertDescription><ul className="list-disc space-y-0.5 pl-5">{preview.issues.map(issue => <li key={issue.code}>{issue.message}</li>)}</ul></AlertDescription>
                 </Alert>
             )}
+            {preview.duplicates > 0 && (
+                <Alert variant="warning">
+                    <AlertTitle>Файлд яг ижил <span className="num">{preview.duplicates}</span> мөр байна</AlertTitle>
+                    <AlertDescription>
+                        Огноо, харилцагч, регистр, утга, дүн нь өөр мөртэй яг ижил. Файлуудыг нэгтгэхдээ давхар хуулсан бол Excel-ээс хасаад дахин
+                        оруулна уу — эс бөгөөс тэр мөнгө хоёр дахин тоологдоно. Жинхэнэ тусдаа хоёр төлбөр бол доор «шалгасан» гэж тэмдэглэнэ.
+                    </AlertDescription>
+                </Alert>
+            )}
             {preview.duplicateOf && (
                 <Alert variant="info">Энэ хугацааны ижил файл {dateTime(preview.duplicateOf.createdAt)}-д орсон — дахин хадгалахад өөрчлөлт гарахгүй.</Alert>
             )}
@@ -474,7 +485,7 @@ function ReviewStep({ preview, busy, dirty, typed, reviewed, period, periodParti
             </SectionCard>
 
             {preview.skipped.length > 0 && (
-                <SectionCard title="Алгассан мөр" description="Огноо, гүйлгээний утгагүй (нийт дүн гэх мэт) мөр орлого биш.">
+                <SectionCard title="Алгассан мөр" description="Нийт дүн, гарчиг, давтагдсан толгой зэрэг огноо эсвэл дүнгүй мөр орлого биш.">
                     <ul className="mt-2 space-y-0.5 text-[13px]">{preview.skipped.map(item => (
                         <li key={item.row}>Мөр <span className="num">{item.row}</span>: {item.reason}{item.amount !== null && <> · <span className="num">{money(item.amount)}</span>₮</>}</li>
                     ))}</ul>
@@ -485,7 +496,7 @@ function ReviewStep({ preview, busy, dirty, typed, reviewed, period, periodParti
                 {preview.review > 0 && !dirty && (
                     <label className="flex items-start gap-2 text-sm">
                         <Checkbox checked={reviewed} disabled={busy} onCheckedChange={value => onReviewed(value === true)} aria-label="Мөрүүдийг шалгасан" />
-                        <span>Тоот, нэрээр эсвэл өмнөх файлаар тулгасан, тохироогүй <span className="num">{preview.review}</span> мөрийг шалгасан (тохироогүй мөр нийт мөнгөн урсгалд орж, блок нь тодорхойгүй болно).</span>
+                        <span>Тоот, нэрээр эсвэл өмнөх файлаар тулгасан, тохироогүй{preview.duplicates > 0 ? ', давхардсан' : ''} <span className="num">{preview.review}</span> мөрийг шалгасан (тохироогүй мөр нийт мөнгөн урсгалд орж, блок нь тодорхойгүй болно{preview.duplicates > 0 ? '; давхардсан мөр тус бүр тоологдоно' : ''}).</span>
                     </label>
                 )}
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

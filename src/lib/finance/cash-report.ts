@@ -53,7 +53,8 @@ export interface CashRange { from: string; to: string }
 
 const DAY = 86_400_000;
 const dayIndex = (date: string) => Date.parse(`${date}T00:00:00Z`) / DAY;
-const shiftDay = (date: string, days: number) => new Date((dayIndex(date) + days) * DAY).toISOString().slice(0, 10);
+/** 'YYYY-MM-DD' огноог хоногоор шилжүүлнэ (огноо-зөвхөн тооцоо, цагийн бүс хамаарахгүй). */
+export const shiftDay = (date: string, days: number) => new Date((dayIndex(date) + days) * DAY).toISOString().slice(0, 10);
 const cents = (value: number) => Math.round(value * 100);
 
 export interface EffectiveCashRow extends CashReportRow { fileId: string }

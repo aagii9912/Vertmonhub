@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildWorkbookBuffer, readWorkbookGrids, readWorkbookSheets } from '@/lib/utils/xlsx';
 import {
-    buildReceiptMatcher, isCashReportGrid, isCashReportSheet, parseReceiptFile, periodFromText, planReceiptImport, receiptAmount,
+    buildReceiptMatcher, chainPeriods, isCashReportGrid, isCashReportSheet, parseReceiptFile, periodFromText, planReceiptImport, receiptAmount,
     type ReceiptContract, type ReceiptGrid, type ReceiptRow,
 } from '../receipts-import';
 
@@ -97,6 +97,64 @@ describe('касс, харилцахын тайлан задлах', () => {
         expect(parseReceiptFile([other], { today: TODAY }).found).toBe(false);
         expect(isCashReportGrid(other)).toBe(false);
         expect(isCashReportSheet({ name: 'ERP', columns: ['Тоот', 'Төлөв', 'Гэрээний дүн'], rows: [{ Тоот: 1 }] })).toBe(false);
+    });
+});
+
+describe('нэгтгэсэн файл', () => {
+    it('хэсэг бүрийн гарчиг, толгойг алгасаж хугацааг цуглуулна; нийт мөр бүрийг санана; бусад хуудсыг мэдээлнэ', () => {
+        const parsed = parseReceiptFile([
+            grid([
+                ['Касс, харилцахын тайлан 2026.12.01-2026.12.07'],
+                HEADER,
+                ['2026-12-02', 'Бат', '', 'төлбөр', 1000],
+                [null, null, null, null, 1000],
+                [null, null, null, 'Касс, харилцахын тайлан 2026.12.08-2026.12.14', null],
+                [null, 'Тайлбар: ERP-ээс 12.15-нд гаргав', null, null, null],
+                HEADER,
+                ['2026-12-09', 'Дорж', '', 'төлбөр', 2000],
+                [null, null, null, 'Нийт', 2000],
+            ], 'Нэгтгэсэн'),
+            grid([HEADER, ['2026-12-03', 'Сүх', '', 'төлбөр', 5]], 'Өөр'),
+            { ...grid([HEADER], 'Нуусан'), hidden: true },
+        ], { today: TODAY });
+        expect(parsed).toMatchObject({
+            sheetName: 'Нэгтгэсэн', otherSheets: ['Өөр'], titlePeriod: { from: '2026-12-01', to: '2026-12-07' },
+            titlePeriods: [{ from: '2026-12-01', to: '2026-12-07' }, { from: '2026-12-08', to: '2026-12-14' }], fileTotal: 2000, fileTotals: [1000, 2000],
+        });
+        expect(parsed.rows.map(item => [item.row, item.amount, item.error])).toEqual([[3, 1000, null], [8, 2000, null]]);
+        expect(parsed.skipped.map(item => [item.row, item.reason])).toEqual([
+            [4, 'Нийт дүнгийн мөр'], [5, 'Гарчгийн мөр (2026-12-08 – 2026-12-14)'], [6, 'Гарчиг, тайлбарын мөр (огноо, дүнгүй)'],
+            [7, 'Давтагдсан толгой мөр (нэгтгэсэн файл)'], [9, 'Нийт дүнгийн мөр'],
+        ]);
+    });
+
+    it('гарчгуудын хугацаа: давхцсан, дараалсан бол нэгдэл; завсартай бол эхний завсар', () => {
+        const week = (from: string, to: string) => ({ from, to });
+        expect(chainPeriods([])).toEqual({ period: null, gap: null });
+        expect(chainPeriods([week('2026-12-08', '2026-12-14'), week('2026-12-01', '2026-12-07')])).toEqual({ period: week('2026-12-01', '2026-12-14'), gap: null });
+        expect(chainPeriods([week('2026-12-01', '2026-12-10'), week('2026-12-08', '2026-12-14')])).toEqual({ period: week('2026-12-01', '2026-12-14'), gap: null });
+        expect(chainPeriods([week('2026-11-24', '2026-11-30'), week('2026-12-01', '2026-12-07'), week('2026-12-01', '2026-12-03')]))
+            .toEqual({ period: week('2026-11-24', '2026-12-07'), gap: null });
+        expect(chainPeriods([week('2026-12-01', '2026-12-07'), week('2026-12-10', '2026-12-14')])).toEqual({ period: null, gap: week('2026-12-08', '2026-12-09') });
+    });
+
+    it('нийт: сүүлийн нийт эсвэл хэсгүүдийн нийтийн нийлбэр мөрийн нийлбэртэй тэнцвэл; давхар мөр шалгах мөр болно', () => {
+        const rows = [row({ row: 1, amount: 1000, description: 'төлбөр' }), row({ row: 2, amount: 2000, description: 'төлбөр' })];
+        expect(planReceiptImport({ period: PERIOD, contracts: [], rows, fileTotal: 2000, fileTotals: [1000, 2000] }).issues).toEqual([]);
+        expect(planReceiptImport({ period: PERIOD, contracts: [], rows, fileTotal: 3000, fileTotals: [500, 3000] }).issues).toEqual([]);
+        expect(planReceiptImport({ period: PERIOD, contracts: [], rows, fileTotal: 2000, fileTotals: [2000] }).issues.map(item => item.code)).toEqual(['total_mismatch']);
+        expect(planReceiptImport({ period: PERIOD, contracts: [], rows, fileTotal: 2500, fileTotals: [400, 2500] }).issues.map(item => item.code)).toEqual(['total_mismatch']);
+
+        // Утга, нэрийн том жижиг үсэг, зай, цэг хамаарахгүй; огноо эсвэл дүн өөр бол давхар биш.
+        const plan = planReceiptImport({ period: PERIOD, contracts: [C1], rows: [
+            row({ row: 1 }),
+            row({ row: 2, customer: 'бат ', description: '641-EL-A-25/12  гэрээний төлбөр.' }),
+            row({ row: 3, date: '2026-12-02' }),
+            row({ row: 4, amount: 1 }),
+        ] });
+        expect(plan.rows.map(item => item.duplicateOf)).toEqual([null, 1, null, null]);
+        expect(plan).toMatchObject({ duplicates: 1, review: 1, total: 51_000_001 });
+        expect(plan.stored).toHaveLength(4);
     });
 });
 
