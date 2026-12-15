@@ -36,6 +36,8 @@ function renderPage() {
     render(<QueryClientProvider client={cache}><ContractImportPage /></QueryClientProvider>);
     return cache;
 }
+// «Хадгалсан» нь алхмын заагчид эхнээсээ харагддаг: хадгалалтыг хүлээхдээ зөвхөн дууссан алхмын гарчгийг (heading) хүлээнэ,
+// эс бөгөөс commit дуусахаас өмнө тест үргэлжилж, удаан CI дээр «Лхагвын тайлан руу буцах» олдохгүй.
 async function upload() {
     const input = screen.getByLabelText('Файл') as HTMLInputElement;
     fireEvent.change(input, { target: { files: [new File(['x'], 'HUB data.xlsx')] } });
@@ -90,7 +92,7 @@ it('previews the file, gates «Батлах» on the review checkbox and saves t
     expect(confirm).toBeEnabled();
     fireEvent.click(confirm);
 
-    expect(await screen.findByText('Хадгалсан')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Хадгалсан' })).toBeInTheDocument();
     const form = transport.fetch.mock.calls[1][1].body as FormData;
     expect(form.get('action')).toBe('commit');
     expect(form.get('planHash')).toBe('f'.repeat(64));
@@ -125,7 +127,7 @@ it('shows units recognised from a «Тоот» 0 row and gates «Батлах» 
     fireEvent.click(screen.getByRole('checkbox', { name: 'Таньсан тоотыг шалгасан' }));
     expect(confirm).toBeEnabled();
     fireEvent.click(confirm);
-    expect(await screen.findByText('Хадгалсан')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Хадгалсан' })).toBeInTheDocument();
     expect((transport.fetch.mock.calls[1][1].body as FormData).get('acceptReview')).toBe('true');
 });
 
@@ -199,7 +201,7 @@ it('enables «Батлах» for a re-export whose only change is «Нийт т�
     expect(confirm).toBeEnabled();
     fireEvent.click(confirm);
     expect(transport.confirm).toHaveBeenCalledWith(expect.objectContaining({ description: expect.stringContaining('зөвхөн файлын төлсөн дүн («Бэлэн төлөлт», 76 мөр)') }));
-    expect(await screen.findByText('Хадгалсан')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Хадгалсан' })).toBeInTheDocument();
     expect(transport.fetch.mock.calls[1][1].body.get('action')).toBe('commit');
     expect(screen.getByText(/Зөвхөн төлсөн дүн \(«Бэлэн төлөлт»\) шинэчлэгдлээ/)).toHaveTextContent('гараар оруулаагүй сарын орсон мөнгө');
 });
