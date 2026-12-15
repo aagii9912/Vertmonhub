@@ -91,7 +91,7 @@ describe('ContractsPage — HUB view', () => {
         expect(screen.getByText('Гэрээнүүд', { selector: 'h1' })).toBeInTheDocument();
         expect(screen.getByText('ERP-ийн HUB загвараар')).toBeInTheDocument();
         expect(headers()).toEqual(['Блок', 'Төрөл', 'Давхар', 'Захиалгын нөхцөл', 'Урьдчилгааны нөхцөл', 'М.кв үнэ', 'Нийт дүн', 'Урьдчилгааны дүн',
-            'Бартер', 'Бэлэн төлөлт', 'Нийт үлдэгдэл', 'Төлбөр хоцролт', 'Захиалга өгсөн огноо', 'Нэр', 'Овог', 'РД', 'Суваг']);
+            'Бартер', 'Бэлэн төлөлт', 'Урьдчилгааны дараах дүн', 'Төлбөр хоцролт', 'Захиалга өгсөн огноо', 'Нэр', 'Овог', 'РД', 'Суваг']);
         expect(headers()).toEqual([...CONTRACT_LIST_VIEW_COLUMNS]);
         for (const hidden of CONTRACT_DETAIL_ONLY_COLUMNS) expect(headers()).not.toContain(hidden);
         expect(button('HUB загвар')).toHaveAttribute('aria-pressed', 'true');
@@ -148,7 +148,7 @@ describe('ContractsPage — HUB view', () => {
     it('sums the filtered set in a sticky footer, with the file\'s barter and cash and the remainder', () => {
         render(<ContractsPage />);
         const footer = cellsOf(footerRow()).map(cell => cell.textContent);
-        // Нийт · … | (3 хоосон) | Нийт дүн | Урьдчилгааны дүн | Бартер | Бэлэн төлөлт | Нийт үлдэгдэл | Төлбөр хоцролт | …
+        // Нийт · … | (3 хоосон) | Нийт дүн | Урьдчилгааны дүн | Бартер | Бэлэн төлөлт | Урьдчилгааны дараах дүн | Төлбөр хоцролт | …
         expect(footer).toEqual(['Нийт · 4 гэрээ', '', '520,310,000', '135,093,000', '0', '120,000,000', '385,217,000', '397,977,420', '']);
     });
 

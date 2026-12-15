@@ -339,7 +339,7 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 1366, height: 80
         await expect(undated.locator('td').nth(11).locator('span[title$="сүүлийн файлд байхгүй"]')).toHaveText('3,000,000');
         const overdue = table.locator('tbody tr').filter({ hasText: 'Дорж' });
         await expect(overdue.locator('td').nth(11).locator('.text-status-danger')).toHaveText('12,500,000');
-        // Сүүлийн файлын «Бартер» 0, «Бэлэн төлөлт»; «Нийт үлдэгдэл» = Нийт дүн − Урьдчилгааны дүн.
+        // Сүүлийн файлын «Бартер» 0, «Бэлэн төлөлт»; «Урьдчилгааны дараах дүн» = Нийт дүн − Урьдчилгааны дүн.
         await expect(overdue.locator('td').nth(8)).toHaveText('0');
         await expect(overdue.locator('td').nth(9)).toHaveText('96,384,000');
         await expect(overdue.locator('td').nth(10)).toHaveText('224,896,000');
@@ -348,7 +348,7 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 1366, height: 80
         // Цуцлагдсан гэрээ: төлөвийн багана биш, бүдэг мөр.
         await expect(table.locator('tbody tr').filter({ hasText: 'Болор' })).toHaveAttribute('title', 'Цуцлагдсан гэрээ');
 
-        // Хөл: шүүсэн гэрээний нийлбэр (Нийт дүн, Урьдчилгааны дүн, Бартер, Бэлэн төлөлт, Нийт үлдэгдэл, Төлбөр хоцролт).
+        // Хөл: шүүсэн гэрээний нийлбэр (Нийт дүн, Урьдчилгааны дүн, Бартер, Бэлэн төлөлт, Урьдчилгааны дараах дүн, Төлбөр хоцролт).
         const footer = table.locator('tfoot tr td');
         await expect(footer.nth(0)).toHaveText('Нийт · 8 гэрээ');
         await expect(footer.nth(2)).toHaveText('1,421,770,000');

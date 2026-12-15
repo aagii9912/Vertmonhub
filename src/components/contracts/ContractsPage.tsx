@@ -54,7 +54,7 @@ const HUB_COLUMN_META: Record<ContractListViewColumn, { width?: number; sort?: s
     'Урьдчилгааны дүн': { width: 112, sort: 'prepayment_due', numeric: true, title: 'Нөхцлөөр төлөх ёстой дүн — орсон мөнгө биш' },
     'Бартер': { width: 104, numeric: true },
     'Бэлэн төлөлт': { width: 112, numeric: true },
-    'Нийт үлдэгдэл': { width: 112, numeric: true, title: 'Нийт дүн − Урьдчилгааны дүн (ERP-ийн файлын томьёо) — төлбөрийн үлдэгдэл биш' },
+    'Урьдчилгааны дараах дүн': { width: 112, numeric: true, title: 'Нийт дүн − Урьдчилгааны дүн (ERP-ийн файлын «Нийт үлдэгдэл»). Төлсөн мөнгийг хасаагүй — бодит үлдэгдлийг гэрээг нээж «Үлдэгдэл (ERP + касс)»-аас харна' },
     'Төлбөр хоцролт': { width: 112, sort: 'overdue_amount', numeric: true, title: 'HUB файлын огноогоор' },
     'Захиалга өгсөн огноо': { width: 104, sort: 'contract_date' },
     'Нэр': { width: 128, sort: 'customer_first_name' },
@@ -429,7 +429,7 @@ function HubTable({ rows, footer, total, latestImportDate, hubPaid, loading, fet
                             <td className={cell('Урьдчилгааны дүн')}>{money(c.prepayment_due) ?? <Muted />}</td>
                             <td className={cell('Бартер')}><HubAmountCell value={c.hub_barter} asOf={asOf} /></td>
                             <td className={cell('Бэлэн төлөлт')}><HubAmountCell value={c.hub_cash_paid} asOf={asOf} /></td>
-                            <td className={cell('Нийт үлдэгдэл')}>{remainder === null ? <Muted /> : money(remainder)}</td>
+                            <td className={cell('Урьдчилгааны дараах дүн')}>{remainder === null ? <Muted /> : money(remainder)}</td>
                             <td className={cell('Төлбөр хоцролт')}><OverdueCell contract={c} latestImportDate={latestImportDate} /></td>
                             <td className={cn(cell('Захиалга өгсөн огноо'), 'num')}>{date ? formatShortDate(date) : <Muted />}</td>
                             <td className={cn(cell('Нэр'), 'truncate')} title={names.first ?? undefined}>
