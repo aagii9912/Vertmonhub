@@ -409,7 +409,7 @@ for (const compact of [false, true]) {
             await page.setViewportSize({ width: 1440, height: 1050 });
         }
         await page.getByRole('link', { name: 'Лидийн эх сурвалж, хөрвөлт дэлгэрэнгүй', exact: true }).click();
-        await expect(page).toHaveURL(new RegExp(`/marketing\\?from=${range.from}&to=${range.to}$`));
+        await expect(page).toHaveURL(new RegExp(`/marketing/performance\\?from=${range.from}&to=${range.to}$`));
         await expect(page.getByLabel('Эхлэх өдөр', { exact: true })).toHaveValue(range.from);
         await expect(page.getByLabel('Дуусах өдөр', { exact: true })).toHaveValue(range.to);
         const channels = page.getByRole('region', { name: 'Маркетингийн сувгийн KPI' });

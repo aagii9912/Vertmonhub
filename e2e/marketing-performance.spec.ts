@@ -148,7 +148,7 @@ for (const compact of [false, true]) {
         const download = page.waitForEvent('download');
         await page.getByRole('button', { name: 'Excel', exact: true }).click();
         expect((await download).suggestedFilename()).toContain('Marketing');
-        await page.getByRole('button', { name: 'Нэгдсэн самбар', exact: true }).click();
+        await page.getByRole('button', { name: 'Лид ба гэрээ', exact: true }).click();
         await page.evaluate(() => window.scrollTo(0, 0));
         await page.screenshot({ path: testInfo.outputPath('overview.png'), fullPage: true, animations: 'disabled' });
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

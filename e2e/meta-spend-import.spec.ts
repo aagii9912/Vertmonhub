@@ -103,6 +103,6 @@ test('stale preview requires a fresh check; unchanged file cannot be committed',
 });
 test('read-only marketing access has no import action', async ({ page }) => {
     await setup(page, true);
-    await expect(page.getByRole('heading', { name: 'Маркетинг', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Лид ба гэрээ', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Meta файл импортлох', exact: true })).toHaveCount(0);
 });

@@ -892,7 +892,7 @@ function FacebookTabContent({
                                     const metric = insights.metrics[name];
                                     if (!metric) return null;
                                     return (
-                                        <div key={name} className="rounded-lg border border-border p-3">
+                                        <div key={name} data-metric={name} className="rounded-lg border border-border p-3">
                                             <p className="text-[13px] text-muted-foreground">{metric.label}</p>
                                             <p className="num text-lg font-semibold text-foreground">{metric.value === null ? '—' : formatNumber(metric.value)}</p>
                                             <p className="text-2xs text-muted-foreground">

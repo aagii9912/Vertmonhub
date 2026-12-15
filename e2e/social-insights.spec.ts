@@ -72,23 +72,23 @@ test('connects a Facebook Page server-side after OAuth and shows v26 insights wi
     await dialog.getByText('Elysium Residence').click();
     await dialog.getByRole('button', { name: 'Холбох' }).click();
 
-    await expect(page.getByText('✅ "Elysium Residence" амжилттай холбогдлоо')).toBeVisible();
+    await expect(page.getByText('«Elysium Residence» амжилттай холбогдлоо')).toBeVisible();
     expect(state.selections).toEqual([{ pageId: '102' }]);
     expect(state.shopPatches).toBe(0);
     expect(state.bodies.join('\n')).not.toMatch(/access_token|EAAB/);
 
-    const insights = page.locator('div.bg-surface-2', { hasText: 'Үзэлт' }).first();
+    const insights = page.locator('[data-metric]', { hasText: 'Үзэлт' }).first();
     await expect(insights).toContainText('48.2K');
     await expect(insights).toContainText('28 өдрийн нийлбэр');
-    const video = page.locator('div.bg-surface-2', { hasText: 'Видео үзэлт' });
+    const video = page.locator('[data-metric]', { hasText: 'Видео үзэлт' });
     await expect(video).toContainText('—');
     await expect(video).toContainText('өгөгдөлгүй');
-    await expect(page.locator('div.bg-surface-2', { hasText: 'Үзсэн хүн' })).toContainText('2026-10-03-ны байдлаар');
+    await expect(page.locator('[data-metric]', { hasText: 'Үзсэн хүн' })).toContainText('2026-10-03-ны байдлаар');
     await expect(page.getByText(/2026-09-06 – 2026-10-03 \(28 өдөр/)).toBeVisible();
     // Давхардалгүй үзэгчийг Meta бүх постод 0 гэж буцаадаг тул Facebook таб постын үзэлтийг харуулна.
     await expect(page.getByTitle('Үзэлт (нийтлэлийн насан туршид)')).toContainText('900');
     // Meta fan_count-ийг өгөөгүй (Page like хасагдаж байгаа) — 0 биш «—».
-    await expect(page.getByText('Like тоо').locator('xpath=ancestor::div[2]')).toContainText('—');
+    await expect(page.getByText('Хуудасны лайк', { exact: true }).locator('xpath=ancestor::div[2]')).toContainText('—');
     expect(state.errors).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });

@@ -99,7 +99,7 @@ for (const compact of [false, true]) {
         await expect(page.getByText('+ 40 USD ханшгүй — төгрөгт ороогүй')).toBeVisible();
         await expect(page.getByRole('heading', { name: 'Эх үүсвэрийн шинжилгээ' })).toHaveCount(1);
         await expect(page.getByText(/Кампанит ажилгүй Meta лид:/)).toContainText('1');
-        await expect(page.getByText(/Ханшгүй Meta зардал төгрөгийн шугамд ороогүй: 9-р сар 40 USD/)).toBeVisible();
+        await expect(page.getByText(/Ханшгүй Meta зардал төгрөгийн баганад ороогүй: 9-р сар 40 USD/)).toBeVisible();
         expect(state.requests).toContain('/api/dashboard/marketing-roi?from=2026-09-01&to=2026-09-30');
         expect(state.requests).toContain('/api/dashboard/marketing-roi/sources');
         expect(state.requests.some(r => r.startsWith('/api/dashboard/leads'))).toBe(false);
