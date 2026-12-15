@@ -5,7 +5,7 @@ import { brandingMediaUrl, parseBrandingMediaPath } from './report-media';
  * Төслийн илтгэлийн брэнд (W17, client-safe): харагдах нэр («ЭЛИЗИУМ»), хөл бичвэр («ВЕРТМОН ПРОПЕРТИС»), нүүрний
  * зураг ба лого (хувийн `report-media` bucket, `branding/<shop_id>/…`). Нэр, хөл бичвэр, лого нь Лхагвын багийн
  * загварын илтгэлд (sales-team); нүүрний зураг (= төслийн зураг) нь Лхагвын гурван илтгэлийн (борлуулалт, албаны
- * загвар, маркетинг) бүх слайдын дэвсгэр (2026-12-15, `defineLayouts`).
+ * загвар, маркетинг) слайдын дэвсгэр (2026-12-15, `defineLayouts`; зургийн багцтай төсөлд зөвхөн нүүрт — `deck-themes.ts`).
  * Унших = reports, marketing-roi (илтгэл бэлтгэгч) эсвэл settings; бичих = settings write (`/api/dashboard/report-branding`).
  */
 export const REPORT_BRANDING_READ_MODULES = ['reports', 'marketing-roi', 'settings'] as const;

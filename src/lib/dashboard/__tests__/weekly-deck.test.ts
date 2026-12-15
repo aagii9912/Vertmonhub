@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import JSZip from 'jszip';
 import PptxGenJS from 'pptxgenjs';
 import { SaxesParser } from 'saxes';
-import { buildWeeklyDeck, weeklyDeckFileName, type DeckImage, type WeeklyDeckInput } from '../weekly-deck';
+import { buildWeeklyDeck, singleBackground, weeklyDeckFileName, type DeckImage, type WeeklyDeckInput } from '../weekly-deck';
 import { buildWeeklySales } from '../weekly-sales';
 import { weeklyDiscussionItems } from '../weekly-review';
 import { buildMonthlyPerformance, buildOperationsReport } from '../operations-report';
@@ -298,16 +298,17 @@ describe('weekly meeting deck (.pptx)', () => {
         const PNG = 'image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
         const layoutsOf = (zip: JSZip) => Promise.all(Object.keys(zip.files).filter(name => /slideLayout\d+\.xml$/.test(name)).map(name => zip.file(name)!.async('string')));
         for (const kind of ['sales', 'marketing'] as const) {
-            const { zip, xml } = await render(input({ kind, background: { data: PNG, width: 1920, height: 1080 } }));
+            const { zip, xml } = await render(input({ kind, backgrounds: singleBackground({ data: PNG, width: 1920, height: 1080 }) }));
             await validXml(zip);
             const layouts = await layoutsOf(zip);
-            // Зураг хоёр мастерт (нүүр, агуулга) — слайд бүрд давтагдахгүй; агуулгад зураг дээр цагаан бүрхүүл.
-            expect(layouts.filter(layout => layout.includes('<p:pic>'))).toHaveLength(2);
+            // Зураг гурван мастерт (нүүр, төгсгөл, агуулга) — слайд бүрд давтагдахгүй; агуулгад зураг дээр цагаан бүрхүүл.
+            expect(layouts.filter(layout => layout.includes('<p:pic>'))).toHaveLength(3);
             const contentLayout = layouts.find(layout => layout.includes('VERTMON HUB'))!;
             expect([...contentLayout.matchAll(/<a:srgbClr val="FFFFFF"><a:alpha val="(\d+)"\/>/g)].map(match => Number(match[1])).filter(Boolean)).toEqual([80000, 93000]);
-            // Нүүр, төгсгөл: цагаан бичвэр уншигдахаар хар хөх бүрхүүл; агуулгын слайдад нэмэлт бүрхүүлгүй.
-            for (const slide of [xml[0], xml.at(-1)!]) expect(slide).toContain('<a:srgbClr val="0E1A3A"><a:alpha val="70000"/>');
-            expect(xml.slice(1, -1).join(' ')).not.toContain('<a:alpha val="70000"/>');
+            // Нүүр (слайд дээрээ), төгсгөл (мастертаа): цагаан бичвэр уншигдахаар хар хөх бүрхүүл; агуулгын слайдад нэмэлт бүрхүүлгүй.
+            expect(xml[0]).toContain('<a:srgbClr val="0E1A3A"><a:alpha val="70000"/>');
+            expect(layouts.filter(layout => layout.includes('<a:srgbClr val="0E1A3A"><a:alpha val="70000"/>'))).toHaveLength(1);
+            expect(xml.slice(1).join(' ')).not.toContain('<a:alpha val="70000"/>');
         }
         const plain = await render(input());
         expect((await layoutsOf(plain.zip)).join(' ')).not.toMatch(/<p:pic>|<a:alpha/);

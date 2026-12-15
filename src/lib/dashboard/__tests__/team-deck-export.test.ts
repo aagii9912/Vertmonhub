@@ -23,6 +23,10 @@ async function slideTexts(blob: Blob) {
     return { text: xml.map(part => [...part.matchAll(/<a:t>([^<]*)<\/a:t>/g)].map(match => match[1]).join(' ')), layouts: layouts.join(' ') };
 }
 
+/** Төслийн зургийн багцын (`/report-backgrounds/elysium/*.jpg`) статик файл — 1×1 PNG. */
+const PNG_BYTES = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), char => char.charCodeAt(0));
+const picture = () => ({ ok: true, status: 200, blob: async () => new Blob([PNG_BYTES], { type: 'image/png' }) }) as unknown as Response;
+
 describe('exportTeamDeck (browser export)', () => {
     let blobs: Blob[];
     let downloads: string[];
@@ -34,6 +38,7 @@ describe('exportTeamDeck (browser export)', () => {
             revokeObjectURL: vi.fn(),
         }));
         vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { downloads.push(this.download); });
+        vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ width: 1600, height: 900, close: () => {} })));
     });
     afterEach(() => {
         vi.restoreAllMocks();
@@ -51,6 +56,7 @@ describe('exportTeamDeck (browser export)', () => {
             if (url.startsWith('/api/dashboard/reports/negotiations')) return json(negotiations());
             if (url.startsWith('/api/dashboard/work-plan')) return json(workPlan());
             if (url.startsWith('/api/dashboard/report-branding')) return json({ error: 'Хандах эрхгүй' }, 403);
+            if (url.startsWith('/report-backgrounds/elysium/')) return picture();
             return json({ error: `unexpected ${url}` }, 500);
         });
         const result = await exportTeamDeck({
@@ -75,6 +81,28 @@ describe('exportTeamDeck (browser export)', () => {
         // Брэндгүй: төслийн нэр, анхдагч хөл бичвэр.
         expect(text[0]).toBe('Elysium Residence 2026 оны 10.14-10.20 хүртэлх тайлан');
         expect(layouts).toContain('ВЕРТМОН ПРОПЕРТИС');
+        // Elysium-ийн зургийн багц (брэндгүй ч): нүүр/төгсгөл нэг зураг + хэсгийн 8 зураг нэг нэг удаа татагдаж, мастерын дэвсгэр болно.
+        const backgrounds = requested.filter(url => url.startsWith('/report-backgrounds/elysium/'));
+        expect(backgrounds).toHaveLength(9);
+        expect(new Set(backgrounds).size).toBe(9);
+        expect(backgrounds).toContain('/report-backgrounds/elysium/towers-dusk.jpg');
+        expect(layouts.match(/<p:pic>/g)!.length).toBeGreaterThanOrEqual(8);
+    });
+
+    it('a project without an image set and without a branding cover keeps the plain deck; a failed background is counted', async () => {
+        const requested: string[] = [];
+        vi.mocked(fetch).mockImplementation(async input => {
+            requested.push(String(input));
+            return json({ error: 'Түр боломжгүй' }, 503);
+        });
+        const plain = await exportTeamDeck({ projectName: 'Mandala Garden', meetingDate, range, slides: [] });
+        expect(plain.failedImages).toBe(0);
+        expect(requested.some(url => url.startsWith('/report-backgrounds/'))).toBe(false);
+        expect((await slideTexts(blobs[0])).layouts).not.toContain('<p:pic>');
+        // Elysium: зураг татагдаагүй → зураггүй илтгэл, тоологдоно (хуудас «N зураг ачаалж чадсангүй» гэж анхааруулна).
+        const failed = await exportTeamDeck({ projectName: 'Elysium Residence', meetingDate, range, slides: [] });
+        expect(failed.failedImages).toBe(9);
+        expect((await slideTexts(blobs[1])).layouts).not.toContain('<p:pic>');
     });
 
     it('marks the month contracts and floor maps unavailable when the page could not load the weekly report', async () => {

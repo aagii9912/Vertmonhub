@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import JSZip from 'jszip';
 import { exportWeeklyDeck } from '../weekly-deck-export';
+
+// Төслийн зургийн багцгүй (дэвсгэр зургийн ачаалалт `team-deck-export.test.ts`-д шалгагдана) — энд маркетингийн эх сурвалжууд л.
+vi.mock('../deck-themes', () => ({ deckThemeFor: () => null, deckThemeUrl: () => '' }));
 import { buildBudgetOverview, type BudgetSpendMonth } from '@/lib/marketing/budget';
 import { buildMarketingPerformance } from '@/lib/marketing/performance';
 import type { MarketingConnections } from '@/lib/marketing/connections';

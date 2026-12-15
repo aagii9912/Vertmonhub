@@ -5,11 +5,11 @@ import JSZip from 'jszip';
 import PptxGenJS from 'pptxgenjs';
 import { SaxesParser } from 'saxes';
 import { buildTeamDeck, planBlocks, teamDeckPeriod, wholePct, type TeamDeckInput } from '../team-deck';
-import { BOTTOM, weeklyDeckFileName } from '../weekly-deck';
+import { BOTTOM, weeklyDeckFileName, type DeckImage } from '../weekly-deck';
 import { EMPTY_REPORT_BRANDING, hasReportBranding } from '../report-branding';
 import { buildSalesActivity } from '../sales-activity';
 import { DEFAULT_DAILY_REPORT_CONFIG } from '../daily-report';
-import { activity, CASH_NUMBERS, elysiumFloorMaps, negotiations, plan, range, teamInput, weeklySales, workPlan } from './team-deck-fixture';
+import { activity, CASH_NUMBERS, elysiumFloorMaps, negotiations, plan, PNG, range, teamInput, weeklySales, workPlan } from './team-deck-fixture';
 import { formatMNT } from '@/lib/utils/currency';
 import type { PlanScopeCells } from '@/lib/sales/plan-performance';
 import { lineOverflows, slideTables, wordOverflows } from './table-layout';
@@ -503,21 +503,23 @@ describe('team-format Wednesday deck (.pptx)', () => {
         expect(layouts.join(' ')).toContain('ВЕРТМОН ПРОПЕРТИС ХХК');
         expect(branded.text[0]).toContain(teamDeckPeriod(range));
         expect(branded.text[0]).toBe('2026 оны 10.14-10.20 хүртэлх тайлан');
-        // Нүүрний зураг = хоёр мастерын дэвсгэр (слайд бүрд давтагдахгүй); нүүрэнд зөвхөн лого, төгсгөлд лого.
+        // Нүүрний зураг = нүүр, төгсгөл, агуулгын мастерын дэвсгэр (слайд бүрд давтагдахгүй); нүүрэнд зөвхөн лого, төгсгөлд лого.
         expect(branded.xml[0].match(/<p:pic>/g)).toHaveLength(1);
-        expect(layouts.filter(layout => layout.includes('<p:pic>'))).toHaveLength(2);
+        const pictured = layouts.filter(layout => layout.includes('<p:pic>'));
+        expect(pictured).toHaveLength(3);
         // 4:3 зургийг 16:9 слайдад дүүргэхдээ дээд, доод талаас тайрна.
-        for (const layout of layouts.filter(item => item.includes('<p:pic>'))) {
+        for (const layout of pictured) {
             const crop = layout.match(/<a:srcRect l="(\d+)" r="(\d+)" t="(\d+)" b="(\d+)"\/>/)!;
             expect(crop.slice(1).map(Number)).toEqual([0, 0, 12499, 12499]);
         }
-        // Агуулгын мастер: зураг дээр цагаан бүрхүүл (гарчгийн зурвас, бие) — хүснэгт, тоо уншигдана; нүүрний мастерт бүрхүүлгүй.
+        const veils = (layout: string, color: string) => [...layout.matchAll(new RegExp(`<a:srgbClr val="${color}"><a:alpha val="(\\d+)"\\/>`, 'g'))].map(match => Number(match[1])).filter(Boolean);
+        // Агуулгын мастер: зураг дээр цагаан бүрхүүл (гарчгийн зурвас, бие) — хүснэгт, тоо уншигдана.
         const contentLayout = layouts.find(layout => layout.includes('ВЕРТМОН ПРОПЕРТИС ХХК'))!;
-        expect([...contentLayout.matchAll(/<a:srgbClr val="FFFFFF"><a:alpha val="(\d+)"\/>/g)].map(match => Number(match[1])).filter(Boolean)).toEqual([80000, 93000]);
+        expect(veils(contentLayout, 'FFFFFF')).toEqual([80000, 93000]);
         expect(contentLayout.indexOf('<p:pic>')).toBeLessThan(contentLayout.indexOf('<a:alpha val="80000"/>'));
-        expect(layouts.filter(layout => layout !== contentLayout).join(' ')).not.toMatch(/<a:alpha val="[1-9]/);
-        // Төгсгөл: зураг дээр хар хөх бүрхүүл; нүүрэнд доод зурвас л (зураг бүтнээрээ харагдана).
-        expect(branded.xml.at(-1)).toContain('<a:srgbClr val="0E1A3A"><a:alpha val="70000"/>');
+        // Төгсгөлийн мастер: хар хөх бүрхүүл; нүүрний мастер бүрхүүлгүй (зураг бүтнээрээ), нүүрний слайдад доод зурвас л.
+        expect(pictured.filter(layout => veils(layout, '0E1A3A').join() === '70000')).toHaveLength(1);
+        expect(pictured.filter(layout => !veils(layout, '0E1A3A').length && !veils(layout, 'FFFFFF').length)).toHaveLength(1);
         expect(branded.xml[0]).toContain('<a:srgbClr val="0E1A3A"><a:alpha val="80000"/>');
         expect(branded.xml.at(-1)!.match(/<p:pic>/g)).toHaveLength(1);
         expect(branded.text.at(-1)).toContain('ЭЛИЗИУМ · 2026 оны 10.14-10.20 хүртэлх тайлан');
@@ -532,6 +534,21 @@ describe('team-format Wednesday deck (.pptx)', () => {
         expect(plainLayouts.join(' ')).not.toContain('<p:pic>');
         expect(plainLayouts.join(' ')).not.toContain('<a:alpha');
         expect(plain.xml.at(-1)).not.toContain('<a:alpha');
+
+        // Зургийн багц (`deck-themes.ts`): хэсэг бүр өөр дэвсгэртэй мастер; хэрэглээгүй зураг файлд орохгүй.
+        const shot = (n: number): DeckImage => ({ data: PNG, width: 1600 + n, height: 900 });
+        const themed = await render(teamInput({ coverImage: null, backgrounds: { cover: shot(0), closing: shot(1), content: [2, 3, 4, 5, 6, 7, 8, 9].map(shot) }, slides: [], workPlan: null }));
+        const rels = async (index: number) => (await themed.zip.file(`ppt/slides/_rels/slide${index + 1}.xml.rels`)!.async('string')).match(/slideLayouts\/(slideLayout\d+)\.xml/)![1];
+        const layoutOf = (needle: string) => rels(themed.text.findIndex(slide => slide.includes(needle)));
+        const [contracts, block, monthPlan, calls, meetings, floors] = await Promise.all(['САР ЗАХИАЛГЫН ГЭРЭЭНИЙ', 'Б1 БЛОК', 'САРЫН БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ', 'ТООН МЭДЭЭЛЭЛ', 'НИЙТ УУЛЗАЛТЫН', 'ДАВХРЫН ЗУРАГЛАЛ'].map(layoutOf));
+        // Төлөвлөгөөний слайдууд нэг дэвсгэртэй; бусад хэсэг тус тусын.
+        expect(block).toBe(monthPlan);
+        expect(new Set([contracts, block, calls, meetings, floors]).size).toBe(5);
+        // Нүүр: багцын зураг дээр доод зурваст бичвэр (брэндийн нүүрний зураг оруулаагүй ч).
+        expect(themed.xml[0]).toContain('<a:srgbClr val="0E1A3A"><a:alpha val="80000"/>');
+        // Зурагтай нэмэлт слайд алга → тэр хэсгийн зураг мастер болохгүй (файлд орохгүй): нүүр + төгсгөл + 7 хэсэг.
+        const themedLayouts = await Promise.all(Object.keys(themed.zip.files).filter(name => /slideLayout\d+\.xml$/.test(name)).map(name => themed.zip.file(name)!.async('string')));
+        expect(themedLayouts.filter(layout => layout.includes('<p:pic>'))).toHaveLength(9);
         expect(at(plain.text, 'ДАВХРЫН ЗУРАГЛАЛ — ELYSIUM RESIDENCE Б1 БЛОК')).toBeTruthy();
     });
 

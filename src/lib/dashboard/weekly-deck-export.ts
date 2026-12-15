@@ -10,7 +10,8 @@ import type { OperationsReport } from './operations-report';
 import type { WeeklySalesReport } from './weekly-sales';
 import type { WeeklyContentPlan, WeeklyUpdate } from './weekly-review';
 import { reportMediaUrl, type WeeklySlide } from './weekly-slides';
-import { buildWeeklyDeck, weeklyDeckFileName, type DeckImage, type MarketingDeckSource, type WeeklyDeckKind } from './weekly-deck';
+import { buildWeeklyDeck, singleBackground, weeklyDeckFileName, type DeckBackgrounds, type DeckImage, type MarketingDeckSource, type WeeklyDeckKind } from './weekly-deck';
+import { deckThemeFor, deckThemeUrl } from './deck-themes';
 import { buildTeamDeck, type TeamDeckSource, type TeamPlanReport } from './team-deck';
 import type { SalesActivityReport } from './sales-activity';
 import type { MeetingDetailsReport } from './meeting-details';
@@ -131,7 +132,7 @@ export async function exportWeeklyDeck(input: WeeklyDeckExportInput): Promise<{ 
         marketing ? settle(dashboardJson<{ connections: MarketingConnections }>('/api/dashboard/marketing/connections').then(response => response.connections)) : skipped,
         input.kind === 'sales' && input.canReports ? dashboardJson<OperationsReport>(`/api/dashboard/reports/operations?${new URLSearchParams(month)}`).catch(() => undefined) : undefined,
         loadImages([...slides.flatMap(slide => slide.image_paths), ...contentImages]),
-        loadBranding(false),
+        loadBranding(input.projectName, false),
         import('pptxgenjs'),
     ]);
     const failed: Partial<Record<MarketingDeckSource, string>> = {};
@@ -149,7 +150,7 @@ export async function exportWeeklyDeck(input: WeeklyDeckExportInput): Promise<{ 
         // Төсвийн хүснэгт суулгаагүй (`available: false`) нь алдаа биш — төсвийн мөргүй.
         budget: budget.data?.available && budget.data.overview ? { year, month: Number(reportMonth.slice(5, 7)), overview: budget.data.overview, spendStatus: budget.data.spendStatus } : null,
         channels: channels.data, social: social.data?.week ?? null, instagram: social.data?.instagram ?? null, connections: connections.data, failed,
-        slides, images: media.images, background: branding.cover, updates: input.updates,
+        slides, images: media.images, backgrounds: branding.backgrounds, updates: input.updates,
     });
     const fileName = weeklyDeckFileName(input.projectName, input.meetingDate, input.kind);
     await saveDeck(pres, fileName);
@@ -183,21 +184,39 @@ export interface TeamDeckExportInput {
 
 
 /**
- * Илтгэлийн брэнд ба нүүрний зураг (= слайдын дэвсгэр болох төслийн зураг), лого. 403/404, хүснэгт алга
+ * Слайдын дэвсгэр зургууд: төслийн зургийн багц (`deck-themes.ts`, нийтийн статик файл) байвал хэсэг бүрд өөр зураг —
+ * брэндэд нүүрний зураг оруулсан бол нүүрт тэр нь; багцгүй төсөлд брэндийн нүүрний зураг бүх слайдад. Ачаалж чадаагүй
+ * зураг `failed`-д тоологдоно; багцаас юу ч ирээгүй бол нүүрний зургаар (эсвэл зураггүй).
+ */
+async function loadBackgrounds(names: (string | null | undefined)[], cover: DeckImage | null): Promise<{ backgrounds: DeckBackgrounds | null; failed: number }> {
+    const theme = deckThemeFor(...names);
+    if (!theme) return { backgrounds: singleBackground(cover), failed: 0 };
+    const url = (file: string) => deckThemeUrl(theme, file);
+    const media = await loadImages([...(cover ? [] : [theme.cover]), theme.closing, ...theme.content].map(url), path => path);
+    const content = theme.content.map(file => media.images[url(file)]).filter((image): image is DeckImage => !!image);
+    const front = cover ?? media.images[url(theme.cover)] ?? null;
+    const closing = media.images[url(theme.closing)] ?? front;
+    const fallback = front ?? closing;
+    return { backgrounds: fallback ? { cover: front, closing, content: content.length ? content : [fallback] } : null, failed: media.failed };
+}
+
+/**
+ * Илтгэлийн брэнд (нэр, хөл бичвэр, нүүрний зураг, лого) ба слайдын дэвсгэр зургууд. 403/404, хүснэгт алга
  * (`available: false`) эсвэл бусад алдаа — брэндгүй (анхдагч загвар), илтгэлийг унагаахгүй. Зураг ачаалж чадаагүй бол
  * тэр зураггүй. `withLogo: false` — зөвхөн дэвсгэр зураг хэрэглэдэг илтгэл (борлуулалт, маркетинг) логог татахгүй.
  */
-async function loadBranding(withLogo = true): Promise<{ branding: ReportBranding | null; cover: DeckImage | null; logo: DeckImage | null; failed: number }> {
+async function loadBranding(projectName: string, withLogo = true): Promise<{ branding: ReportBranding | null; backgrounds: DeckBackgrounds | null; logo: DeckImage | null; failed: number }> {
     // Брэнд заавал биш: алдааг нүүрний тэмдэглэл («брэнд тохируулаагүй эсвэл уншиж чадаагүй») л илэрхийлнэ.
     const response = await dashboardJson<ReportBrandingResponse>('/api/dashboard/report-branding').catch(() => null);
     const branding = response?.available ? response.branding : null;
     const paths = [branding?.coverImagePath, withLogo ? branding?.logoPath : null].filter((path): path is string => !!path);
     const media = paths.length ? await loadImages(paths, path => brandingImageUrl(path) ?? '') : { images: {}, failed: 0 };
+    const cover = branding?.coverImagePath ? media.images[branding.coverImagePath] ?? null : null;
+    const { backgrounds, failed } = await loadBackgrounds([projectName, branding?.displayName], cover);
     return {
-        branding,
-        cover: branding?.coverImagePath ? media.images[branding.coverImagePath] ?? null : null,
+        branding, backgrounds,
         logo: withLogo && branding?.logoPath ? media.images[branding.logoPath] ?? null : null,
-        failed: media.failed,
+        failed: media.failed + failed,
     };
 }
 
@@ -219,7 +238,7 @@ export async function exportTeamDeck(input: TeamDeckExportInput): Promise<{ file
         settle(dashboardJson<MeetingDetailsReport>(`/api/dashboard/reports/meeting-details?${period}`)),
         settle(dashboardJson<NegotiationsReport>('/api/dashboard/reports/negotiations')),
         settle(dashboardJson<WorkPlanData>(`/api/dashboard/work-plan?month=${workPlanMonth(monthDay)}`)),
-        loadBranding(),
+        loadBranding(input.projectName),
         loadImages(slides.flatMap(slide => slide.image_paths)),
         import('pptxgenjs'),
     ]);
@@ -233,7 +252,7 @@ export async function exportTeamDeck(input: TeamDeckExportInput): Promise<{ file
     const pres = new PptxGenJS();
     buildTeamDeck(pres, {
         projectName: input.projectName, meetingDate: input.meetingDate, range: input.range, generatedAt: stamp(),
-        branding: branding.branding, coverImage: branding.cover, logo: branding.logo,
+        branding: branding.branding, backgrounds: branding.backgrounds, logo: branding.logo,
         plan: plan.data, activity: activity.data, meetings: meetings.data, negotiations: negotiations.data, weeklySales: input.weeklySales ?? null,
         workPlan: workPlan.data,
         slides, images: media.images, failed,

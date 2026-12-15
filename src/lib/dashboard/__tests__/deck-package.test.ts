@@ -80,7 +80,7 @@ describe('finalizeDeck — the downloaded pptx', () => {
         expect(blob.size).toBeLessThan(rawBuffer.byteLength / 3);
     });
 
-    it('stores the project background once: identical images of both masters become one file, every link still resolves', async () => {
+    it('stores the project background once: identical images of the cover, closing and content masters become one file, every link still resolves', async () => {
         const pres = new PptxGenJS();
         const bytes = Buffer.concat([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'), Buffer.alloc(4096, 7)]);
         const background = { data: `image/png;base64,${bytes.toString('base64')}`, width: 1920, height: 1080 };
@@ -89,13 +89,13 @@ describe('finalizeDeck — the downloaded pptx', () => {
         const media = (zip: JSZip) => Object.keys(zip.files).filter(name => /^ppt\/media\/[^/]+$/.test(name));
         const same = async (zip: JSZip) => (await Promise.all(media(zip).map(name => zip.file(name)!.async('nodebuffer')))).filter(file => file.equals(bytes)).length;
         const before = await JSZip.loadAsync(raw);
-        expect(await same(before)).toBe(2);
+        expect(await same(before)).toBe(3);
         const fixed = await JSZip.loadAsync(await (await finalizeDeck(raw)).arrayBuffer());
         expect(await same(fixed)).toBe(1);
-        expect(media(before).length - media(fixed).length).toBe(1);
+        expect(media(before).length - media(fixed).length).toBe(2);
         const layoutRels = Object.keys(fixed.files).filter(name => /^ppt\/slideLayouts\/_rels\/.+\.rels$/.test(name));
         const targets = (await Promise.all(layoutRels.map(name => fixed.file(name)!.async('string')))).flatMap(rels => [...rels.matchAll(/Target="\.\.\/media\/([^"]+)"/g)].map(match => match[1]));
-        expect(targets).toHaveLength(2);
+        expect(targets).toHaveLength(3);
         expect(new Set(targets).size).toBe(1);
         expect(fixed.file(`ppt/media/${targets[0]}`)).not.toBeNull();
     });

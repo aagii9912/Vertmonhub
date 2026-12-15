@@ -1,7 +1,7 @@
 import type PptxGenJS from 'pptxgenjs';
 import {
-    area, bodyCell, BOTTOM, C, clip, content, count, COVER, coverScrim, customSlide, CW, defineLayouts, dot, floorMapSlides, FONT, footerSum,
-    H, headCell, inventorySourceNote, M, managerShort, money, note, stat, tableSlides, TOP, W, WEEKLY_DECK_LABEL, type DeckImage,
+    area, bodyCell, BOTTOM, C, clip, CLOSING, content, count, COVER, customSlide, CW, defineLayouts, dot, floorMapSlides, FONT, footerSum,
+    H, headCell, inventorySourceNote, M, managerShort, money, note, singleBackground, stat, tableSlides, TOP, sectionBackground, W, WEEKLY_DECK_LABEL, type DeckBackgrounds, type DeckImage,
 } from './weekly-deck';
 import type { ReportContractLine, WeeklySalesReport } from './weekly-sales';
 import type { WeeklySlide, WeeklySlideSection } from './weekly-slides';
@@ -63,6 +63,8 @@ export interface TeamDeckInput {
     /** Төслийн илтгэлийн брэнд; хүснэгт алга эсвэл уншиж чадаагүй бол null. */
     branding: ReportBranding | null;
     coverImage?: DeckImage | null;
+    /** Төслийн зургийн багц (нүүр, төгсгөл, хэсэг бүрийн дэвсгэр); өгөөгүй бол `coverImage` бүх слайдын дэвсгэр. */
+    backgrounds?: DeckBackgrounds | null;
     logo?: DeckImage | null;
     plan: TeamPlanReport | null;
     activity: SalesActivityReport | null;
@@ -90,6 +92,8 @@ interface Ctx {
     /** Тайлант сарын эхнээс сарын тайлант өдөр хүртэл (`reportMonthDay`: сар дамнасан хугацаанд ихэнх өдөр орсон сар). */
     monthRange: { from: string; to: string };
     cashVisible: boolean;
+    /** Нүүрэнд зураг бий эсэх (доод зурваст бичвэр) — үгүй бол хар хөх дэвсгэр дээр төслийн нэр. */
+    coverImage: boolean;
 }
 
 const md = (date: string) => `${date.slice(5, 7)}.${date.slice(8, 10)}`;
@@ -152,7 +156,7 @@ function coverSlide(pres: PptxGenJS, ctx: Ctx) {
     const { input } = ctx;
     const slide = pres.addSlide({ masterName: COVER });
     const period = teamDeckPeriod(input.range);
-    if (input.coverImage) {
+    if (ctx.coverImage) {
         // Зураг нь мастерын дэвсгэр (`defineLayouts`) — энд давтаж нэмэхгүй. Бичвэр уншигдахаар доод хэсэгт хагас тунгалаг хар хөх зурвас.
         slide.addShape('rect', { x: 0, y: H - 1.7, w: W, h: 1.7, fill: { color: C.navy, transparency: 20 }, line: { color: C.navy, transparency: 100 } });
         slide.addText([
@@ -929,8 +933,7 @@ function planWorkSlides(pres: PptxGenJS, ctx: Ctx) {
 
 // 17. Төгсгөл.
 function closingSlide(pres: PptxGenJS, ctx: Ctx) {
-    const slide = pres.addSlide({ masterName: COVER });
-    if (ctx.input.coverImage) coverScrim(slide);
+    const slide = pres.addSlide({ masterName: CLOSING });
     if (ctx.input.logo) placeImage(slide, ctx.input.logo, { x: M, y: 1.2, w: CW, h: 1.4 }, 'center', 'Лого');
     slide.addText('Анхаарал хандуулсанд баярлалаа.', { x: M + 0.2, y: 2.9, w: CW - 0.4, h: 1.1, fontFace: FONT, fontSize: 36, bold: true, color: C.white, align: 'center', margin: 0, valign: 'middle', isTextBox: true });
     slide.addText(`${ctx.name} · ${teamDeckPeriod(ctx.input.range)}`, { x: M + 0.2, y: 4.05, w: CW - 0.4, h: 0.5, fontFace: FONT, fontSize: 16, color: C.navy2, align: 'center', margin: 0, isTextBox: true });
@@ -946,27 +949,38 @@ export function buildTeamDeck(pres: PptxGenJS, input: TeamDeckInput): PptxGenJS 
     pres.title = `${name} · ${label} · Лхагва гарагийн хурал ${input.meetingDate}`;
     pres.subject = `Тайлант хугацаа ${input.range.from} – ${input.range.to}`;
     pres.theme = { headFontFace: FONT, bodyFontFace: FONT };
-    defineLayouts(pres, input.branding?.footerText?.trim() || TEAM_DECK_FOOTER, input.coverImage);
+    const backgrounds = input.backgrounds ?? singleBackground(input.coverImage);
+    defineLayouts(pres, input.branding?.footerText?.trim() || TEAM_DECK_FOOTER, backgrounds);
     const monthDay = reportMonthDay(input.range);
     const month = monthDay.slice(0, 7);
     const ctx: Ctx = {
         input, name, year: Number(month.slice(0, 4)), month: Number(month.slice(5, 7)),
         monthRange: { from: `${month}-01`, to: monthDay },
         cashVisible: !!input.plan && !input.plan.cashHidden && input.plan.cash !== null,
+        coverImage: !!backgrounds?.cover,
     };
 
     // Борлуулалтын албаны загварын 12 слайдын дараалал (tailan jishee, 2026-11-13). Хурлын хуудсанд гараар нэмсэн слайд
     // (яригдаж буй гэрээний тайлбар, өдөрлөг / барилгын зураг) зөвхөн нэмсэн үед, холбогдох хэсгийнхээ дараа гарна.
+    // Хэсэг бүр өөр дэвсгэр зурагтай (`sectionBackground`: зургийн багцын дараалал — `deck-themes.ts`).
     coverSlide(pres, ctx);                                                       // 1
+    sectionBackground(pres, 0);
     monthContractSlides(pres, ctx);                                              // 2
+    sectionBackground(pres, 1);
     negotiationSlides(pres, ctx);                                                // 3
+    sectionBackground(pres, 2);
     blockPlanSlides(pres, ctx);                                                  // блокийн төлөвлөгөөтэй төсөлд: Б1, Б2, Зогсоол
     monthPlanSlide(pres, ctx);                                                   // 4
     yearTableSlide(pres, ctx);                                                   // 5
+    sectionBackground(pres, 3);
     activitySlides(pres, ctx);                                                   // 6 (дуудлага), 7 (уулзалт)
+    sectionBackground(pres, 4);
     meetingSlide(pres, ctx);                                                     // 8
+    sectionBackground(pres, 5);
     floorMaps(pres, ctx);                                                        // 9–10
+    sectionBackground(pres, 6);
     for (const slide of salesSlides(ctx, TEAM_DECK_PHOTO_SECTIONS)) customSlide(pres, slide, input.images);  // нэмсэн үед
+    sectionBackground(pres, 7);
     planWorkSlides(pres, ctx);                                                   // 11
     closingSlide(pres, ctx);                                                     // 12
     return pres;
