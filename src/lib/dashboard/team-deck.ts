@@ -1,11 +1,11 @@
 import type PptxGenJS from 'pptxgenjs';
 import {
     area, bodyCell, BOTTOM, C, clip, content, count, COVER, customSlide, CW, defineLayouts, dot, floorMapSlides, FONT, footerSum,
-    H, headCell, inventorySourceNote, M, managerShort, money, note, stat, tableSlides, TOP, W, WEEKLY_DECK_LABEL, type DeckImage,
+    groupRows, H, headCell, inventorySourceNote, M, managerShort, money, note, stat, tableSlides, TOP, W, WEEKLY_DECK_LABEL, type DeckImage,
 } from './weekly-deck';
-import type { ReportContractLine, WeeklySalesReport } from './weekly-sales';
+import { monthWeeks, type ReportContractLine, type WeeklySalesReport } from './weekly-sales';
 import type { WeeklySlide, WeeklySlideSection } from './weekly-slides';
-import { ACTIVITY_METRIC_LABEL, ACTIVITY_METRICS, type ActivityMetric, type SalesActivityReport } from './sales-activity';
+import { ACTIVITY_METRIC_LABEL, ACTIVITY_METRICS, activityRangeLabel, type ActivityMetric, type SalesActivityReport } from './sales-activity';
 import { MEETING_AREA_BANDS, type MeetingDetailsReport } from './meeting-details';
 import type { NegotiationsReport, NegotiationSum } from './negotiations';
 import { hasReportBranding, type ReportBranding } from './report-branding';
@@ -23,7 +23,8 @@ import { assigneeInitialsText, workPlanProgress, type WorkPlanData } from '@/lib
 /**
  * Лхагвын хурлын БОРЛУУЛАЛТЫН АЛБАНЫ ЗАГВАРЫН илтгэл (W2, `sales-team` — «Борлуулалт (албаны загвар)»).
  * Агуулга, дараалал нь борлуулалтын албаны загварын (tailan jishee, 2026-11-13) 12 слайдтай ижил: нүүр, сарын захиалгын
- * гэрээ, яригдаж буй гэрээ, (блокийн төлөвлөгөөтэй төсөлд блок тус бүрийн слайд,) сарын ба оны төлөвлөгөө-гүйцэтгэл, тоон мэдээлэл (дуудлага; уулзалт), уулзалтын дэлгэрэнгүй,
+ * гэрээ (7 хоногоор), яригдаж буй гэрээ, сарын төлөвлөгөө-гүйцэтгэл (блокийн төлөвлөгөөтэй төсөлд блок тус бүрийн слайд + нийт
+ * слайд, бусад төсөлд нэг хүснэгт), оны төлөвлөгөө-гүйцэтгэл, тоон мэдээлэл (дуудлага; уулзалт), уулзалтын дэлгэрэнгүй,
  * давхрын зураглал, бусад ажлын төлөвлөгөө, төгсгөл — хурлын хуудсанд гараар нэмсэн слайд зөвхөн нэмсэн үед; загвар нь Hub-ийнх (Arial, Hub-ийн өнгө,
  * LAYOUT_WIDE) — `weekly-deck.ts`-ийн туслахуудыг хуваалцана. Цэвэр функц: хөтөч (`weekly-deck-export.ts`) ба тест.
  *
@@ -227,39 +228,75 @@ function negotiationSlides(pres: PptxGenJS, ctx: Ctx) {
 const salesSlides = (ctx: Ctx, sections: readonly WeeklySlideSection[]) =>
     ctx.input.slides.filter(slide => slide.part === 'sales' && sections.includes(slide.section)).sort(slideOrder);
 
-// 3. Сарын захиалгын гэрээ: «Дулаан зогсоол», «Орон сууц» хүснэгт.
+// 3. Сарын захиалгын гэрээ: «Дулаан зогсоол», «Орон сууц» хүснэгт; зүүн талд нь «1-р долоо хоног», «2-р долоо хоног» —
+// тухайн 7 хоногийн гэрээг нэгтгэсэн нүдээр (борлуулалтын алба, 2026-12-16, хуучин загварын «9-р сар захиалгын гэрээ» шиг).
 const PARKING_HEAD = ['Д/д', 'Менежер', 'Тоот', 'Талбай', 'Нэр', 'Урьдчилгаа хувь', 'Нийт үнэ', 'Урьдчилгаа', 'Хүлээгдэж буй'];
-const PARKING_W = [0.5, 1.4, 1.4, 0.9, 2.0, 1.1, 1.6, 1.6, 1.633];
 const RESIDENTIAL_HEAD = ['Д/д', 'Менежер', 'Өрөө', 'Блок', 'Давхар', 'Талбай', 'Нэр', 'Урьдчилгаа хувь', 'Мкв үнэ', 'Нийт үнэ', 'Урьдчилгаа', 'Сэжим'];
-/** «Давхар», «Урьдчилгаа» хуудасласан хүснэгтийн 0.08" захтай ч тасрахгүй; «Сэжим» түгээмэл утгаараа нэг мөрөнд. */
-const RESIDENTIAL_W = [0.45, 1.15, 0.75, 0.55, 0.7, 0.75, 1.45, 1.0, 1.1, 1.3, 1.3, 1.633];
-/** Нэг слайдад хоёр хүснэгт багтах мөрийн дээд тоо (толгой, хөл, гарчгийг оруулаад BOTTOM-оос дээш). */
-const MONTH_LINES_ONE_SLIDE = 10;
+/**
+ * Баганын өргөн (эхнийх нь «7 хоног»): толгойн үг («Урьдчилгаа», «Давхар»), менежерийн нэр («Чанцалдулам»), дүн
+ * («4,426,084,000₮» тод) хуудасласан хүснэгтийн 0.08" захтай ч тасрахгүй; «Сэжим» түгээмэл утгаараа нэг мөрөнд.
+ */
+const WEEK_HEAD = '7 хоног';
+const WEEK_W = 0.95;
+const PARKING_W = [WEEK_W, 0.45, 1.2, 1.1, 0.8, 2.1, 1.0, 1.5, 1.5, 1.533];
+const RESIDENTIAL_W = [WEEK_W, 0.4, 1.07, 0.62, 0.52, 0.68, 0.68, 1.45, 0.98, 0.92, 1.22, 1.2, 1.443];
 const HEAD_H = 0.42;
 const ROW_H = 0.27;
+/** «1-р долоо» / «хоног» / «12/01–12/08» гурван мөр багтах өндөр — ганц гэрээтэй 7 хоногийн мөр үүнээс намхан байхгүй. */
+const WEEK_CELL_H = 0.56;
+const SECTION_LABEL_H = 0.32;
+const TABLE_GAP = 0.22;
+const EMPTY_KIND_H = 0.5;
+
+/**
+ * Сарын гэрээний 7 хоног — хурлын хуудасны «Сарын гэрээ долоо хоногоор» хүснэгттэй нэг дүрэм (`monthWeeks`: Лхагва–Мягмар,
+ * сарын хилээр тасална, сарын эхний ганц өдөр дараагийн 7 хоногтой нийлнэ). Гэрээ огноогоороо аль 7 хоногт орохыг түлхүүрээр.
+ */
+function contractWeeks(ctx: Ctx) {
+    const weeks = monthWeeks(ctx.monthRange.from.slice(0, 7));
+    const keyOf = (line: ReportContractLine) => String(weeks.findIndex(week => !!line.date && line.date >= week.from && line.date <= week.to));
+    const cell = (key: string): Cell => {
+        const week = weeks[Number(key)];
+        return {
+            text: week ? [
+                { text: week.label, options: { bold: true, color: C.ink2, breakLine: true } },
+                { text: activityRangeLabel(week.from, week.to), options: { fontSize: 9, color: C.muted } },
+            ] : '—',
+            options: { align: 'center', valign: 'middle' },
+        };
+    };
+    return { weeks, keyOf, cell };
+}
+
+/** Нэг слайдын хүснэгтийн мөрийн өндөр: 7 хоногийн нэгтгэсэн нүд мөрүүддээ багтана (ганц гэрээтэй 7 хоногийн мөр өндөр). */
+function weekRowHeights(keys: string[]): number[] {
+    return keys.map(key => Math.max(ROW_H, WEEK_CELL_H / keys.filter(other => other === key).length));
+}
 
 /** «Урьдчилгаа» баганын утга: ERP-ийн төлсөн дүн (мэдэгдэж байвал) эсвэл нөхцлөөр төлөх урьдчилгаа — `monthContractSlides` шийднэ. */
 type AdvanceOf = (line: ReportContractLine) => number | null;
+/** Толгой, хөл нь «7 хоног» баганатай; мөрүүд түүнгүй — 7 хоногийн нэгтгэсэн нүдийг `groupRows` нэмнэ. */
+type ContractTable = { head: Cell[]; rows: Cell[][]; footer: Cell[] };
 
-function parkingTable(lines: ReportContractLine[], advanceOf: AdvanceOf): { head: Cell[]; rows: Cell[][]; footer: Cell[] } {
+function parkingTable(lines: ReportContractLine[], advanceOf: AdvanceOf): ContractTable {
     return {
-        head: PARKING_HEAD.map((text, index) => headCell(text, [3, 6, 7, 8].includes(index) ? 'right' : index === 0 || index === 5 ? 'center' : 'left')),
+        head: [headCell(WEEK_HEAD, 'center'), ...PARKING_HEAD.map((text, index) => headCell(text, [3, 6, 7, 8].includes(index) ? 'right' : index === 0 || index === 5 ? 'center' : 'left'))],
         rows: lines.map((line, index) => [
             bodyCell(String(index + 1), 'center'), bodyCell(managerShort(line.manager)), bodyCell(line.unit ?? '—'), bodyCell(area(line.area), 'right'),
             bodyCell(line.customer ? clip(line.customer, 24) : '—'), bodyCell(line.advanceCondition ?? '—', 'center'), bodyCell(money(line.total), 'right'),
             bodyCell(money(advanceOf(line)), 'right'), bodyCell('—', 'right'),
         ]),
         footer: [
-            bodyCell('Нийт', 'left', { bold: true, colspan: 3 }), bodyCell(sumText(lines.map(line => line.area), value => area(value)), 'right', { bold: true }),
+            bodyCell('Нийт', 'left', { bold: true, colspan: 4 }), bodyCell(sumText(lines.map(line => line.area), value => area(value)), 'right', { bold: true }),
             bodyCell(''), bodyCell(''), bodyCell(footerSum(lines.map(line => line.total)), 'right', { bold: true }),
             bodyCell(footerSum(lines.map(advanceOf)), 'right', { bold: true }), bodyCell('—', 'right', { bold: true }),
         ],
     };
 }
 
-function residentialTable(lines: ReportContractLine[], advanceOf: AdvanceOf): { head: Cell[]; rows: Cell[][]; footer: Cell[] } {
+function residentialTable(lines: ReportContractLine[], advanceOf: AdvanceOf): ContractTable {
     return {
-        head: RESIDENTIAL_HEAD.map((text, index) => headCell(text, [5, 8, 9, 10].includes(index) ? 'right' : [0, 2, 3, 4, 7].includes(index) ? 'center' : 'left')),
+        head: [headCell(WEEK_HEAD, 'center'), ...RESIDENTIAL_HEAD.map((text, index) => headCell(text, [5, 8, 9, 10].includes(index) ? 'right' : [0, 2, 3, 4, 7].includes(index) ? 'center' : 'left'))],
         rows: lines.map((line, index) => [
             bodyCell(String(index + 1), 'center'), bodyCell(managerShort(line.manager)), bodyCell(line.rooms ? `${line.rooms} өрөө` : '—', 'center'),
             bodyCell(line.block ?? '—', 'center'), bodyCell(count(line.floor), 'center'), bodyCell(area(line.area), 'right'),
@@ -267,7 +304,7 @@ function residentialTable(lines: ReportContractLine[], advanceOf: AdvanceOf): { 
             bodyCell(money(line.total), 'right'), bodyCell(money(advanceOf(line)), 'right'), bodyCell(line.referral ? clip(line.referral, 16) : '—'),
         ]),
         footer: [
-            bodyCell('Нийт', 'left', { bold: true, colspan: 5 }), bodyCell(sumText(lines.map(line => line.area), value => area(value)), 'right', { bold: true }),
+            bodyCell('Нийт', 'left', { bold: true, colspan: 6 }), bodyCell(sumText(lines.map(line => line.area), value => area(value)), 'right', { bold: true }),
             bodyCell(''), bodyCell(''), bodyCell(''), bodyCell(footerSum(lines.map(line => line.total)), 'right', { bold: true }),
             bodyCell(footerSum(lines.map(advanceOf)), 'right', { bold: true }), bodyCell(''),
         ],
@@ -287,6 +324,7 @@ function monthContractSlides(pres: PptxGenJS, ctx: Ctx) {
     const residential = lines.filter(line => line.kind === 'residential');
     const others = lines.filter(line => line.kind !== 'parking' && line.kind !== 'residential');
     const undated = report.sources.undatedPlanContracts;
+    const weeks = contractWeeks(ctx);
     const subtitle = `${dot(ctx.monthRange.from)} – ${dot(ctx.monthRange.to)} · ${lines.length} гэрээ${undated ? ` · огноогүй ${undated} гэрээ ороогүй` : ''}`;
     const otherKinds = [...new Set(others.map(line => line.kind))].map(kind => {
         const rows = others.filter(line => line.kind === kind);
@@ -309,6 +347,7 @@ function monthContractSlides(pres: PptxGenJS, ctx: Ctx) {
         `Сарын эхнээс тайлант өдөр (${ctx.monthRange.to}) хүртэлх амьд гэрээ; цуцлагдсан орохгүй.`,
         advanceNote,
         '«Хүлээгдэж буй» — төлбөрийн мэдээлэл ороогүй тул «—» (W16).',
+        `«7 хоног» — гэрээний огноогоор, хурлын хуудасны «Сарын гэрээ долоо хоногоор»-той нэг дүрэм: Лхагва–Мягмар, сарын хилээр тасална (сарын эхний ганц өдөр дараагийн 7 хоногт орно) — ${weeks.weeks.map(week => `${week.label} ${activityRangeLabel(week.from, week.to)}`).join(', ')}.`,
         'Захиалагчийн нэрийг зөвхөн гэрээний эрхтэй хэрэглэгч харна; регистрийн дугаар гаргахгүй.',
         otherKinds.length ? `Хүснэгтэд ороогүй: ${otherKinds.join(', ')}.` : null,
         undated ? undatedContractsHint(undated) : null,
@@ -316,13 +355,22 @@ function monthContractSlides(pres: PptxGenJS, ctx: Ctx) {
     const kinds = [
         { label: 'Дулаан зогсоол', lines: parking, table: parkingTable(parking, advanceOf), colW: PARKING_W },
         { label: 'Орон сууц', lines: residential, table: residentialTable(residential, advanceOf), colW: RESIDENTIAL_W },
-    ];
+    ].map(kind => {
+        const keys = kind.lines.map(weeks.keyOf);
+        return { ...kind, keys, heights: weekRowHeights(keys) };
+    });
     const empty = undated ? `Огноотой гэрээ алга — огноогүй ${undated} гэрээтэй тул тоо тодорхойгүй.` : 'Энэ сард гэрээ бүртгэгдээгүй.';
-    if (parking.length + residential.length > MONTH_LINES_ONE_SLIDE) {
-        // Урт бол хүснэгт бүр өөрийн слайдад (tableSlides-ийн «(1/2)» хуудаслалт).
+    // Хоёр хүснэгт нэг слайдад багтах эсэх — мөрийн өндрөөр (ганц гэрээтэй 7 хоногийн мөр өндөр), хөлийн бичвэрээс дээш.
+    const oneSlideH = kinds.reduce((sum, kind) => sum + SECTION_LABEL_H
+        + (kind.lines.length ? HEAD_H + kind.heights.reduce((total, h) => total + h, 0) + ROW_H + TABLE_GAP : EMPTY_KIND_H), 0) - TABLE_GAP;
+    if (TOP - 0.05 + oneSlideH > BOTTOM + 1e-6) {
+        // Урт бол хүснэгт бүр өөрийн слайдад (tableSlides-ийн «(1/2)» хуудаслалт; 7 хоногийн нүд хуудас бүр дээр).
         const missing = kinds.filter(item => !item.lines.length).map(item => `${item.label}: ${empty}`);
         for (const kind of kinds.filter(item => item.lines.length)) {
-            tableSlides(pres, { kicker: ctx.name, title, subtitle: `${kind.label} · ${subtitle}`, ...kind.table, colW: kind.colW, perSlide: 12, fontSize: 10, notes: [...notes, ...missing] });
+            tableSlides(pres, {
+                kicker: ctx.name, title, subtitle: `${kind.label} · ${subtitle}`, ...kind.table, colW: kind.colW, perSlide: 12, fontSize: 10,
+                notes: [...notes, ...missing], group: { keys: kind.keys, cell: weeks.cell },
+            });
         }
         return;
     }
@@ -330,18 +378,18 @@ function monthContractSlides(pres: PptxGenJS, ctx: Ctx) {
     let y = TOP - 0.05;
     for (const kind of kinds) {
         sectionLabel(slide, y, kind.label);
-        y += 0.32;
+        y += SECTION_LABEL_H;
         if (!kind.lines.length) {
             muted(slide, empty, y, 0.35, 12);
-            y += 0.5;
+            y += EMPTY_KIND_H;
             continue;
         }
-        const rows = [kind.table.head, ...kind.table.rows, kind.table.footer];
+        const rows = [kind.table.head, ...groupRows(kind.table.rows, kind.keys, weeks.cell), kind.table.footer];
         slide.addTable(rows, {
-            x: M, y, w: CW, colW: kind.colW, rowH: [HEAD_H, ...kind.table.rows.map(() => ROW_H), ROW_H], fontFace: FONT, fontSize: 10,
+            x: M, y, w: CW, colW: kind.colW, rowH: [HEAD_H, ...kind.heights, ROW_H], fontFace: FONT, fontSize: 10,
             border: { type: 'solid', pt: 0.5, color: C.line }, valign: 'middle', margin: [0.03, 0.06, 0.03, 0.06], autoPage: false,
         });
-        y += HEAD_H + ROW_H * (kind.lines.length + 1) + 0.22;
+        y += HEAD_H + kind.heights.reduce((total, h) => total + h, 0) + ROW_H + TABLE_GAP;
     }
     note(slide, notes);
 }
@@ -441,11 +489,13 @@ function planNotes(ctx: Ctx, plan: TeamPlanReport, row: PlanMonthRow, cells: Pla
  * 4а. Блок тус бүрийн сарын төлөвлөгөө, гүйцэтгэл (эзэмшигчийн хүсэлт 2026-12-01, Elysium-ийн 09.15–09.21-ний илтгэл шиг):
  * Б1 блок, Б2 блок, Дулаан зогсоол тус бүр нэг слайд — зүүн талд «Гэрээний дүн», баруун талд «Мөнгөн урсгал»
  * (санхүүгийн эрхгүйд «Тоо хэмжээ»), тус бүр ТӨЛӨВЛӨГӨӨ / ГҮЙЦЭТГЭЛ / ГҮЙЦЭТГЭЛИЙН ХУВЬ. Тэдний дараа ижил хэлбэрийн
- * «N-Р САРЫН ГЭРЭЭНИЙ НИЙТ ТӨЛӨВЛӨГӨӨ» слайд, дараа нь хүснэгт. Зөвхөн тухайн сард блокоор задалсан төлөвлөгөөтэй блок (`planBlocks`) слайдтай: блокийн төлөвлөгөө оруулдаггүй
- * төсөлд (Mandala Garden) слайд нэмэгдэхгүй. Тоо нь хүснэгтийнхтэй нэг эх сурвалж (`row.blocks`), дүрэм нь ижил.
+ * «N-Р САРЫН ГЭРЭЭНИЙ НИЙТ ТӨЛӨВЛӨГӨӨ» слайд (нэмэлт төлөвлөгөөний мөртэй). Сарын хүснэгт (`monthPlanSlide`) энэ үед гарахгүй —
+ * нийт слайд бүгдийг агуулна (борлуулалтын алба, 2026-12-16). Зөвхөн тухайн сард блокоор задалсан төлөвлөгөөтэй блок
+ * (`planBlocks`) слайдтай: блокийн төлөвлөгөө оруулдаггүй төсөлд (Mandala Garden) слайд нэмэгдэхгүй, хүснэгт хэвээр. Тоо нь
+ * хүснэгтийнхтэй нэг эх сурвалж (`row.blocks`), дүрэм нь ижил.
  */
 const BLOCK_SLIDE_TITLE: Record<MonthlySalesBlock, string> = { b1: 'Б1 БЛОК', b2: 'Б2 БЛОК', parking: 'ДУЛААН ЗОГСООЛ' };
-const BLOCK_CARD_H = 1.25;
+const BLOCK_CARD_H = 1.15;
 const BLOCK_CARD_GAP = 0.15;
 const BLOCK_COLUMN_GAP = 0.3;
 /** Тайлант сард блокоор задалсан төлөвлөгөөтэй блокууд (аль нэг үзүүлэлтэд төлөвлөгөө бий). */
@@ -461,24 +511,31 @@ function blockPlanColumn(slide: Slide, x: number, w: number, label: string, cell
     ];
     cards.forEach((card, index) => stat(slide, x, TOP + 0.3 + index * (BLOCK_CARD_H + BLOCK_CARD_GAP), w, BLOCK_CARD_H, card.label, card.value, undefined, card.tone));
 }
-function blockPlanSlides(pres: PptxGenJS, ctx: Ctx) {
+/** Блокийн слайд (ба нийт слайд) нэмсэн эсэх — нэмсэн бол сарын хүснэгт гарахгүй. */
+function blockPlanSlides(pres: PptxGenJS, ctx: Ctx): boolean {
     const plan = ctx.input.plan;
     const row = plan?.months[ctx.month - 1];
-    // Төлөвлөгөө ачаалаагүй бол блокийн слайдгүй — алдааг дараагийн (нийт хүснэгтийн) слайд харуулна.
-    if (!plan || !row) return;
+    // Төлөвлөгөө ачаалаагүй бол блокийн слайдгүй — алдааг сарын хүснэгтийн слайд харуулна.
+    if (!plan || !row) return false;
     const columnW = (CW - BLOCK_COLUMN_GAP) / 2;
     const wholeNumber = (value: number) => value.toLocaleString('en-US');
     const blocks = planBlocks(row);
+    if (!blocks.length) return false;
     // Нийт дүнгийн слайд (эзэмшигчийн хүсэлт 2026-12-01, жишээ илтгэлийн «N-р сарын гэрээний нийт төлөвлөгөө») — блокийн
-    // слайдуудын дараа, зөвхөн блокийн слайдтай үед; хүснэгтийн «Нийт» мөртэй нэг тоо.
-    const scopes: Array<{ title: string; cells: PlanScopeCells; extra: string | null }> = [
-        ...blocks.map(block => ({ title: BLOCK_SLIDE_TITLE[block], cells: row.blocks[block], extra: 'Бүх блокийн нийт дүн «нийт төлөвлөгөө» слайд ба хүснэгтэд.' })),
-        ...(blocks.length ? [{
+    // слайдуудын дараа; хүснэгтийн «Нийт» мөртэй нэг тоо. Сарын хүснэгтийн нэмэлт төлөвлөгөөний мөр, тэмдэглэл энд шилжинэ.
+    const stretch = stretchText(ctx, row);
+    const scopes: Array<{ title: string; cells: PlanScopeCells; lines: string[]; extra: string[] }> = [
+        ...blocks.map(block => ({ title: BLOCK_SLIDE_TITLE[block], cells: row.blocks[block], lines: [], extra: ['Бүх блокийн нийт дүн «нийт төлөвлөгөө» слайдад.'] })),
+        {
             title: `${ctx.month}-Р САРЫН ГЭРЭЭНИЙ НИЙТ ТӨЛӨВЛӨГӨӨ`, cells: row.total,
-            extra: row.outside.count ? `Төлөвлөгөөнд хамаарахгүй ${row.outside.count} гэрээ (Агуулах, Үйлчилгээ г.м.) гүйцэтгэлд ороогүй.` : null,
-        }] : []),
+            lines: stretch ? [`Нэмэлт төлөвлөгөө: ${stretch}`] : [],
+            extra: [
+                row.outside.count ? `Төлөвлөгөөнд хамаарахгүй ${row.outside.count} гэрээ (Агуулах, Үйлчилгээ г.м.) гүйцэтгэлд ороогүй.` : null,
+                stretch ? STRETCH_NOTE : null,
+            ].filter((line): line is string => !!line),
+        },
     ];
-    for (const { title, cells, extra } of scopes) {
+    for (const { title, cells, lines: scopeLines, extra } of scopes) {
         const slide = content(pres, ctx.name, title, `${ctx.month}-р сарын төлөвлөгөө, гүйцэтгэл · ${dot(ctx.monthRange.from)} – ${dot(ctx.monthRange.to)} хүртэл`);
         const countCell = cells.metrics.contract_count;
         blockPlanColumn(slide, M, columnW, 'Гэрээний дүн', cells.metrics.contract, value => formatMNT(value));
@@ -489,20 +546,35 @@ function blockPlanSlides(pres: PptxGenJS, ctx: Ctx) {
                 ? `Гэрээний тоо: төлөвлөгөө ${weeklyPlanValue(countCell?.plan ?? null, false, wholeNumber)} · гүйцэтгэл ${weeklyPlanValue(countCell?.actual ?? null, !!countCell?.lowerBound, wholeNumber)} · ${wholePct(countCell?.actual, countCell?.plan, countCell?.lowerBound)}`
                 : CASH_HIDDEN,
             `Энэ сарын гэрээний урьдчилгаа (орсон + хүлээгдэж буй): ${prepaymentText(cells)}`,
+            ...scopeLines,
         ];
         const linesY = TOP + 0.3 + 3 * BLOCK_CARD_H + 2 * BLOCK_CARD_GAP + 0.1;
         lines.forEach((line, index) => slide.addText(line, {
             x: M, y: linesY + index * 0.3, w: CW, h: 0.3, fontFace: FONT, fontSize: 12, color: C.ink2, margin: 0, valign: 'middle', fit: 'shrink', isTextBox: true,
         }));
-        note(slide, [...planNotes(ctx, plan, row, cells), extra]);
+        note(slide, [...planNotes(ctx, plan, row, cells), ...extra]);
     }
+    return true;
 }
 
+/** Нэмэлт төлөвлөгөө (W8): «гэрээ X — биелэлт Y%; мөнгөн урсгал …» — сарын нийт гүйцэтгэлтэй; төлөвлөгөөгүй бол null. */
+function stretchText(ctx: Ctx, row: PlanMonthRow): string | null {
+    const contract = row.total.metrics.contract;
+    const cash = row.total.metrics.cashflow;
+    const parts = [
+        row.stretch.contract === null ? null : `гэрээ ${money(row.stretch.contract)} — биелэлт ${wholePct(contract?.actual, row.stretch.contract, !!contract?.lowerBound)}`,
+        !ctx.cashVisible || row.stretch.cashflow === null ? null : `мөнгөн урсгал ${money(row.stretch.cashflow)} — биелэлт ${wholePct(cash?.actual, row.stretch.cashflow, !!cash?.lowerBound)}`,
+    ].filter(Boolean);
+    return parts.length ? parts.join('; ') : null;
+}
+const STRETCH_NOTE = 'Нэмэлт төлөвлөгөө — сарын нийт гэрээ (ба мөнгөн урсгал)-ний дүн, блокгүй (W8); /admin/sales-targets-д оруулна. Гүйцэтгэл нь үндсэн төлөвлөгөөнийхтэй ижил.';
+
 /**
- * 4. Сарын борлуулалтын төлөвлөгөө, гүйцэтгэл — багийн загварын НЭГ хүснэгт (2026-11-13; блок тус бүрийн слайд 2026-12-01-нээс
- * үүний өмнө дахин гарна — `blockPlanSlides`; «нэмэлт төлөвлөгөө» тусдаа слайдгүй): блок × үзүүлэлт (тоо хэмжээ, гэрээний дүн, санхүүгийн эрхтэйд мөнгөн урсгал) × төлөвлөгөө /
- * гүйцэтгэл / хувь, хувийн нүд өнгөн дүүргэлттэй. Доор нь сарын урьдчилгааны мэдээлэл (W6) ба нэмэлт төлөвлөгөө (W8) нэг
- * нэг мөрөөр; эх сурвалж, «+»-ийн шалтгаан тэмдэглэлд блокоор.
+ * 4. Сарын борлуулалтын төлөвлөгөө, гүйцэтгэл — багийн загварын НЭГ хүснэгт (2026-11-13; «нэмэлт төлөвлөгөө» тусдаа
+ * слайдгүй): блок × үзүүлэлт (тоо хэмжээ, гэрээний дүн, санхүүгийн эрхтэйд мөнгөн урсгал) × төлөвлөгөө / гүйцэтгэл / хувь,
+ * хувийн нүд өнгөн дүүргэлттэй. Доор нь сарын урьдчилгааны мэдээлэл (W6) ба нэмэлт төлөвлөгөө (W8) нэг нэг мөрөөр; эх
+ * сурвалж, «+»-ийн шалтгаан тэмдэглэлд блокоор. Зөвхөн блокийн слайдгүй үед (блокийн төлөвлөгөөгүй төсөл, эсвэл төлөвлөгөө
+ * ачаалаагүй): блокийн слайдтай үед «нийт төлөвлөгөө» слайд бүгдийг агуулдаг тул давхардуулахгүй (борлуулалтын алба, 2026-12-16).
  */
 const MONTH_PLAN_HEAD_H = 0.36;
 const MONTH_PLAN_ROW_H = 0.32;
@@ -550,15 +622,10 @@ function monthPlanSlide(pres: PptxGenJS, ctx: Ctx) {
     });
 
     // Хүснэгтийн доорх мөрүүд: сарын урьдчилгааны мэдээлэл (мөнгөн урсгал биш), нэмэлт төлөвлөгөө, санхүүгийн эрхгүйн тайлбар.
-    const contract = row.total.metrics.contract;
-    const cash = row.total.metrics.cashflow;
-    const stretch = [
-        row.stretch.contract === null ? null : `гэрээ ${money(row.stretch.contract)} — биелэлт ${wholePct(contract?.actual, row.stretch.contract, !!contract?.lowerBound)}`,
-        !ctx.cashVisible || row.stretch.cashflow === null ? null : `мөнгөн урсгал ${money(row.stretch.cashflow)} — биелэлт ${wholePct(cash?.actual, row.stretch.cashflow, !!cash?.lowerBound)}`,
-    ].filter(Boolean);
+    const stretch = stretchText(ctx, row);
     const lines = [
         `Энэ сарын гэрээний урьдчилгаа (орсон + хүлээгдэж буй): ${prepaymentText(row.total)} (${MONTHLY_SALES_BLOCKS.map(block => `${MONTHLY_SALES_BLOCK_LABELS[block]} ${prepaymentText(row.blocks[block])}`).join(', ')})`,
-        stretch.length ? `Нэмэлт төлөвлөгөө: ${stretch.join('; ')}` : null,
+        stretch ? `Нэмэлт төлөвлөгөө: ${stretch}` : null,
         ctx.cashVisible ? null : CASH_HIDDEN,
     ].filter((line): line is string => !!line);
     const linesY = tableY + MONTH_PLAN_HEAD_H + body.length * MONTH_PLAN_ROW_H + 0.12;
@@ -581,7 +648,7 @@ function monthPlanSlide(pres: PptxGenJS, ctx: Ctx) {
             return parts.length ? `${MONTHLY_SALES_BLOCK_LABELS[block]}: ${parts.join(' ')}` : null;
         }),
         row.outside.count ? `Төлөвлөгөөнд хамаарахгүй ${row.outside.count} гэрээ (Агуулах, Үйлчилгээ г.м.) гүйцэтгэлд ороогүй.` : null,
-        stretch.length ? 'Нэмэлт төлөвлөгөө — сарын нийт гэрээ (ба мөнгөн урсгал)-ний дүн, блокгүй (W8); /admin/sales-targets-д оруулна. Гүйцэтгэл нь үндсэн төлөвлөгөөнийхтэй ижил.' : null,
+        stretch ? STRETCH_NOTE : null,
         'Хувийн нүдний өнгөн дүүргэлт: 100%-д нүд дүүрнэ; «—» нүд дүүргэлтгүй.',
     ]);
 }
@@ -961,8 +1028,8 @@ export function buildTeamDeck(pres: PptxGenJS, input: TeamDeckInput): PptxGenJS 
     coverSlide(pres, ctx);                                                       // 1
     monthContractSlides(pres, ctx);                                              // 2
     negotiationSlides(pres, ctx);                                                // 3
-    blockPlanSlides(pres, ctx);                                                  // блокийн төлөвлөгөөтэй төсөлд: Б1, Б2, Зогсоол
-    monthPlanSlide(pres, ctx);                                                   // 4
+    // 4: блокийн төлөвлөгөөтэй төсөлд Б1, Б2, Зогсоол + нийт слайд; бусад (эсвэл төлөвлөгөө ачаалаагүй) үед сарын хүснэгт.
+    if (!blockPlanSlides(pres, ctx)) monthPlanSlide(pres, ctx);
     yearTableSlide(pres, ctx);                                                   // 5
     activitySlides(pres, ctx);                                                   // 6 (дуудлага), 7 (уулзалт)
     meetingSlide(pres, ctx);                                                     // 8

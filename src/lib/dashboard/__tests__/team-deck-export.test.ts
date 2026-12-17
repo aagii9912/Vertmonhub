@@ -69,7 +69,9 @@ describe('exportTeamDeck (browser export)', () => {
         ]));
         const { text, layouts } = await slideTexts(blobs[0]);
         expect(text.find(slide => slide.includes('БОРЛУУЛАЛТЫН АЛБА-ТООН МЭДЭЭЛЭЛ'))).toContain('Мэдээлэл ачаалж чадсангүй.');
-        expect(text.find(slide => slide.includes('10-Р САРЫН БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ, ГҮЙЦЭТГЭЛ'))).toContain('Гэрээний дүн 2,245,776,000 2,195,395,000 98%');
+        // Блокийн төлөвлөгөөтэй: блокийн слайд + нийт слайд, сарын хүснэгт давхардахгүй (2026-12-16).
+        expect(text.find(slide => slide.includes('Б2 БЛОК'))).toContain('Гэрээний дүн ТӨЛӨВЛӨГӨӨ 2,245,776,000₮ ГҮЙЦЭТГЭЛ 2,195,395,000₮ ГҮЙЦЭТГЭЛИЙН ХУВЬ 98%');
+        expect(text.some(slide => slide.includes('10-Р САРЫН БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ, ГҮЙЦЭТГЭЛ'))).toBe(false);
         // Сарын ажлын төлөвлөгөө Hub-ийн жагсаалтаас: хариуцагчийн нэрийн эхний үсэг, хийгдсэн ✓.
         expect(text.find(slide => slide.includes('10-р сарын бусад ажлын төлөвлөгөө'))).toContain('✓ Showroom тохижуулах Ч, Х');
         // Брэндгүй: төслийн нэр, анхдагч хөл бичвэр.

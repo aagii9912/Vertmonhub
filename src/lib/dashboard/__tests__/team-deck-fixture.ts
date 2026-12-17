@@ -54,9 +54,14 @@ const CONTRACTS: PlanContract[] = [
  * `cashHidden` = санхүүгийн эрхгүй хэрэглэгчийн хариу (мөнгөн урсгал огт ирэхгүй); `hubPaid` = HUB файлын «Нийт төлсөн дүн»
  * (Б1-ийн хоёр гэрээ, файлын огноо 2026-10-20) — үгүй бол дэвтэр (гэрээний төлсөн дүн тодорхойгүй).
  */
-export function plan({ cashHidden = false, stretch = true, hubPaid = false, manualCounts = true, undated = false }: { cashHidden?: boolean; stretch?: boolean; hubPaid?: boolean | 'all'; manualCounts?: boolean; undated?: boolean } = {}): TeamPlanReport {
+export function plan({ cashHidden = false, stretch = true, hubPaid = false, manualCounts = true, undated = false, blockPlans = true }: { cashHidden?: boolean; stretch?: boolean; hubPaid?: boolean | 'all'; manualCounts?: boolean; undated?: boolean; blockPlans?: boolean } = {}): TeamPlanReport {
     const rows = months();
     if (!stretch) rows[9] = { ...rows[9], stretch_target_amount: null, stretch_cashflow_target_amount: null };
+    // `blockPlans: false` — блокоор задалсан төлөвлөгөөгүй төсөл (Mandala Garden): сарын нийт төлөвлөгөө ба блокийн гар гүйцэтгэл л.
+    if (!blockPlans) {
+        rows[9] = { ...rows[9], block_amounts: Object.fromEntries(Object.entries(rows[9].block_amounts!).map(([block, cells]) =>
+            [block, { ...cells, target_amount: undefined, cashflow_target_amount: undefined, contract_count_target: undefined }])) };
+    }
     if (!manualCounts) {
         const blocks = rows[9].block_amounts!;
         rows[9] = { ...rows[9], block_amounts: Object.fromEntries(Object.entries(blocks).map(([block, cells]) => [block, { ...cells, manual_contract_count_actual: undefined }])) };

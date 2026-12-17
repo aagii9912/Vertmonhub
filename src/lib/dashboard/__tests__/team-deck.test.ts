@@ -55,7 +55,6 @@ describe('team-format Wednesday deck (.pptx)', () => {
             'Банкны зээлийн нөхцөл',
             'Б1 БЛОК 10-р сарын төлөвлөгөө, гүйцэтгэл', 'Б2 БЛОК 10-р сарын төлөвлөгөө, гүйцэтгэл', 'ДУЛААН ЗОГСООЛ 10-р сарын төлөвлөгөө, гүйцэтгэл',
             '10-Р САРЫН ГЭРЭЭНИЙ НИЙТ ТӨЛӨВЛӨГӨӨ',
-            '10-Р САРЫН БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ, ГҮЙЦЭТГЭЛ',
             '2026 ОНЫ БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ, ГҮЙЦЭТГЭЛ',
             'БОРЛУУЛАЛТЫН АЛБА-ТООН МЭДЭЭЛЭЛ',
             'НИЙТ УУЛЗАЛТЫН ДЭЛГЭРЭНГҮЙ',
@@ -67,10 +66,12 @@ describe('team-format Wednesday deck (.pptx)', () => {
         const indexes = order.map(needle => text.findIndex(slide => slide.includes(needle)));
         for (const [i, index] of indexes.entries()) expect(index, order[i]).toBeGreaterThanOrEqual(0);
         expect(indexes).toEqual([...indexes].sort((a, b) => a - b));
-        // Загварын 12 слайд (тоон мэдээлэл 2, давхрын зураглал 2) + гараар нэмсэн 3: «Яригдаж буй гэрээ»-ний тайлбар, өдөрлөг,
-        // гарчиггүй барилгын зураг + блокийн төлөвлөгөөтэй тул Б1, Б2, Зогсоол, нийт дүнгийн 4 слайд (2026-12-01). «Нэмэлт төлөвлөгөө» слайд байхгүй.
-        expect(text).toHaveLength(19);
-        const photoOnly = text[indexes[14] + 1];
+        // Загварын слайд (тоон мэдээлэл 2, давхрын зураглал 2) + гараар нэмсэн 3: «Яригдаж буй гэрээ»-ний тайлбар, өдөрлөг,
+        // гарчиггүй барилгын зураг + блокийн төлөвлөгөөтэй тул Б1, Б2, Зогсоол, нийт дүнгийн 4 слайд (2026-12-01). Нийт слайдад бүгд
+        // орсон тул сарын төлөвлөгөөний хүснэгт давтагдахгүй (борлуулалтын алба 2026-12-16). «Нэмэлт төлөвлөгөө» слайд байхгүй.
+        expect(text).toHaveLength(18);
+        expect(text.join(' ')).not.toContain('10-Р САРЫН БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ, ГҮЙЦЭТГЭЛ');
+        const photoOnly = text[indexes[13] + 1];
         expect(photoOnly.trim()).toMatch(/^\d*$/); // зөвхөн слайдын дугаар
         // «Нэмэлт төлөвлөгөө» тусдаа слайд байхгүй.
         expect(text.join(' ')).not.toContain('НЭМЭЛТ ТӨЛӨВЛӨГӨӨ');
@@ -82,22 +83,36 @@ describe('team-format Wednesday deck (.pptx)', () => {
         for (const needle of ['Showroom тохижуулах', 'Борлуулалтын оффис', 'Vertmon HUB хөгжүүлэлт']) expect(work).toContain(needle);
     });
 
-    it('month plan: one table of blocks × metrics with full digits, whole percentages, the advance line and the stretch plan', async () => {
-        const { text, xml } = await render(teamInput());
-        const month = at(text, '10-Р САРЫН БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ, ГҮЙЦЭТГЭЛ');
-        expect(month).toContain('Блок Үзүүлэлт Нийт төлөвлөгөө Нийт гүйцэтгэл Гүйцэтгэл хувиар');
-        expect(month).toContain('Б2 блок Тоо хэмжээ 4 4 100% Гэрээний дүн 2,245,776,000 2,195,395,000 98% Мөнгөн урсгал 673,732,800 161,844,800 24%');
-        expect(wholePct(2_195_395_000, 2_245_776_000)).toBe('98%');
+    it('month plan: block slides and the total slide (advance and stretch lines) replace the month table; without block plans the table stays', async () => {
+        // Борлуулалтын алба 2026-12-16: «нийт» слайдад бүгд орсон тул сарын хүснэгтийн слайд давтагдахгүй.
+        const { text } = await render(teamInput());
+        expect(text.join(' ')).not.toContain('10-Р САРЫН БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ, ГҮЙЦЭТГЭЛ');
+        const total = at(text, '10-Р САРЫН ГЭРЭЭНИЙ НИЙТ ТӨЛӨВЛӨГӨӨ');
+        expect(total).toContain('Гэрээний дүн ТӨЛӨВЛӨГӨӨ 5,352,996,000₮ ГҮЙЦЭТГЭЛ 3,410,026,000₮ ГҮЙЦЭТГЭЛИЙН ХУВЬ 64%');
         // Б1-ийн мөнгөн урсгал тодорхойгүй → нийт нь доод хязгаар.
-        expect(month).toContain('Нийт Тоо хэмжээ 14 7 50% Гэрээний дүн 5,352,996,000 3,410,026,000 64% Мөнгөн урсгал 1,605,898,800 187,824,800 12%');
-        expect(month).toContain('Энэ сарын гэрээний урьдчилгаа (орсон + хүлээгдэж буй): 966,606,250₮ (Б1 блок 282,007,750₮, Б2 блок 658,618,500₮, Зогсоол 25,980,000₮)');
-        expect(month).toContain('Нэмэлт төлөвлөгөө: гэрээ 7,152,996,000₮ — биелэлт 48%; мөнгөн урсгал 2,145,898,800₮ — биелэлт 9%');
-        // Хувь мэдэгдэх нүд бүрт өнгөн дүүргэлт («—» нүдэнд байхгүй): 12 мөрөөс Б1-ийн мөнгөн урсгал тодорхойгүй.
-        expect(bars(xml[text.indexOf(month)])).toHaveLength(11);
+        expect(total).toContain('Мөнгөн урсгал ТӨЛӨВЛӨГӨӨ 1,605,898,800₮ ГҮЙЦЭТГЭЛ 187,824,800₮ ГҮЙЦЭТГЭЛИЙН ХУВЬ 12%');
+        expect(total).toContain('Гэрээний тоо: төлөвлөгөө 14 · гүйцэтгэл 7 · 50% Энэ сарын гэрээний урьдчилгаа (орсон + хүлээгдэж буй): 966,606,250₮ Нэмэлт төлөвлөгөө: гэрээ 7,152,996,000₮ — биелэлт 48%; мөнгөн урсгал 2,145,898,800₮ — биелэлт 9%');
+        // Нэмэлт төлөвлөгөө зөвхөн нийт слайдад — блокийн слайдад биш.
+        expect(at(text, 'Б2 БЛОК 10-р сарын төлөвлөгөө, гүйцэтгэл')).not.toContain('Нэмэлт төлөвлөгөө');
+        expect(wholePct(2_195_395_000, 2_245_776_000)).toBe('98%');
         const year = at(text, '2026 ОНЫ БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ');
+        expect(text.indexOf(year)).toBe(text.indexOf(total) + 1);
         expect(year).toContain('Б2 блок Тоо хэмжээ 4 4 100%');
         expect(year).toMatch(/Гэрээний дүн 2,245,776,000 2,195,395,000 98%/);
         for (const needle of ['10-р сар', '1–10 сар', '2026 он', 'Нийт төлөвлөгөө', 'Гүйцэтгэл хувиар', 'Зогсоол', 'Мөнгөн урсгал']) expect(year).toContain(needle);
+
+        // Блокоор задалсан төлөвлөгөөгүй төсөл (Mandala Garden): блокийн слайдгүй, нэг хүснэгт — блокийн гүйцэтгэл, сарын нийт төлөвлөгөө.
+        const plain = await render(teamInput({ plan: plan({ blockPlans: false }) }));
+        expect(plain.text.join(' ')).not.toContain('ГЭРЭЭНИЙ НИЙТ ТӨЛӨВЛӨГӨӨ');
+        const month = at(plain.text, '10-Р САРЫН БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ, ГҮЙЦЭТГЭЛ');
+        expect(month).toContain('Блок Үзүүлэлт Нийт төлөвлөгөө Нийт гүйцэтгэл Гүйцэтгэл хувиар');
+        expect(month).toContain('Б2 блок Тоо хэмжээ — 4 — Гэрээний дүн — 2,195,395,000 — Мөнгөн урсгал — 161,844,800 —');
+        expect(month).toContain('Нийт Тоо хэмжээ 14 7 50% Гэрээний дүн 5,352,996,000 3,410,026,000 64% Мөнгөн урсгал 1,605,898,800 187,824,800 12%');
+        expect(month).toContain('Энэ сарын гэрээний урьдчилгаа (орсон + хүлээгдэж буй): 966,606,250₮ (Б1 блок 282,007,750₮, Б2 блок 658,618,500₮, Зогсоол 25,980,000₮)');
+        expect(month).toContain('Нэмэлт төлөвлөгөө: гэрээ 7,152,996,000₮ — биелэлт 48%; мөнгөн урсгал 2,145,898,800₮ — биелэлт 9%');
+        // Хувь мэдэгдэх нүд бүрт өнгөн дүүргэлт («—» нүдэнд байхгүй): блокийн төлөвлөгөөгүй тул зөвхөн «Нийт»-ийн 3 мөр.
+        expect(bars(plain.xml[plain.text.indexOf(month)])).toHaveLength(3);
+        expect(plain.text.indexOf(at(plain.text, '2026 ОНЫ БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ'))).toBe(plain.text.indexOf(month) + 1);
     });
 
     it('labels the year-to-date column by the plan\'s own range when exported before the reporting week ends in a new month', async () => {
@@ -114,36 +129,55 @@ describe('team-format Wednesday deck (.pptx)', () => {
     it('uses the month holding most of the period for the month slides when the period crosses a month end', async () => {
         // Борлуулалтын алба 2026-12-02: 11.25–12.01 хугацаанд сарын слайдууд 12.01–12.01 биш, 11-р сар бүтнээрээ.
         const { text } = await render(teamInput({ meetingDate: '2026-11-04', range: { from: '2026-10-28', to: '2026-11-03' } }));
-        const month = at(text, '10-Р САРЫН БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ, ГҮЙЦЭТГЭЛ');
-        expect(month).toContain('2026.10.01 – 2026.10.31 хүртэл');
-        expect(text.join(' ')).not.toContain('11-Р САРЫН БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ');
+        expect(at(text, '10-Р САРЫН ГЭРЭЭНИЙ НИЙТ ТӨЛӨВЛӨГӨӨ')).toContain('2026.10.01 – 2026.10.31 хүртэл');
+        expect(at(text, 'Б1 БЛОК 10-р сарын төлөвлөгөө, гүйцэтгэл')).toContain('2026.10.01 – 2026.10.31 хүртэл');
+        expect(text.join(' ')).not.toContain('11-Р САРЫН ГЭРЭЭНИЙ НИЙТ ТӨЛӨВЛӨГӨӨ');
         expect(at(text, '2026 ОНЫ БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ')).toContain('Тайлант өдөр 2026.10.31 хүртэл');
+        // Блокийн төлөвлөгөөгүй төслийн сарын хүснэгт ч мөн адил.
+        const plain = await render(teamInput({ meetingDate: '2026-11-04', range: { from: '2026-10-28', to: '2026-11-03' }, plan: plan({ blockPlans: false }) }));
+        expect(at(plain.text, '10-Р САРЫН БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ, ГҮЙЦЭТГЭЛ')).toContain('2026.10.01 – 2026.10.31 хүртэл');
+        expect(plain.text.join(' ')).not.toContain('11-Р САРЫН БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ');
     });
 
     it('marks the advance of the month «+» while undated contracts of that block may belong to the month', async () => {
         const { text, notes } = await render(teamInput({ plan: plan({ undated: true }) }));
-        const month = at(text, '10-Р САРЫН БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ, ГҮЙЦЭТГЭЛ');
+        const noteOf = (title: string) => notes[text.indexOf(at(text, title))];
         // Б2-ийн дүн гараар оруулсан ч урьдчилгаа системийн гэрээнээс — огноогүй Б2 гэрээ энэ сарынх байж болно.
+        expect(at(text, 'Б2 БЛОК 10-р сарын төлөвлөгөө, гүйцэтгэл')).toContain('Энэ сарын гэрээний урьдчилгаа (орсон + хүлээгдэж буй): 658,618,500₮');
+        expect(noteOf('Б2 БЛОК 10-р сарын төлөвлөгөө, гүйцэтгэл')).toContain('Энэ сарын урьдчилгаа доод хязгаар: энэ сарынх байж болох огноогүй 1 гэрээ.');
+        expect(noteOf('10-Р САРЫН ГЭРЭЭНИЙ НИЙТ ТӨЛӨВЛӨГӨӨ')).toContain('Энэ сарын урьдчилгаа доод хязгаар: энэ сарынх байж болох огноогүй 2 гэрээ.');
+        expect(noteOf('ДУЛААН ЗОГСООЛ 10-р сарын төлөвлөгөө, гүйцэтгэл')).not.toContain('Энэ сарын урьдчилгаа доод хязгаар');
+        // Блокийн төлөвлөгөөгүй төслийн хүснэгтэд — блокийн мөрөөр.
+        const plain = await render(teamInput({ plan: plan({ undated: true, blockPlans: false }) }));
+        const month = at(plain.text, '10-Р САРЫН БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ, ГҮЙЦЭТГЭЛ');
         expect(month).toContain('Энэ сарын гэрээний урьдчилгаа (орсон + хүлээгдэж буй): 966,606,250₮ (Б1 блок 282,007,750₮, Б2 блок 658,618,500₮, Зогсоол 25,980,000₮)');
-        const note = notes[text.indexOf(month)];
+        const note = plain.notes[plain.text.indexOf(month)];
         expect(note).toMatch(/Б2 блок: (?:(?!Зогсоол:).)*Энэ сарын урьдчилгаа доод хязгаар: энэ сарынх байж болох огноогүй 1 гэрээ\./);
         expect(note).toContain('энэ сарынх байж болох огноогүй 2 гэрээ');
         expect(note.slice(note.indexOf('Зогсоол:'))).not.toContain('Энэ сарын урьдчилгаа доод хязгаар');
         // Огноогүй гэрээгүй бол бүрэн дүн.
         const dated = await render(teamInput());
-        expect(at(dated.text, '10-Р САРЫН БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ, ГҮЙЦЭТГЭЛ')).toContain('(орсон + хүлээгдэж буй): 966,606,250₮ (Б1 блок 282,007,750₮, Б2 блок 658,618,500₮,');
+        expect(dated.notes.join(' ')).not.toContain('Энэ сарын урьдчилгаа доод хязгаар');
+        expect(at(dated.text, '10-Р САРЫН ГЭРЭЭНИЙ НИЙТ ТӨЛӨВЛӨГӨӨ')).toContain('(орсон + хүлээгдэж буй): 966,606,250₮');
     });
 
     it('month plan: the count row keeps the system count when only the amount was entered by hand', async () => {
         // Дүн гараар, тоо системийн (Б2-ийн 4 гэрээ): тоо, дүн тус тусын мөрөнд — нэгийг нөгөөгөөр орлуулахгүй.
         const { text } = await render(teamInput({ plan: plan({ manualCounts: false }) }));
-        expect(at(text, '10-Р САРЫН БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ, ГҮЙЦЭТГЭЛ')).toMatch(/Б2 блок Тоо хэмжээ \S+ 4 \S+ Гэрээний дүн 2,245,776,000 2,195,395,000 98%/);
+        const b2 = at(text, 'Б2 БЛОК 10-р сарын төлөвлөгөө, гүйцэтгэл');
+        expect(b2).toContain('Гэрээний дүн ТӨЛӨВЛӨГӨӨ 2,245,776,000₮ ГҮЙЦЭТГЭЛ 2,195,395,000₮ ГҮЙЦЭТГЭЛИЙН ХУВЬ 98%');
+        expect(b2).toMatch(/Гэрээний тоо: төлөвлөгөө \S+ · гүйцэтгэл 4 · /);
+        const plain = await render(teamInput({ plan: plan({ manualCounts: false, blockPlans: false }) }));
+        expect(at(plain.text, '10-Р САРЫН БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ, ГҮЙЦЭТГЭЛ')).toMatch(/Б2 блок Тоо хэмжээ — 4 — Гэрээний дүн — 2,195,395,000 —/);
     });
 
     it('prints «—» for unknown values and never «0₮»', async () => {
         const { text, notes } = await render(teamInput());
-        const month = at(text, '10-Р САРЫН БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ, ГҮЙЦЭТГЭЛ');
-        expect(month).toContain('Б1 блок Тоо хэмжээ 5 2 40% Гэрээний дүн 2,807,220,000 1,128,031,000 40% Мөнгөн урсгал 842,166,000 — —');
+        const b1 = at(text, 'Б1 БЛОК 10-р сарын төлөвлөгөө, гүйцэтгэл');
+        expect(b1).toContain('Гэрээний дүн ТӨЛӨВЛӨГӨӨ 2,807,220,000₮ ГҮЙЦЭТГЭЛ 1,128,031,000₮ ГҮЙЦЭТГЭЛИЙН ХУВЬ 40% Мөнгөн урсгал ТӨЛӨВЛӨГӨӨ 842,166,000₮ ГҮЙЦЭТГЭЛ — ГҮЙЦЭТГЭЛИЙН ХУВЬ —');
+        expect(b1).toContain('Гэрээний тоо: төлөвлөгөө 5 · гүйцэтгэл 2 · 40%');
+        expect(at((await render(teamInput({ plan: plan({ blockPlans: false }) }))).text, '10-Р САРЫН БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ, ГҮЙЦЭТГЭЛ'))
+            .toContain('Б1 блок Тоо хэмжээ — 2 — Гэрээний дүн — 1,128,031,000 — Мөнгөн урсгал — — —');
         const activity = text.filter(slide => slide.includes('БОРЛУУЛАЛТЫН АЛБА-ТООН МЭДЭЭЛЭЛ')).join(' ');
         expect(activity).toMatch(/7786 Оператор Сарын төлөвлөгөө –\s+550 10\/20 хүртэл –\s+367 Гүйцэтгэл –\s+145 Гүйцэтгэл хувь –\s+40%/);
         expect(activity).toMatch(/Шинэ уулзалт Сарын төлөвлөгөө –\s+110 10\/20 хүртэл –\s+73 Гүйцэтгэл –\s+24 Гүйцэтгэл хувь –\s+—/);
@@ -155,28 +189,39 @@ describe('team-format Wednesday deck (.pptx)', () => {
 
     it('names the cash source in the notes: HUB «Нийт төлсөн дүн» with its date, or the manual entry', async () => {
         const { text, notes } = await render(teamInput({ plan: plan({ hubPaid: true }) }));
-        const month = at(text, '10-Р САРЫН БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ, ГҮЙЦЭТГЭЛ');
-        expect(month).toContain('Б1 блок Тоо хэмжээ 5 2 40% Гэрээний дүн 2,807,220,000 1,128,031,000 40% Мөнгөн урсгал 842,166,000 282,007,750 33%');
-        const note = notes[text.indexOf(month)];
-        expect(note).toMatch(/Б1 блок: (?:(?!Б2 блок:).)*Мөнгөн урсгалын гүйцэтгэл: HUB файлын төлсөн дүн \(«Бэлэн төлөлт», бартер ороогүй; 2026-10-20-ний байдлаар\)/);
-        expect(note).toMatch(/Б2 блок: (?:(?!Зогсоол:).)*Мөнгөн урсгалын гүйцэтгэл: удирдлагын гараар оруулсан дүн\./);
-        expect(note).toContain('Мөнгөн урсгалын гүйцэтгэл: гараар оруулсан блок + бусад блок — HUB файлын төлсөн дүн («Бэлэн төлөлт»');
+        const noteOf = (slide: string) => notes[text.indexOf(slide)];
+        const b1 = at(text, 'Б1 БЛОК 10-р сарын төлөвлөгөө, гүйцэтгэл');
+        expect(b1).toContain('Мөнгөн урсгал ТӨЛӨВЛӨГӨӨ 842,166,000₮ ГҮЙЦЭТГЭЛ 282,007,750₮ ГҮЙЦЭТГЭЛИЙН ХУВЬ 33%');
+        expect(noteOf(b1)).toContain('Мөнгөн урсгалын гүйцэтгэл: HUB файлын төлсөн дүн («Бэлэн төлөлт», бартер ороогүй; 2026-10-20-ний байдлаар)');
+        expect(noteOf(at(text, 'Б2 БЛОК 10-р сарын төлөвлөгөө, гүйцэтгэл'))).toContain('Мөнгөн урсгалын гүйцэтгэл: удирдлагын гараар оруулсан дүн.');
+        const total = at(text, '10-Р САРЫН ГЭРЭЭНИЙ НИЙТ ТӨЛӨВЛӨГӨӨ');
+        expect(noteOf(total)).toContain('Мөнгөн урсгалын гүйцэтгэл: гараар оруулсан блок + бусад блок — HUB файлын төлсөн дүн («Бэлэн төлөлт»');
         // Урьдчилгааны мэдээлэл мөнгөн урсгалд нэмэгдэхгүй.
-        expect(month).toMatch(/Нийт Тоо хэмжээ 14 7 50% Гэрээний дүн [\d,]+ [\d,]+ 64% Мөнгөн урсгал 1,605,898,800 469,832,550 29%/);
+        expect(total).toContain('Мөнгөн урсгал ТӨЛӨВЛӨГӨӨ 1,605,898,800₮ ГҮЙЦЭТГЭЛ 469,832,550₮ ГҮЙЦЭТГЭЛИЙН ХУВЬ 29%');
     });
 
     it('shows no cash numbers anywhere when cash is hidden', async () => {
         const { zip, text } = await render(teamInput({ plan: plan({ cashHidden: true }) }));
         const parts = await Promise.all(Object.keys(zip.files).filter(name => name.endsWith('.xml')).map(name => zip.file(name)!.async('string')));
         for (const number of CASH_NUMBERS) expect(parts.join(' '), number).not.toContain(number);
-        const month = at(text, '10-Р САРЫН БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ, ГҮЙЦЭТГЭЛ');
+        const total = at(text, '10-Р САРЫН ГЭРЭЭНИЙ НИЙТ ТӨЛӨВЛӨГӨӨ');
+        expect(total).toContain('Мөнгөн урсгалыг санхүүгийн эрхтэй ажилтан харна.');
+        expect(total).not.toMatch(/Мөнгөн урсгал(?!ыг)/i);
+        // Гэрээний тоо, дүн, урьдчилгааны мэдээлэл, нэмэлт төлөвлөгөөний гэрээний хэсэг хэвээр.
+        expect(total).toContain('Гэрээний дүн ТӨЛӨВЛӨГӨӨ 5,352,996,000₮ ГҮЙЦЭТГЭЛ 3,410,026,000₮ ГҮЙЦЭТГЭЛИЙН ХУВЬ 64%');
+        expect(total).toContain('Энэ сарын гэрээний урьдчилгаа (орсон + хүлээгдэж буй): 966,606,250₮');
+        expect(total).toContain('Нэмэлт төлөвлөгөө: гэрээ 7,152,996,000₮ — биелэлт 48%');
+        expect(total).not.toContain('мөнгөн урсгал 2,145,898,800₮');
+        expect(at(text, '2026 ОНЫ БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ')).not.toContain('Мөнгөн урсгал');
+        // Блокийн төлөвлөгөөгүй төслийн хүснэгт.
+        const plain = await render(teamInput({ plan: plan({ cashHidden: true, blockPlans: false }) }));
+        const plainParts = await Promise.all(Object.keys(plain.zip.files).filter(name => name.endsWith('.xml')).map(name => plain.zip.file(name)!.async('string')));
+        for (const number of CASH_NUMBERS) expect(plainParts.join(' '), number).not.toContain(number);
+        const month = at(plain.text, '10-Р САРЫН БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ, ГҮЙЦЭТГЭЛ');
         expect(month).toContain('Мөнгөн урсгалыг санхүүгийн эрхтэй ажилтан харна.');
         expect(month).not.toMatch(/Мөнгөн урсгал(?!ыг)/i);
-        // Гэрээний тоо, дүн, урьдчилгааны мэдээлэл, нэмэлт төлөвлөгөөний гэрээний хэсэг хэвээр.
-        expect(month).toContain('Б2 блок Тоо хэмжээ 4 4 100% Гэрээний дүн 2,245,776,000 2,195,395,000 98% Зогсоол');
-        expect(month).toContain('Энэ сарын гэрээний урьдчилгаа (орсон + хүлээгдэж буй): 966,606,250₮');
+        expect(month).toContain('Б2 блок Тоо хэмжээ — 4 — Гэрээний дүн — 2,195,395,000 — Зогсоол');
         expect(month).toMatch(/Нэмэлт төлөвлөгөө: гэрээ 7,152,996,000₮ — биелэлт 48% Мөнгөн урсгалыг/);
-        expect(at(text, '2026 ОНЫ БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ')).not.toContain('Мөнгөн урсгал');
     });
 
     it('block plan slides: one per block with a plan (contract amount and cash: plan, actual, %), none without block plans', async () => {
@@ -223,12 +268,18 @@ describe('team-format Wednesday deck (.pptx)', () => {
         const none = await render(teamInput({ plan: plan({ stretch: false }) }));
         expect(none.text.join(' ')).not.toContain('Нэмэлт төлөвлөгөө:');
         expect(none.notes.join(' ')).not.toContain('Нэмэлт төлөвлөгөө —');
-        expect(none.text.join(' ')).toContain('10-Р САРЫН БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ, ГҮЙЦЭТГЭЛ');
+        expect(none.text.join(' ')).toContain('10-Р САРЫН ГЭРЭЭНИЙ НИЙТ ТӨЛӨВЛӨГӨӨ');
         const report = plan();
         const months = [...report.months];
         months[9] = { ...months[9], stretch: { ...months[9].stretch, cashflow: null } };
-        const contractOnly = at((await render(teamInput({ plan: { ...report, months } }))).text, '10-Р САРЫН БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ, ГҮЙЦЭТГЭЛ');
-        expect(contractOnly).toMatch(/Нэмэлт төлөвлөгөө: гэрээ 7,152,996,000₮ — биелэлт 48% \d+$/);
+        const contractOnly = await render(teamInput({ plan: { ...report, months } }));
+        expect(at(contractOnly.text, '10-Р САРЫН ГЭРЭЭНИЙ НИЙТ ТӨЛӨВЛӨГӨӨ')).toMatch(/Нэмэлт төлөвлөгөө: гэрээ 7,152,996,000₮ — биелэлт 48% \d+$/);
+        expect(contractOnly.notes.join(' ')).toContain('Нэмэлт төлөвлөгөө —');
+        const plainReport = plan({ blockPlans: false });
+        const plainMonths = [...plainReport.months];
+        plainMonths[9] = { ...plainMonths[9], stretch: { ...plainMonths[9].stretch, cashflow: null } };
+        const plain = at((await render(teamInput({ plan: { ...plainReport, months: plainMonths } }))).text, '10-Р САРЫН БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ, ГҮЙЦЭТГЭЛ');
+        expect(plain).toMatch(/Нэмэлт төлөвлөгөө: гэрээ 7,152,996,000₮ — биелэлт 48% \d+$/);
     });
 
     it('negotiations: empty state, and a «Нийт» row with lower bounds when prices are missing', async () => {
@@ -249,9 +300,10 @@ describe('team-format Wednesday deck (.pptx)', () => {
         const { text, notes } = await render(teamInput());
         const slide = at(text, '10-Р САР ЗАХИАЛГЫН ГЭРЭЭНИЙ ДЭЛГЭРЭНГҮЙ');
         expect(slide.indexOf('Дулаан зогсоол')).toBeLessThan(slide.indexOf('Орон сууц'));
-        expect(slide).toMatch(/Д\/д Менежер Тоот Талбай Нэр Урьдчилгаа хувь Нийт үнэ Урьдчилгаа Хүлээгдэж буй 1 Хонгорзул А1-013 12\.5 Б\.Мэндбаяр 30% 86,600,000₮ 25,980,000₮ — Нийт 12\.5 86,600,000₮ 25,980,000₮ —/);
-        expect(slide).toMatch(/Д\/д Менежер Өрөө Блок Давхар Талбай Нэр Урьдчилгаа хувь Мкв үнэ Нийт үнэ Урьдчилгаа Сэжим/);
-        expect(slide).toMatch(/1 Хонгорзул 2 өрөө Б2 12 57\.87 Б\.Мэндбаяр 30% 5,400,000₮ 312,498,000₮ 93,749,400₮ Инстаграм/);
+        // Зүүн талын «7 хоног» багана (борлуулалтын алба 2026-12-16): гэрээний огноогоор, хурлын хуудасны 7 хоногийн дүрмээр.
+        expect(slide).toMatch(/7 хоног Д\/д Менежер Тоот Талбай Нэр Урьдчилгаа хувь Нийт үнэ Урьдчилгаа Хүлээгдэж буй 2-р долоо хоног 10\/07–10\/13 1 Хонгорзул А1-013 12\.5 Б\.Мэндбаяр 30% 86,600,000₮ 25,980,000₮ — Нийт 12\.5 86,600,000₮ 25,980,000₮ —/);
+        expect(slide).toMatch(/7 хоног Д\/д Менежер Өрөө Блок Давхар Талбай Нэр Урьдчилгаа хувь Мкв үнэ Нийт үнэ Урьдчилгаа Сэжим/);
+        expect(slide).toMatch(/1-р долоо хоног 10\/01–10\/06 1 Хонгорзул 2 өрөө Б2 12 57\.87 Б\.Мэндбаяр 30% 5,400,000₮ 312,498,000₮ 93,749,400₮ Инстаграм 3-р долоо хоног 10\/14–10\/20 2 Хонгорзул 2 өрөө Б1 7/);
         // Захиалагчийн нэргүй мөр «—», урьдчилгаагүй мөрийн нийлбэр доод хязгаар.
         expect(slide).toMatch(/3 өрөө Б2 14 89\.73 — 10-30%/);
         expect(slide).toMatch(/Нийт 205\.47 1,109,538,000₮ 239,112,000₮/);
@@ -259,6 +311,37 @@ describe('team-format Wednesday deck (.pptx)', () => {
         const note = notes[text.indexOf(slide)];
         expect(note).toContain('Нөхцлөөр төлөх урьдчилгаа — орсон мөнгө биш');
         expect(note).toContain('Хүснэгтэд ороогүй: Агуулах 1 гэрээ (10,700,000₮)');
+        expect(note).toContain('«7 хоног» — гэрээний огноогоор, хурлын хуудасны «Сарын гэрээ долоо хоногоор»-той нэг дүрэм');
+        expect(note).toContain('1-р долоо хоног 10/01–10/06, 2-р долоо хоног 10/07–10/13, 3-р долоо хоног 10/14–10/20, 4-р долоо хоног 10/21–10/27, 5-р долоо хоног 10/28–10/31.');
+    });
+
+    it('month contracts: one merged «7 хоног» cell per week, tall enough for its label and dates', async () => {
+        const report = weeklySales();
+        const residential = report.month.lines.filter(line => line.kind === 'residential');
+        // 3-р долоо хоногт хоёр гэрээ (10-15, 10-16), 1-р долоо хоногт нэг.
+        const lines = [...report.month.lines, { ...residential[1], key: 'Б1-0801', unit: 'Б1-0801', date: '2026-10-16' }];
+        const { text, xml } = await render(teamInput({ weeklySales: { ...report, month: { ...report.month, lines } } }));
+        const slide = at(text, '10-Р САР ЗАХИАЛГЫН ГЭРЭЭНИЙ ДЭЛГЭРЭНГҮЙ');
+        const tables = slideTables(xml[text.indexOf(slide)]);
+        expect(tables).toHaveLength(2);
+        const weekCells = (table: typeof tables[number]) => table.cells.filter(cell => cell.col === 0 && cell.row > 0 && cell.lines.some(line => line.text.includes('долоо хоног')));
+        const [parking, residentialTable] = tables;
+        expect(weekCells(parking).map(cell => [cell.lines.map(line => line.text).join(' '), cell.rowSpan])).toEqual([['2-р долоо хоног 10/07–10/13', 1]]);
+        expect(weekCells(residentialTable).map(cell => [cell.lines.map(line => line.text).join(' '), cell.rowSpan])).toEqual([
+            ['1-р долоо хоног 10/01–10/06', 1],
+            ['3-р долоо хоног 10/14–10/20', 3],
+        ]);
+        for (const table of tables) {
+            expect(wordOverflows(table)).toEqual([]);
+            for (const cell of weekCells(table)) {
+                const height = table.rowH.slice(cell.row, cell.row + cell.rowSpan).reduce((sum, h) => sum + h, 0);
+                const needed = cell.lines.reduce((sum, line) => sum + line.pt * 1.2 / 72, 0) + 0.1;
+                expect(height, cell.lines[0].text).toBeGreaterThanOrEqual(needed);
+            }
+            expect(table.y + table.rowH.reduce((sum, h) => sum + h, 0)).toBeLessThanOrEqual(BOTTOM + 1e-6);
+        }
+        // «Нийт» мөрийн нэгтгэсэн нүд «7 хоног» баганаас эхэлнэ.
+        expect(slide).toMatch(/Нийт 12\.5 86,600,000₮/);
     });
 
     // Эзэмшигчийн шийдвэр 2026-11-13: «Урьдчилгаа» = ERP-ийн «Нийт төлсөн дүн» (санхүүгийн эрхтэйд, HUB файлаас).
@@ -299,6 +382,8 @@ describe('team-format Wednesday deck (.pptx)', () => {
         expect(pages[0]).toContain('Орон сууц · 2026.10.01 – 2026.10.20 · 14 гэрээ');
         expect(pages[0]).not.toMatch(/Нийт \d/);
         expect(pages[1]).toMatch(/Нийт 810\.18 4,374,972,000₮ 1,312,491,600₮/);
+        // Хуудас бүр «7 хоног» нүдээ давтана.
+        for (const page of pages) expect(page).toContain('1-р долоо хоног 10/01–10/06');
         expect(notes[text.indexOf(pages[1])]).toContain('Дулаан зогсоол: Энэ сард гэрээ бүртгэгдээгүй.');
     });
 
@@ -615,13 +700,13 @@ describe('team-format Wednesday deck (.pptx)', () => {
     it('explains a cash «+» by the blocks and months without a cash actual, not by undated contracts', async () => {
         // Fixture: 10-р сард Б2, зогсоолд гараар мөнгөн урсгал, Б1 хоосон; 1–9 сард мөнгөн урсгал огт алга.
         const { notes, text } = await render(teamInput({ plan: plan({ undated: true }) }));
-        const total = notes[text.findIndex(slide => slide.includes('10-Р САРЫН БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ, ГҮЙЦЭТГЭЛ'))];
+        const total = notes[text.findIndex(slide => slide.includes('10-Р САРЫН ГЭРЭЭНИЙ НИЙТ ТӨЛӨВЛӨГӨӨ'))];
         expect(total).toContain('Мөнгөн урсгал доод хязгаар: гүйцэтгэл оруулаагүй, системд ч дүнгүй блок — Б1 блок.');
         // Гэрээний гүйцэтгэл гараар (доод хязгааргүй) — мөнгөн урсгалын «+»-ийг огноогүй гэрээнд тохохгүй.
         expect(total).not.toContain('огноогүй 2 гэрээ байна');
         expect(total).not.toContain('дүн нь тодорхойгүй гэрээ');
-        // Б2 гараар оруулсан — блокийн мөрөнд мөнгөн урсгалын «+» тайлбар байхгүй.
-        const b2 = total.slice(total.indexOf('Б2 блок:'), total.indexOf('Зогсоол:'));
+        // Б2 гараар оруулсан — блокийн слайдын тэмдэглэлд мөнгөн урсгалын «+» тайлбар байхгүй.
+        const b2 = notes[text.findIndex(slide => slide.includes('Б2 БЛОК 10-р сарын төлөвлөгөө, гүйцэтгэл'))];
         expect(b2).toContain('Мөнгөн урсгалын гүйцэтгэл: удирдлагын гараар оруулсан дүн.');
         expect(b2).not.toContain('Мөнгөн урсгал доод хязгаар');
         const year = notes[text.findIndex(slide => slide.includes('ОНЫ БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ, ГҮЙЦЭТГЭЛ'))];
@@ -645,11 +730,12 @@ describe('team-format Wednesday deck (.pptx)', () => {
         expect(report.cash).toMatchObject({ source: 'hub_paid', availability: 'full' });
         const { notes, text } = await render(teamInput({ plan: report }));
         const noteOf = (title: string) => notes[text.findIndex(slide => slide.includes(title))];
-        const month = noteOf('10-Р САРЫН БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ, ГҮЙЦЭТГЭЛ');
-        // Нийт хүрээний мөр ба Б1 блокийн мөр хоёулаа шалтгааныг нэрлэнэ.
-        expect(month.match(/Мөнгөн урсгал доод хязгаар: огноогүй 1 гэрээний HUB-ийн төлсөн дүн аль сард орохыг мэдэхгүй\./g)).toHaveLength(2);
-        expect(month.slice(month.indexOf('Б1 блок:'), month.indexOf('Б2 блок:'))).toContain('огноогүй 1 гэрээний HUB-ийн төлсөн дүн аль сард орохыг мэдэхгүй.');
-        expect(month).not.toContain('зарим гэрээний төлсөн дүн тодорхойгүй');
+        // Нийт слайд ба Б1 блокийн слайд хоёулаа шалтгааныг нэрлэнэ.
+        for (const title of ['10-Р САРЫН ГЭРЭЭНИЙ НИЙТ ТӨЛӨВЛӨГӨӨ', 'Б1 БЛОК 10-р сарын төлөвлөгөө, гүйцэтгэл']) {
+            const note = noteOf(title);
+            expect(note.match(/Мөнгөн урсгал доод хязгаар: огноогүй 1 гэрээний HUB-ийн төлсөн дүн аль сард орохыг мэдэхгүй\./g), title).toHaveLength(1);
+            expect(note).not.toContain('зарим гэрээний төлсөн дүн тодорхойгүй');
+        }
         expect(noteOf('ОНЫ БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ, ГҮЙЦЭТГЭЛ')).toContain('Мөнгөн урсгалын «1–10 сар», «он» доод хязгаар — огноогүй 2 гэрээний HUB-ийн төлсөн дүн аль сард орохыг мэдэхгүй.');
     });
 
@@ -665,16 +751,16 @@ describe('team-format Wednesday deck (.pptx)', () => {
             blocks: { b1: cash(row.blocks.b1, { actual: null, lowerBound: true, source: 'auto' }), b2: cash(row.blocks.b2, { actual: 50_000_000, lowerBound: true, source: 'auto' }), parking: cash(row.blocks.parking, { actual: 0, lowerBound: false, source: 'manual' }) },
         };
         const { notes, text } = await render(teamInput({ plan: { ...report, months, cash: { ...report.cash!, availability: 'partial' } } }));
-        expect(notes[text.findIndex(slide => slide.includes('10-Р САРЫН БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ, ГҮЙЦЭТГЭЛ'))])
+        expect(notes[text.findIndex(slide => slide.includes('10-Р САРЫН ГЭРЭЭНИЙ НИЙТ ТӨЛӨВЛӨГӨӨ'))])
             .toContain('Мөнгөн урсгал доод хязгаар: гүйцэтгэл оруулаагүй, системд ч дүнгүй блок — Б1 блок; зарим гэрээний төлсөн дүн тодорхойгүй. Мөнгө ороогүй блокт /admin/sales-targets-д 0 гэж оруулна.');
     });
 
-    it('keeps the cash «+» note with the month table even when the stretch plan has no cash part', async () => {
+    it('keeps the cash «+» note on the total slide even when the stretch plan has no cash part', async () => {
         const report = plan();
         const months = [...report.months];
         months[9] = { ...months[9], stretch: { ...months[9].stretch, cashflow: null } };
         const { notes, text } = await render(teamInput({ plan: { ...report, months } }));
-        expect(notes[text.findIndex(slide => slide.includes('10-Р САРЫН БОРЛУУЛАЛТЫН ТӨЛӨВЛӨГӨӨ, ГҮЙЦЭТГЭЛ'))]).toContain('Мөнгөн урсгал доод хязгаар');
+        expect(notes[text.findIndex(slide => slide.includes('10-Р САРЫН ГЭРЭЭНИЙ НИЙТ ТӨЛӨВЛӨГӨӨ'))]).toContain('Мөнгөн урсгал доод хязгаар');
     });
 
     it('lists no missing cash months while the report covers none (plan year not started)', async () => {

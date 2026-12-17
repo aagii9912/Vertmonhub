@@ -232,19 +232,39 @@ function tableRowHeight(cells: Cell[], colW: number[], fontSize: number, margin:
     return lines * lineHeight(fontSize) + margin[0] + margin[2];
 }
 
+/** Хүснэгтийн эхний нэгтгэсэн багана: мөр бүрийн бүлгийн түлхүүр ба бүлгийн нүд (`span` = тухайн хэсэгт дараалсан мөрийн тоо). */
+export interface RowGroups { keys: string[]; cell: (key: string, span: number) => Cell }
+
+/**
+ * Дараалсан ижил бүлгийн мөрүүдийн эхнийхийн өмнө бүлгийн нүдийг (rowspan = мөрийн тоо) нэмнэ — бусад мөр нь тэр
+ * баганагүй (нэгтгэсэн нүд эзэлнэ). Хуудаслахад хэсэг бүрээр дуудна: хуудас дамнасан бүлэг хуудас бүр дээр дахин гарна.
+ */
+export function groupRows(rows: Cell[][], keys: string[], cell: RowGroups['cell']): Cell[][] {
+    return rows.map((row, index) => {
+        if (index > 0 && keys[index - 1] === keys[index]) return row;
+        let span = 1;
+        while (index + span < rows.length && keys[index + span] === keys[index]) span++;
+        const lead = cell(keys[index], span);
+        return [{ ...lead, options: { ...lead.options, rowspan: span } }, ...row];
+    });
+}
+
 /**
  * Хүснэгтийг шаардлагатай бол хэд хэдэн слайдад хуваана (гарчигт «1/2»). `perSlide` = нэг слайдын дээд
  * мөр; `fitHeight` бол мөр бүрийн ороолтын өндрөөр (урт нэр 2 мөр) хүснэгт хөлийн мөрөнд хүрэхгүйгээр хуваана.
+ * `group` бол мөрүүд эхний баганагүй ирнэ: бүлгийн нэгтгэсэн нүдийг хуудас бүрт `groupRows`-оор нэмнэ (`head`, `footer`,
+ * `colW` тэр баганыг агуулна).
  */
 export function tableSlides(pres: PptxGenJS, opts: {
     kicker: string; title: string; subtitle?: string; head: Cell[]; rows: Cell[][]; footer?: Cell[];
-    colW: number[]; perSlide: number; fontSize?: number; notes?: string[]; fitHeight?: boolean;
+    colW: number[]; perSlide: number; fontSize?: number; notes?: string[]; fitHeight?: boolean; group?: RowGroups;
 }) {
     const y = opts.subtitle ? TOP : TOP - 0.2;
     const fontSize = opts.fontSize ?? 11;
+    const bodyColW = opts.group ? opts.colW.slice(1) : opts.colW;
     const pagesOf = (): Cell[][][] => {
         if (!opts.fitHeight) return Array.from({ length: Math.max(1, Math.ceil(opts.rows.length / opts.perSlide)) }, (_, page) => opts.rows.slice(page * opts.perSlide, (page + 1) * opts.perSlide));
-        const height = (cells: Cell[]) => tableRowHeight(cells, opts.colW, fontSize);
+        const height = (cells: Cell[]) => tableRowHeight(cells, cells === opts.head || cells === opts.footer ? opts.colW : bodyColW, fontSize);
         const room = BOTTOM - y - height(opts.head);
         const pages: Cell[][][] = [[]];
         let used = 0;
@@ -259,10 +279,13 @@ export function tableSlides(pres: PptxGenJS, opts: {
         return pages;
     };
     const pages = pagesOf();
+    let start = 0;
     pages.forEach((rows, page) => {
         const slide = content(pres, opts.kicker, pages.length > 1 ? `${opts.title} (${page + 1}/${pages.length})` : opts.title, opts.subtitle);
         const last = page === pages.length - 1;
-        slide.addTable([opts.head, ...rows, ...(last && opts.footer ? [opts.footer] : [])], {
+        const body = opts.group ? groupRows(rows, opts.group.keys.slice(start, start + rows.length), opts.group.cell) : rows;
+        start += rows.length;
+        slide.addTable([opts.head, ...body, ...(last && opts.footer ? [opts.footer] : [])], {
             x: M, y, w: CW, colW: opts.colW, fontFace: FONT, fontSize,
             border: { type: 'solid', pt: 0.5, color: C.line }, valign: 'middle', margin: [...TABLE_MARGIN], autoPage: false,
         });

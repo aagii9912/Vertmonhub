@@ -10,7 +10,7 @@ const decode = (text: string) => text.replace(/&lt;/g, '<').replace(/&gt;/g, '>'
 const attr = (attrs: string, name: string) => attrs.match(new RegExp(`\\b${name}="([^"]*)"`))?.[1];
 
 export interface CellLine { text: string; pt: number; bold: boolean }
-export interface CellLayout { row: number; col: number; width: number; usable: number; lines: CellLine[] }
+export interface CellLayout { row: number; col: number; rowSpan: number; width: number; usable: number; lines: CellLine[] }
 export interface TableLayout { y: number; colW: number[]; rowH: number[]; cells: CellLayout[] }
 
 /** Слайдын бүх хүснэгт (инчээр). Нэгтгэсэн нүдний орлуулагч (`hMerge`/`vMerge`) алгасна (өргөн нь `gridSpan`-д). */
@@ -36,7 +36,7 @@ export function slideTables(xml: string): TableLayout[] {
                         lines.push({ text: runs.map(run => decode(run[2])).join(''), pt: Number(attr(runs[0][1], 'sz') ?? 1800) / 100, bold: attr(runs[0][1], 'b') === '1' });
                     }
                 }
-                if (!merged) cells.push({ row, col, width, usable: width - margin, lines });
+                if (!merged) cells.push({ row, col, rowSpan: Number(attr(attrs, 'rowSpan') ?? 1), width, usable: width - margin, lines });
                 // `gridSpan`-ийн араас `hMerge` орлуулагч нүднүүд ирдэг тул нүд бүр нэг багана эзэлнэ.
                 col += 1;
             }
