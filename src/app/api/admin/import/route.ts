@@ -10,6 +10,7 @@ import { fetchAllRows } from '@/lib/utils/pagination';
 import { normalizePhone } from '@/lib/utils/phone';
 import { soleShopProjectId } from '@/lib/projects/shop-project';
 import { loadTransferredContractIds } from '@/lib/services/ContractService';
+import { contractUnitName, contractUnitNumber, type ContractUnitSource } from '@/lib/contracts/list-format';
 import {
     ImportRow,
     mapPropertyRow,
@@ -323,8 +324,9 @@ async function loadImportRecords(
     table: string,
     key: string,
     shopId: string,
+    extraColumns: readonly string[] = [],
 ): Promise<Map<string, ExistingImportRecord[]>> {
-    const records = await fetchAllRows((from, to) => supabase.from(table).select(`id, ${key}, project_id`)
+    const records = await fetchAllRows((from, to) => supabase.from(table).select(['id', key, 'project_id', ...extraColumns].join(', '))
         .eq('shop_id', shopId).is('deleted_at', null).order('id').range(from, to)) as unknown as ExistingImportRecord[];
     const byKey = new Map<string, ExistingImportRecord[]>();
     for (const record of records) {
@@ -958,6 +960,23 @@ async function importLeads(
 //     гэрээний дугаараар давхардал шалгаж, дахин импортод update
 // ============================================
 
+/** Гэрээний дугаар энд бичлэгийн түлхүүр: нэг дугаартай хэд хэдэн байрыг (зогсоол + агуулах) зөвхөн HUB импорт бүртгэнэ. */
+const MULTI_UNIT_CONTRACT = 'Нэг гэрээний дугаартай хэд хэдэн байрыг «Гэрээ» → «Excel импорт»-оор оруулна';
+const CONTRACT_UNIT_FIELDS = ['product_type', 'unit_label', 'block_name', 'unit_number', 'legacy_unit_number'] as const;
+
+/**
+ * Бүртгэлийн байртай (`unit_label`) гэрээг файлын мөр өөр байраар дарж бичихгүй: ижил дугаартай өөр байр байж болно.
+ * Байр нь таарахгүй бол гэрээний байрны нэрийг, таарвал (эсвэл бүртгэлийн байргүй гэрээ бол) null буцаана.
+ */
+function otherUnitOfContract(record: ExistingImportRecord, unitName: string | null): string | null {
+    const contract = record as ExistingImportRecord & ContractUnitSource;
+    if (!contract.unit_label || !unitName) return null;
+    const key = (value: string | null | undefined) => (value ?? '').toLowerCase().replace(/\s+/g, '');
+    const code = contract.unit_label.split(',')[0].trim();
+    const known = [code, code.replace(/\s*\([^)]*\)\s*$/, ''), contractUnitName(contract), contractUnitNumber({ ...contract, unit_label: code }), contract.unit_number];
+    return known.some(value => value && key(value) === key(unitName)) ? null : contractUnitName(contract);
+}
+
 const CONTRACT_HOLDER_FIELDS = ['customer_name', 'customer_first_name', 'customer_last_name', 'customer_registration', 'customer_phone', 'customer_mobile'];
 
 async function importContracts(
@@ -980,7 +999,7 @@ async function importContracts(
     const seen = new Set<string>();
 
     const [existingByNumber, hasNotes] = await Promise.all([
-        loadImportRecords(supabase, 'property_contracts', 'contract_number', ctx.shopId),
+        loadImportRecords(supabase, 'property_contracts', 'contract_number', ctx.shopId, CONTRACT_UNIT_FIELDS),
         columnExists(supabase, 'property_contracts', 'notes'),
     ]);
 
@@ -990,13 +1009,22 @@ async function importContracts(
         if (!data) continue;
 
         if (seen.has(data.contract_number)) {
-            errors.push(`Мөр ${i + 2}: Гэрээний дугаар "${data.contract_number}" файл дотор давхардсан`);
+            errors.push(`Мөр ${i + 2}: Гэрээний дугаар "${data.contract_number}" файл дотор давхардсан. ${MULTI_UNIT_CONTRACT}`);
             continue;
         }
         seen.add(data.contract_number);
 
         const existing = existingByNumber.get(data.contract_number) || [];
+        if (existing.length > 1) {
+            errors.push(`Мөр ${i + 2}: "${data.contract_number}" дугаартай ${existing.length} гэрээ бүртгэлтэй тул аль нь болохыг дугаараар ялгах боломжгүй. ${MULTI_UNIT_CONTRACT}`);
+            continue;
+        }
         const match = matchImportRecord(existing, ctx.projectId);
+        const otherUnit = match.record ? otherUnitOfContract(match.record, data.unit_number) : null;
+        if (otherUnit) {
+            errors.push(`Мөр ${i + 2}: "${data.contract_number}" дугаар өөр байранд (${otherUnit}) бүртгэлтэй — дарж бичсэнгүй. ${MULTI_UNIT_CONTRACT}`);
+            continue;
+        }
         if (match.error) { errors.push(`Мөр ${i + 2}: "${data.contract_number}": ${match.error}`); continue; }
         if (match.record) {
             // Existing receipts and imported advance snapshots are never rewritten by a spreadsheet.

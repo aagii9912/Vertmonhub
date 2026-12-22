@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     CONTRACT_LIST_COLUMNS, CONTRACT_LIST_MONEY_FORMAT, CONTRACT_LIST_NUMFMT, HUB_STATUS_LABEL, HUB_TYPE_LABEL,
-    contractListNames, contractListPricePerSqm, contractListRow, contractUnitNumber, customerShortName, dbFloor, hubContractStatus,
+    contractListNames, contractListPricePerSqm, contractListRow, contractRefLabel, contractUnitName, contractUnitNumber, customerShortName, dbFloor, hubContractStatus,
     hubFloor, hubProductType, isDerivedPricePerSqm,
 } from '../list-format';
 
@@ -16,6 +16,17 @@ describe('HUB гэрээний жагсаалтын толь', () => {
         expect(CONTRACT_LIST_NUMFMT[CONTRACT_LIST_COLUMNS.indexOf('Гэрээлсэн талбай')]).toBe('#,##0.00');
         expect(CONTRACT_LIST_NUMFMT[CONTRACT_LIST_COLUMNS.indexOf('Захиалга өгсөн огноо')]).toBe('yyyy-mm-dd');
         expect(CONTRACT_LIST_NUMFMT[CONTRACT_LIST_COLUMNS.indexOf('Тоот')]).toBeUndefined();
+    });
+
+    it('нэг дугаартай хэд хэдэн байрыг төрөл, кодоор нь ялгана', () => {
+        const parking = { contract_number: ' EL-P-1/27 ', product_type: 'parking', unit_label: 'Б1-42 (01), 1-р давхар' };
+        expect(contractRefLabel(parking)).toBe('EL-P-1/27 · Зогсоол Б1-42 (01)');
+        expect(contractRefLabel({ ...parking, product_type: 'industry' })).toBe('EL-P-1/27 · Агуулах Б1-42 (01)');
+        expect(contractRefLabel({ contract_number: 'EL-1', product_type: 'residential', unit_label: 'Б1-35' })).toBe('EL-1 · Б1-35');
+        // Бүртгэлийн байргүй гэрээ: блок-тоот; юу ч мэдэгдэхгүй бол null (таахгүй).
+        expect(contractUnitName({ block_name: 'Б1', unit_number: '53' })).toBe('Б1-53');
+        expect(contractRefLabel({ contract_number: 'EL-1' })).toBe('EL-1');
+        expect(contractRefLabel({ contract_number: ' ' })).toBeNull();
     });
 
     it('«Төрөл» хоёр чиглэлд: тэргүүлэх зай, том жижиг үсэг хамаагүй', () => {

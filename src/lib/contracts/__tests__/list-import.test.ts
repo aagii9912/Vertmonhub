@@ -504,20 +504,120 @@ describe('planContractListImport', () => {
         expect(JSON.stringify(result.summary)).not.toContain('Тэмүүлэн');
     });
 
-    it('blocks a contract number the import would write when another contract (even cancelled) or another file row has it', () => {
-        const other = contract(2, { unit_label: 'Б1-110', legacy_unit_number: '110', contract_status: 'cancelled', contract_number: 'EL-1' });
-        const taken = plan({ rows: [hub({ contractNumber: 'EL-1' })], contracts: [contract(1), other] });
-        expect(taken.blocking).toEqual([{ code: 'duplicate_contract_number', label: 'Б1-16', row: 2, contractId: id(1),
-            message: 'Мөр 2: гэрээний дугаар «EL-1» давхардсан (гэрээ Б1-110). Нэг дугаар хоёр гэрээнд бүртгэгдэхгүй — ERP-д дугаарыг засаад файлаа дахин татах, эсвэл файлын энэ мөрийн «Гэрээний дугаар» нүдийг хоосолж оруулна уу' }]);
+    describe('one contract number on several units', () => {
+        const NUMBER = 'EL-P-1/27';
+        /** Нэг гэрээгээр зарсан зогсоол + агуулах (ERP хоёуланд нь нэг дугаар өгдөг). */
+        const parking = (overrides: Partial<HubRow> = {}) => hub({ row: 2, productType: 'parking', unitNumber: '10', floor: '01', model: 'P', area: 12.5,
+            pricePerSqm: 67400000, total: 67400000, prepaymentDue: 67400000, contractNumber: NUMBER, ...overrides });
+        const storage = (overrides: Partial<HubRow> = {}) => hub({ row: 3, productType: 'industry', unitNumber: '46', floor: '01', model: 'H-1', area: 4.4,
+            pricePerSqm: 2857142.86, total: 12600000, prepaymentDue: 3780000, contractNumber: NUMBER, ...overrides });
+        const FIX = 'эсвэл файлын энэ мөрийн «Гэрээний дугаар» нүдийг хоосолж оруулна уу';
+        const numbers = (contracts: ContractListContract[]) => Object.fromEntries(contracts.map(row => [`${row.product_type}|${row.unit_label}`, row.contract_number]));
 
-        const twice = plan({ rows: [hub({ contractNumber: 'EL-7' }), hub({ row: 3, block: 'Б2', unitNumber: '231', floor: '22', model: 'A', contractNumber: ' EL-7 ' })],
-            contracts: [contract(1)] });
-        expect(twice.blocking).toEqual([{ code: 'duplicate_contract_number', label: 'Б2-231', row: 3,
-            message: 'Мөр 3: гэрээний дугаар «EL-7» давхардсан (мөр 2, Б1-16). Нэг дугаар хоёр гэрээнд бүртгэгдэхгүй — ERP-д дугаарыг засаад файлаа дахин татах, эсвэл файлын энэ мөрийн «Гэрээний дугаар» нүдийг хоосолж оруулна уу' }]);
+        it('accepts the number on two units of the same buyer and says so', () => {
+            const result = plan({ rows: [parking(), storage()] });
+            expect(result.blocking).toEqual([]);
+            expect(inserts(result.ops).map(op => [op.label, op.fields.contract_number])).toEqual([['Агуулах Б1-46 (H-1)', NUMBER], ['Зогсоол Б1-10 (01)', NUMBER]]);
+            expect(result.info).toEqual([{ code: 'shared_contract_number', label: 'Агуулах Б1-46 (H-1), Зогсоол Б1-10 (01)', row: 3,
+                message: `Гэрээний дугаар «${NUMBER}» 2 байранд — нэг захиалагчийн нэг гэрээ гэж бүртгэнэ` }]);
+            // Нэрийн зай, том/жижиг үсэг хамаагүй; гурав дахь байр ч орно.
+            const three = plan({ rows: [parking(), storage({ firstName: 'ТЭМҮҮЛЭН ', lastName: ' болд' }), hub({ row: 4, contractNumber: NUMBER })] });
+            expect(three.blocking).toEqual([]);
+            expect(three.info).toHaveLength(1);
+            expect(three.info[0].message).toContain('3 байранд');
+        });
 
-        // Гэрээ өөрийн дугаартай (бичихгүй) эсвэл тулгагдсан гэрээ өөрөө тэр дугаартай бол хаахгүй.
-        expect(plan({ rows: [hub({ contractNumber: 'EL-1' })], contracts: [contract(1, { contract_number: 'EL-1' })] }).blocking).toEqual([]);
-        expect(plan({ rows: [hub({ contractNumber: 'EL-1' })], contracts: [contract(1, { contract_number: 'OLD' }), other] }).blocking).toEqual([]);
+        it('re-imports the pair with zero changes', () => {
+            const rows = [parking(), storage()];
+            const saved = applyOps([], plan({ rows }).ops);
+            const again = plan({ rows, contracts: saved });
+            expect(again).toMatchObject({ ops: [], blocking: [], info: [], counts: { unchanged: 2, insert: 0, update: 0 } });
+        });
+
+        it('fills the number on contracts stored earlier without one, together or one at a time', () => {
+            const rows = [parking(), storage()];
+            const empty = applyOps([], plan({ rows: rows.map(row => ({ ...row, contractNumber: null })) }).ops);
+            expect(Object.values(numbers(empty))).toEqual([null, null]);
+
+            const filled = plan({ rows, contracts: empty });
+            expect(filled.blocking).toEqual([]);
+            expect(filled.ops).toMatchObject([{ op: 'update', set: { contract_number: NUMBER }, expect: { contract_number: null }, review: false },
+                { op: 'update', set: { contract_number: NUMBER }, review: false }]);
+            const saved = applyOps(empty, filled.ops);
+            expect(numbers(saved)).toEqual({ 'parking|Б1-10 (01)': NUMBER, 'industry|Б1-46 (H-1)': NUMBER });
+            expect(plan({ rows, contracts: saved }).ops).toEqual([]);
+
+            // Нэг нь аль хэдийн дугаартай: үлдсэнийг нь л бөглөнө — файлд хоёулаа байсан ч, зөвхөн дутуу нь байсан ч.
+            const half = saved.map(row => (row.product_type === 'industry' ? { ...row, contract_number: null } : row));
+            for (const file of [rows, [rows[1]]]) {
+                const rest = plan({ rows: file, contracts: half });
+                expect(rest.blocking).toEqual([]);
+                expect(rest.ops).toMatchObject([{ op: 'update', label: 'Агуулах Б1-46 (H-1)', set: { contract_number: NUMBER } }]);
+                expect(rest.info.map(item => item.code)).toEqual(['shared_contract_number']);
+            }
+        });
+
+        it('blocks different buyers, naming the other unit — in the file, in a contract the file does not mention, even a cancelled one', () => {
+            const twice = plan({ rows: [parking(), storage({ firstName: 'Сараа', lastName: 'Дорж' })] });
+            expect(twice.blocking).toEqual([{ code: 'duplicate_contract_number', label: 'Агуулах Б1-46 (H-1)', row: 3,
+                message: `Мөр 3: гэрээний дугаар «${NUMBER}» өөр захиалагчийнх (мөр 2, Зогсоол Б1-10 (01)). Нэг дугаар зөвхөн нэг захиалагчийн хэд хэдэн байранд байж болно — аль дугаар буруу болохыг ERP-д шалгаж засаад файлаа дахин татах, ${FIX}` }]);
+            expect(twice.info).toEqual([]);
+
+            const stored = contract(2, { unit_label: 'Б1-110', legacy_unit_number: '110', contract_status: 'cancelled', contract_number: 'EL-1', customer_name: 'Сараа.Дорж' });
+            const taken = plan({ rows: [hub({ contractNumber: 'EL-1' })], contracts: [contract(1), stored] });
+            expect(taken.blocking).toMatchObject([{ code: 'duplicate_contract_number', label: 'Б1-16', row: 2, contractId: id(1) }]);
+            expect(taken.blocking[0].message).toContain('өөр захиалагчийнх (гэрээ Б1-110)');
+            // Ижил захиалагчийнх бол файлд байхгүй байртай ч нэг гэрээ.
+            expect(plan({ rows: [hub({ contractNumber: 'EL-1' })], contracts: [contract(1), { ...stored, customer_name: 'Тэмүүлэн.Болд' }] }).blocking).toEqual([]);
+        });
+
+        it('checks every unit that has the number, not only the first', () => {
+            const third = plan({ rows: [parking(), storage(), hub({ row: 4, contractNumber: NUMBER, firstName: 'Сараа', lastName: 'Дорж' })] });
+            expect(third.blocking).toMatchObject([{ label: 'Б1-16', row: 4 }]);
+            const mixed = [
+                contract(2, { unit_label: 'Б1-110', legacy_unit_number: '110', contract_number: NUMBER }),
+                contract(3, { unit_label: 'Б1-31', legacy_unit_number: '31', contract_number: NUMBER, customer_name: 'Сараа.Дорж' }),
+            ];
+            expect(plan({ rows: [parking()], contracts: mixed }).blocking[0].message).toContain('гэрээ Б1-31');
+        });
+
+        it('compares property.sale rows by buyer, so a namesake with another registration blocks and a misspelt name does not', () => {
+            const namesake = plan({ rows: [parking(), storage()], buyers: new Map([[2, 1], [3, 2]]) });
+            expect(namesake.blocking).toHaveLength(1);
+            expect(namesake.blocking[0].message).toContain('ижил нэртэй ч өөр регистртэй захиалагчийнх (мөр 2, Зогсоол Б1-10 (01))');
+            expect(plan({ rows: [parking(), storage({ lastName: 'Болдд' })], buyers: new Map([[2, 1], [3, 1]]) }).blocking).toEqual([]);
+            // Нэг мөрд нь л регистр байвал нэрээр.
+            expect(plan({ rows: [parking(), storage()], buyers: new Map([[2, 1]]) }).blocking).toEqual([]);
+            expect(plan({ rows: [parking(), storage({ lastName: 'Болдд' })], buyers: new Map([[2, 1]]) }).blocking).toHaveLength(1);
+        });
+
+        it('never guesses a blank buyer and never puts one number on two contracts of the same unit', () => {
+            const blank = plan({ rows: [parking({ firstName: null, lastName: null }), storage({ firstName: null, lastName: null })] });
+            expect(blank.blocking).toHaveLength(1);
+            expect(blank.blocking[0].message).toBe(`Мөр 3: гэрээний дугаар «${NUMBER}» өөр байранд ч байна (мөр 2, Зогсоол Б1-10 (01)), гэхдээ захиалагчийн нэр хоосон тул нэг хүний гэрээ эсэхийг тогтоох боломжгүй — захиалагчийг бөглөөд дахин оруулах, ${FIX}`);
+
+            const sameUnit = plan({ rows: [hub({ contractNumber: 'EL-7' }), hub({ row: 3, contractNumber: 'EL-7', status: 'cancelled', orderDate: '2026-09-01' })] });
+            expect(sameUnit.blocking).toHaveLength(1);
+            expect(sameUnit.blocking[0].message).toContain('энэ байрны өөр гэрээнд бүртгэлтэй (мөр 2, Б1-16)');
+        });
+
+        it('compares paired contracts by the file, so a holder changed in the Hub does not block the rest of the contract', () => {
+            const rows = [parking(), storage()];
+            const saved = applyOps([], plan({ rows }).ops).map(row => (row.product_type === 'parking'
+                ? { ...row, customer_name: 'Сараа.Дорж' } : { ...row, contract_number: null }));
+            const transferredIds = new Set(saved.filter(row => row.product_type === 'parking').map(row => row.id));
+            expect(plan({ rows, contracts: saved, transferredIds }).blocking).toEqual([]);
+            // Файлд тэр байр байхгүй бол Hub-ийн эзэмшигчээр л харьцуулах тул хааж, гарцыг нь хэлнэ.
+            const alone = plan({ rows: [rows[1]], contracts: saved, transferredIds });
+            expect(alone.blocking).toHaveLength(1);
+            expect(alone.blocking[0].message).toContain('Тэр гэрээний эзэмшигч Hub-д солигдсон');
+        });
+
+        it('leaves stored numbers alone: nothing to write, nothing to block', () => {
+            const other = contract(2, { unit_label: 'Б1-110', legacy_unit_number: '110', contract_number: 'EL-1', customer_name: 'Сараа.Дорж' });
+            expect(plan({ rows: [hub({ contractNumber: 'EL-1' })], contracts: [contract(1, { contract_number: 'EL-1' }), other] }).blocking).toEqual([]);
+            expect(plan({ rows: [hub({ contractNumber: 'EL-1' })], contracts: [contract(1, { contract_number: 'OLD' }), other] }).blocking).toEqual([]);
+        });
     });
 
     it('guards the report date and flags files older than the latest import', () => {

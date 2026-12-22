@@ -99,16 +99,41 @@ describe('ERP property.sale экспорт', () => {
         expect(JSON.stringify(result.ops)).not.toMatch(/paid_amount|balance|00000000/);
     });
 
-    it('names both rows and what to do when ERP gives one contract number to two units', async () => {
-        const parsed = await parse([saleRow(storage), saleRow({ ...parking, 'Гэрээний дугаар': 'EL-P-26/27' })]);
-        const { blocking } = plan({ rows: parsed.rows, reportDate: '2026-12-15', fileKind: parsed.kind });
-        expect(blocking).toHaveLength(1);
-        expect(blocking[0]).toMatchObject({ code: 'duplicate_contract_number', label: 'Зогсоол Б1-42 (01)', row: 3 });
-        expect(blocking[0].message).toContain('«EL-P-26/27» давхардсан (мөр 2, Агуулах Б1-15 (01))');
-        expect(blocking[0].message).toContain('«Гэрээний дугаар» нүдийг хоосолж');
-        // Зааврын дагуу хоосолсон файл орно.
-        const fixed = await parse([saleRow(storage), saleRow({ ...parking, 'Гэрээний дугаар': '' })]);
-        expect(plan({ rows: fixed.rows, reportDate: '2026-12-15' })).toMatchObject({ blocking: [], counts: { insert: 2 } });
+    describe('one ERP contract number on two units', () => {
+        const NUMBER = 'EL-P-26/27';
+        const file = async (parkingCells: Record<string, unknown> = {}, storageCells: Record<string, unknown> = {}) => {
+            const parsed = await parse([saleRow({ ...storage, ...storageCells }), saleRow({ ...parking, 'Гэрээний дугаар': NUMBER, ...parkingCells })]);
+            return { parsed, result: plan({ rows: parsed.rows, reportDate: '2026-12-15', fileKind: parsed.kind, buyers: parsed.buyers }) };
+        };
+
+        it('imports both units of the same buyer under the number', async () => {
+            const { result } = await file();
+            expect(result.blocking).toEqual([]);
+            expect(result.ops.map(op => [op.label, op.op === 'insert' && op.fields.contract_number])).toEqual([['Агуулах Б1-15 (01)', NUMBER], ['Зогсоол Б1-42 (01)', NUMBER]]);
+            // Бичлэгийн зөрүү (жижиг үсэг, зай) нэг регистр хэвээр.
+            expect((await file({ 'Үндсэн захиалагч': 'Тэмүүлэн.Болдд тт 00000000' })).result.blocking).toEqual([]);
+        });
+
+        it('blocks a different buyer, a namesake with another registration included', async () => {
+            const other = (await file({ 'Үндсэн захиалагч': 'Сараа.Дорж ТТ11111111' })).result;
+            expect(other.blocking).toMatchObject([{ code: 'duplicate_contract_number', label: 'Зогсоол Б1-42 (01)', row: 3 }]);
+            expect(other.blocking[0].message).toContain(`«${NUMBER}» өөр захиалагчийнх (мөр 2, Агуулах Б1-15 (01))`);
+            const namesake = (await file({ 'Үндсэн захиалагч': 'Тэмүүлэн.Болд ТТ11111111' })).result;
+            expect(namesake.blocking[0].message).toContain('ижил нэртэй ч өөр регистртэй');
+            // Регистргүй мөрийг нэрээр.
+            expect((await file({ 'Үндсэн захиалагч': 'Тэмүүлэн.Болд' })).result.blocking).toEqual([]);
+            // Дугаарыг хоосолсон файл хэвээр орно.
+            expect((await file({ 'Үндсэн захиалагч': 'Сараа.Дорж ТТ11111111', 'Гэрээний дугаар': '' })).result).toMatchObject({ blocking: [], counts: { insert: 2 } });
+        });
+
+        it('keeps the registration out of everything but the comparison', async () => {
+            const { parsed, result } = await file({ 'Үндсэн захиалагч': 'Тэмүүлэн.Болд ТТ11111111' });
+            expect([...parsed.buyers!]).toEqual([[2, 1], [3, 2]]);
+            for (const value of [parsed.rows, parsed.errors, result, result.canonical]) expect(JSON.stringify(value)).not.toMatch(/ТТ|0{8}|1{8}/);
+            // Захиалагчийн дэс дугаар хадгалах мөр, хураангуй, hash-д орохгүй.
+            expect(JSON.stringify([result.rows, result.summary])).not.toContain('buyer');
+            expect(result.canonical).not.toContain('buyer');
+        });
     });
 
     it('explains which columns an older property.sale export lacks instead of guessing them', async () => {

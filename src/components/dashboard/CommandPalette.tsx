@@ -17,6 +17,7 @@ import {
 import { useAuth } from '@/contexts/AuthContext';
 import { useModuleAccess } from '@/hooks/useModuleAccess';
 import { dashboardJson } from '@/lib/api/dashboardFetch';
+import { contractUnitName } from '@/lib/contracts/list-format';
 import { leadDisplayName } from '@/lib/leads/labels';
 import { NAV_SECTIONS, BOTTOM_NAV, SECONDARY_ROUTES, type NavItem } from '@/lib/navigation/nav';
 import { onCommandPaletteOpen, openQuickCreate, type QuickCreateKind } from '@/lib/navigation/commandPalette';
@@ -26,7 +27,7 @@ const MIN_QUERY = 2;
 const RESULT_LIMIT = 5;
 
 interface LeadHit { id: string; customer_name: string | null; customer_phone: string | null }
-interface ContractHit { id: string; contract_number: string | null; customer_name: string | null; unit_label: string | null }
+interface ContractHit { id: string; contract_number: string | null; customer_name: string | null; product_type?: string | null; unit_label: string | null }
 
 function useDebounced(value: string, ms: number): string {
     const [debounced, setDebounced] = React.useState(value);
@@ -148,8 +149,8 @@ export function CommandPalette() {
                         {contractHits.map((contract) => (
                             <CommandItem key={`contract-${contract.id}`} value={`contract ${contract.id} ${contract.contract_number ?? ''} ${contract.customer_name ?? ''} ${contract.unit_label ?? ''} ${term}`} onSelect={() => go(`/dashboard/contracts/${encodeURIComponent(contract.id)}`)}>
                                 <FileText className="mr-2 h-4 w-4" />
-                                <span className="truncate">{contract.contract_number || contract.unit_label || 'Гэрээ'}</span>
-                                <span className="ml-2 truncate text-xs text-muted-foreground">Гэрээ{contract.customer_name ? ` · ${contract.customer_name}` : ''}</span>
+                                <span className="truncate">{contract.contract_number || contractUnitName(contract) || 'Гэрээ'}</span>
+                                <span className="ml-2 truncate text-xs text-muted-foreground">{['Гэрээ', contract.contract_number ? contractUnitName(contract) : null, contract.customer_name].filter(Boolean).join(' · ')}</span>
                             </CommandItem>
                         ))}
                         {loading && (

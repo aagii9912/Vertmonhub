@@ -24,6 +24,8 @@ import { formatMNT } from '@/lib/utils/currency';
 import { ANONYMOUS_LEAD_LABEL, isAnonymousLead, leadDisplayName, normalizeLeadName } from '@/lib/leads/labels';
 import { QuoteAmountSchema, QuoteUnitSchema } from '@/lib/leads/quotes';
 import { viewingSelectionText, type ViewingInterest } from '@/lib/viewings/interests';
+import { contractRefLabel } from '@/lib/contracts/list-format';
+import { CONTRACT_CHOICE_FIELDS, contractChoice, contractOption, sharedContractNumber } from './contract-choice';
 
 type Args = Record<string, any>;
 const db = () => adminClient();
@@ -268,14 +270,19 @@ const PAYMENT_METHODS = ['cash', 'bank', 'bank_transfer', 'barter', 'mortgage'] 
 const RECEIPT_LABELS = { advance: 'Урьдчилгаа', installment: 'Хуваарийн төлбөр', other: 'Бусад төлөлт' };
 
 async function findContract(shopId: string, args: Args) {
-    let q = db().from('property_contracts').select('id, contract_number, customer_name, total_price, paid_amount, balance').eq('shop_id', shopId).is('deleted_at', null);
+    let q = db().from('property_contracts').select(`${CONTRACT_CHOICE_FIELDS}, total_price, paid_amount, balance`).eq('shop_id', shopId).is('deleted_at', null);
     if (args.contract_id) q = q.eq('id', args.contract_id);
     else if (args.contract_number) q = q.ilike('contract_number', `%${args.contract_number}%`);
     else if (args.customer_name) q = q.ilike('customer_name', `%${args.customer_name}%`);
     else return { error: 'contract_id, contract_number эсвэл customer_name шаардлагатай' };
     const { data } = await q.limit(5);
     if (!data || !data.length) return { error: 'Гэрээ олдсонгүй' };
-    if (data.length > 1 && !args.contract_id) return { error: 'Олон гэрээ таарлаа — тодруул (ask_user)', options: data };
+    if (data.length > 1 && !args.contract_id) {
+        return {
+            error: sharedContractNumber(data) ? contractChoice(data).error : 'Олон гэрээ таарлаа — тодруул (ask_user)',
+            options: data.map(row => ({ ...contractOption(row), total_price: row.total_price, paid_amount: row.paid_amount, balance: row.balance })),
+        };
+    }
     return { contract: data[0] };
 }
 
@@ -303,7 +310,8 @@ export async function addContractPayment(shopId: string, args: Args, confirm: bo
     if (!z.string().uuid().safeParse(requestId).success) return { error: 'Төлбөрийн баталгаажуулах мэдээлэл дутуу байна. Урьдчилсан мэдээллийг дахин гаргана уу.' };
     const due = String(args.due_date || ubDateStr()).slice(0, 10);
     const payload = { contract_id: c.contract.id, client_request_id: requestId as string, due_date: due, amount, paid_amount: paid, paid_date: paid > 0 ? (args.paid_date || ubDateStr()) : null, payment_method: paymentMethod, receipt_kind: receiptKind, label: args.label || null, installment_number: args.installment_number || undefined };
-    if (!confirm) return confirmNeeded('add_contract_payment', payload, `Төлбөр бүртгэх: ${c.contract.contract_number || c.contract.customer_name}`, { Гэрээ: c.contract.contract_number || '-', Харилцагч: c.contract.customer_name, 'Төлөх огноо': due, Дүн: formatMNT(amount), Төлсөн: formatMNT(paid), 'Төлсөн огноо': payload.paid_date || '-', 'Төлөлтийн төрөл': receiptKind ? RECEIPT_LABELS[receiptKind] : '-', Хэлбэр: paymentMethod || '-' });
+    const label = contractRefLabel(c.contract);
+    if (!confirm) return confirmNeeded('add_contract_payment', payload, `Төлбөр бүртгэх: ${label || c.contract.customer_name}`, { Гэрээ: label || '-', Харилцагч: c.contract.customer_name, 'Төлөх огноо': due, Дүн: formatMNT(amount), Төлсөн: formatMNT(paid), 'Төлсөн огноо': payload.paid_date || '-', 'Төлөлтийн төрөл': receiptKind ? RECEIPT_LABELS[receiptKind] : '-', Хэлбэр: paymentMethod || '-' });
     const r = await addPayment(db(), shopId, c.contract.id, payload);
     if ('error' in r) return { error: r.error };
     return { success: true, message: `${c.contract.customer_name}-ийн гэрээнд ${formatMNT(amount)} төлбөрийн мөр нэмэгдлээ${paid > 0 ? ` (${formatMNT(paid)} ${payload.payment_method === 'barter' ? 'бартерын төлөлт бүртгэгдлээ' : 'төлсөн, кассад орлого бичигдлээ'})` : ''}.`, paymentId: r.payment.id };

@@ -160,3 +160,23 @@ describe('AI create_contract — stored fields', () => {
         expect(state.inserted[0]).toMatchObject({ sales_channel: stored });
     });
 });
+
+describe('AI create_contract — contract number', () => {
+    it('refuses a number that is already registered, on preview and on confirm, and points to the Excel import', async () => {
+        state.rows.property_contracts.push(contract({ id: 'parking', contract_number: 'EL-P-1/27', product_type: 'parking', unit_label: 'Б1-42 (01)' }));
+        for (const confirm of [false, true]) {
+            const result = await createContract('shop', { ...base, contract_number: ' EL-P-1/27 ' }, confirm);
+            expect(result).toEqual({ error: expect.stringContaining('«EL-P-1/27» дугаар аль хэдийн бүртгэлтэй (Зогсоол Б1-42 (01))') });
+            expect(result).toEqual({ error: expect.stringContaining('«Excel импорт»') });
+        }
+        expect(state.inserted).toEqual([]);
+    });
+
+    it('ignores deleted contracts and other shops, stores the trimmed number and fails closed when the check cannot run', async () => {
+        state.rows.property_contracts.push(contract({ id: 'gone', contract_number: 'EL-9', deleted_at: '2026-10-01' }), contract({ id: 'foreign', contract_number: 'EL-9', shop_id: 'other' }));
+        expect(await createContract('shop', { ...base, contract_number: ' EL-9 ' }, true, 'Батаа')).toMatchObject({ success: true });
+        expect(state.inserted[0]).toMatchObject({ contract_number: 'EL-9' });
+        state.fail = 'property_contracts';
+        expect(await createContract('shop', { ...base, contract_number: 'EL-10' })).toEqual({ error: expect.stringContaining('шалгаж чадсангүй') });
+    });
+});

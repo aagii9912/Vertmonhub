@@ -29,6 +29,10 @@ const [from, to] = args.filter((arg) => /^\d{14}$/.test(arg));
 
 // Энэ хувилбаруудын оруулсны дараах шалгалт (объект бий эсэх). Бусад хувилбарт шалгалтгүй.
 const VERIFY = {
+    '20261222120000': `SELECT EXISTS (SELECT 1 FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid
+            WHERE i.indrelid = 'public.property_contracts'::regclass AND c.relname = 'uq_contracts_shop_number_unit' AND i.indisunique AND i.indisvalid
+            AND i.indnkeyatts = 4 AND pg_get_expr(i.indpred, i.indrelid) LIKE '%deleted_at IS NULL%' AND pg_get_expr(i.indpred, i.indrelid) LIKE '%contract_number IS NOT NULL%')
+        AND to_regclass('public.uq_contracts_shop_number') IS NULL AS ok`,
     '20261215120000': `SELECT to_regclass('public.cash_receipt_reports') IS NOT NULL
         AND (SELECT relrowsecurity FROM pg_class WHERE oid = 'public.cash_receipt_reports'::regclass)
         AND has_table_privilege('service_role', 'public.cash_receipt_reports', 'SELECT')

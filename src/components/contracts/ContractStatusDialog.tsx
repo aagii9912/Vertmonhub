@@ -6,6 +6,7 @@ import { Loader2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/Dialog';
 import { Button } from '@/components/ui/Button';
 import { type ContractRow, useSetContractStatus } from '@/hooks/useContracts';
+import { contractRefLabel } from '@/lib/contracts/list-format';
 
 export type ContractStatusChange = 'cancel' | 'restore';
 
@@ -67,7 +68,7 @@ export function ContractStatusDialog({ contract, change, open, onOpenChange }: {
 }) {
     const mutation = useSetContractStatus(contract.id);
     const copy = COPY[change];
-    const label = contract.contract_number || contract.unit_label || contract.customer_name || 'Гэрээ';
+    const label = contractRefLabel(contract) || contract.customer_name || 'Гэрээ';
     const close = (next: boolean) => {
         if (mutation.isPending) return;
         if (!next) mutation.reset();

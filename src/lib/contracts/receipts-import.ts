@@ -20,7 +20,9 @@
  * жинхэнэ хоёр тусдаа төлбөрөөс ялгах багана файлд алга тул хэзээ ч өөрөө хасахгүй.
  *
  * Тулгалтын дараалал:
- *  1. «Гүйлгээний утга» доторх гэрээний дугаар (641-EL-A-25/12 = 641 el a 25／12; урт дугаар богинохоо агуулбал урт нь);
+ *  1. «Гүйлгээний утга» доторх гэрээний дугаар (641-EL-A-25/12 = 641 el a 25／12; урт дугаар богинохоо агуулбал урт нь).
+ *     Нэг дугаар нэг захиалагчийн хэд хэдэн байранд (зогсоол + агуулах) байвал дугаараас гадуурх тоотоор нарийсгаж шалгуулна,
+ *     тоот алга бол хэрэглэгч сонгоно;
  *  2. регистр — «Харилцагчийн регистр» багана эсвэл утган дахь РД (ДЮ83082410); хэд хэд бол утган дахь тоотоор нарийсгана;
  *  3. өмнөх файлд ижил РД-тэй мөрийг хэрэглэгч (эсвэл систем) холбосон ганц гэрээ;
  *  4. утган дахь тоот (1–4 оронтой, 0-ээр эхлээгүй) + «Харилцагч»-ийн нэр гэрээний нэртэй таарвал;
@@ -30,7 +32,7 @@
 import { toDateStr } from '@/lib/admin/import/mappers';
 import { roundMoney } from '@/lib/erp/product-contracts';
 import { buyerRegistrationKey } from '@/lib/customers/buyers';
-import { contractUnitNumber } from '@/lib/contracts/list-format';
+import { contractRefLabel, contractUnitNumber } from '@/lib/contracts/list-format';
 import { canonicalJson } from '@/lib/contracts/list-import';
 import { shiftDay, type CashMatch, type CashRange, type CashReportRow } from '@/lib/finance/cash-report';
 
@@ -297,6 +299,8 @@ export interface ReceiptMatcher {
     byRegistration(registration: string | null): string[];
     /** «Тоот»-оор (`contractUnitNumber`) таарсан гэрээ. */
     byUnit(unit: string): string[];
+    /** Утган дахь тоотууд, гэрээний дугаарынхаа цифрийг оролцуулахгүй («EL-P-26/42»-ын 42 нь тоот биш). */
+    unitsBesideNumber(description: string | null, contractId: string): string[];
 }
 
 export function buildReceiptMatcher(contracts: readonly ReceiptContract[]): ReceiptMatcher {
@@ -328,6 +332,11 @@ export function buildReceiptMatcher(contracts: readonly ReceiptContract[]): Rece
         },
         byUnit(unit) {
             return byUnit.get(unit) ?? [];
+        },
+        unitsBesideNumber(description, contractId) {
+            const pattern = patterns.find(item => item.id === contractId);
+            const text = normalizeReceiptText(description ?? '');
+            return unitTokensInText(pattern ? text.replace(new RegExp(pattern.regex.source, 'gu'), ' ') : text);
         },
     };
 }
@@ -379,10 +388,10 @@ export interface ReceiptPlan {
     canonical: string;
 }
 
-export const receiptContractLabel = (contract: Pick<ReceiptContract, 'contract_number' | 'unit_label' | 'customer_name'>) => {
-    const unit = contract.unit_label?.split(',')[0].trim() || null;
-    return [contract.contract_number, unit, contract.customer_name].filter(Boolean).join(' · ') || '—';
-};
+/** Төрөлтэй байраар: нэг дугаартай зогсоол Б1-15, агуулах Б1-15 шошгоороо ялгарна. */
+export const receiptContractLabel = (contract: Pick<ReceiptContract, 'contract_number' | 'unit_label' | 'customer_name' | 'product_type'>) =>
+    [contractRefLabel({ contract_number: contract.contract_number, unit_label: contract.unit_label, product_type: contract.product_type }), contract.customer_name]
+        .filter(Boolean).join(' · ') || '—';
 
 const isLive = (contract: ReceiptContract) => contract.contract_status !== 'cancelled';
 const money = (value: number) => value.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -440,11 +449,20 @@ export function planReceiptImport(input: {
         };
         let contractId: string | null = null;
         let match: CashMatch | null = null;
+        let numberNote: string | null = null;
         let candidates: string[] = [];
 
         const byNumber = preferLive(matcher.byNumber(row.description));
+        const numbers = new Set(byNumber.map(id => byId.get(id)!.contract_number?.trim()));
         if (byNumber.length === 1) { contractId = byNumber[0]; match = 'number'; }
-        else if (byNumber.length > 1) { candidates = byNumber; plan.message = `Утгад ${byNumber.length} гэрээний дугаар таарсан`; }
+        else if (byNumber.length > 1 && numbers.size === 1) {
+            // Нэг гэрээ, хэд хэдэн байр: тоотоор нэг болсон ч тоо нь өдөр, сар байж болох тул «тоотоор» гэж шалгуулна.
+            const [number] = numbers;
+            const unitIds = new Set(matcher.unitsBesideNumber(row.description, byNumber[0]).flatMap(unit => matcher.byUnit(unit)));
+            const narrowed = byNumber.filter(id => unitIds.has(id));
+            if (narrowed.length === 1) { contractId = narrowed[0]; match = 'unit'; numberNote = `«${number}» дугаартай ${byNumber.length} байраас тоотоор сонгосон — шалгана уу`; }
+            else { candidates = byNumber; plan.message = `«${number}» дугаартай ${byNumber.length} байр байна — аль байрных болохыг сонгоно уу`; }
+        } else if (byNumber.length > 1) { candidates = byNumber; plan.message = `Утгад ${numbers.size} гэрээний дугаар таарсан`; }
         if (!contractId && !candidates.length) {
             const byRegistration = narrowByUnit(preferLive(registrations.flatMap(key => matcher.byRegistration(key))));
             if (byRegistration.length === 1) { contractId = byRegistration[0]; match = 'registration'; }
@@ -490,7 +508,7 @@ export function planReceiptImport(input: {
             plan.contractId = contractId;
             plan.contractLabel = receiptContractLabel(contract);
             plan.message = null;
-            if (!isLive(contract)) plan.warning = 'Цуцлагдсан гэрээ';
+            plan.warning = [!isLive(contract) ? 'Цуцлагдсан гэрээ' : null, match === 'unit' ? numberNote : null].filter(Boolean).join(' · ') || null;
         } else {
             plan.candidates = candidates.slice(0, 8).map(option);
             plan.message ??= registrations.length || units.length ? 'Дугаар, регистр, тоотоор гэрээ олдсонгүй' : 'Утгад гэрээний дугаар, регистр, тоот алга';

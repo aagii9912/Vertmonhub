@@ -249,6 +249,32 @@ describe('төлөвлөгөө', () => {
         expect(plan.review).toBe(3);
     });
 
+    it('нэг дугаартай хэд хэдэн байр: тоотоор нарийсгаж шалгуулна, тоотгүй бол таахгүй — байраар нь сонгуулна', () => {
+        const NUMBER = '700-EL-P-26/42';
+        const parking = contract(7, { contract_number: NUMBER, product_type: 'parking', unit_label: 'Б1-42 (01)', unit_number: '42', customer_name: 'Тест Нэг' });
+        const storage = contract(8, { contract_number: NUMBER, product_type: 'industry', unit_label: 'Б1-15 (01)', unit_number: '15', customer_name: 'Тест Нэг' });
+        const plan = planReceiptImport({
+            period: PERIOD, contracts: [parking, storage, C1],
+            rows: [
+                row({ row: 1, description: `${NUMBER} төлбөр` }), // дугаарын «42» тоот биш
+                row({ row: 2, description: `${NUMBER} 15 тоот төлбөр` }),
+                row({ row: 3, description: `${NUMBER} 42 ба 15 тоот` }),
+                row({ row: 4, description: `${NUMBER}, 641-EL-A-25/12 төлбөр` }),
+            ],
+        });
+        expect(plan.rows.map(item => [item.status, item.match, item.contractId])).toEqual([
+            ['unmatched', null, null], ['matched', 'unit', storage.id], ['unmatched', null, null], ['unmatched', null, null],
+        ]);
+        expect(plan.rows[0]).toMatchObject({ message: `«${NUMBER}» дугаартай 2 байр байна — аль байрных болохыг сонгоно уу`, candidates: [{ id: parking.id }, { id: storage.id }] });
+        expect(plan.rows[1].warning).toBe(`«${NUMBER}» дугаартай 2 байраас тоотоор сонгосон — шалгана уу`);
+        // Хоёр өөр гэрээ: байр биш, дугаарын тоог хэлнэ.
+        expect(plan.rows[3].message).toBe('Утгад 2 гэрээний дугаар таарсан');
+        expect(plan.review).toBe(4);
+        expect(plan.contracts.map(option => option.label)).toEqual([
+            '641-EL-A-25/12 · Б1-1 · Харилцагч 1', `${NUMBER} · Агуулах Б1-15 (01) · Тест Нэг`, `${NUMBER} · Зогсоол Б1-42 (01) · Тест Нэг`,
+        ]);
+    });
+
     it('гараар сонголт автомат тулгалтыг дарна; «Гэрээгүй» (null) мөрийг гэрээгүй болгоно; олдохгүй гэрээ', () => {
         const plan = planReceiptImport({
             period: PERIOD, contracts: [C1, C2],

@@ -27,8 +27,12 @@
  * дараа нь шинэ ↔ шинэ); цуцалсан мөр ↔ цуцалсан гэрээ огноогоор; цуцалсан мөртэй ижил огноотой амьд гэрээ
  * цуцлагдана (шалгах; байр дахин зарагдсан бол шинэ мөр шинэ гэрээ болно); байранд амьд мөр байхгүй бол үлдсэн
  * цуцалсан мөр амьд гэрээг цуцална (шалгах). Нэг байранд хоёр амьд гэрээ үүсгэхгүй.
+ *
+ * Гэрээний дугаар (2026-12-22): ERP нэг гэрээгээр хэд хэдэн байр (ж: зогсоол + агуулах) зардаг тул нэг дугаар НЭГ захиалагчийн
+ * хэд хэдэн байранд байж болно; өөр захиалагчийнх бол батлахыг хаана (`numberClash`). DB-ийн unique: дугаар + төрөл + байр
+ * (`uq_contracts_shop_number_unit`).
  */
-import { CONTRACT_LIST_COLUMNS, HUB_STATUS_LABEL, HUB_TYPE_LABEL, cleanColumnName, dbFloor, hubContractStatus, hubProductType, isOwnContractExport } from '@/lib/contracts/list-format';
+import { CONTRACT_LIST_COLUMNS, HUB_STATUS_LABEL, HUB_TYPE_LABEL, cleanColumnName, contractUnitName, dbFloor, hubContractStatus, hubProductType, isOwnContractExport, unitDisplayName } from '@/lib/contracts/list-format';
 import { SALE_EXPORT_LABEL, SALE_SOURCE_COLUMNS, isSaleExportSheet, missingSaleColumns, saleExportToHub } from '@/lib/contracts/sale-export';
 import { parseContractChannel, type ContractChannel } from '@/lib/contracts/labels';
 import { contractUnitColumns, pricePerSqmOrNull, roundMoney } from '@/lib/erp/product-contracts';
@@ -114,6 +118,11 @@ export interface ContractListParse {
     missingColumns: string[];
     /** Импортлоогүй мөр («Тоот шилжсэн», байрны мэдээлэлгүй мөр). */
     skipped: Array<{ row: number; reason: string }>;
+    /**
+     * Мөрийн дугаар → захиалагчийн дэс дугаар (`property.sale`-ийн регистрээр; HUB файлд байхгүй). Зөвхөн энэ файлын хоёр мөр нэг
+     * захиалагчийнх эсэхийг харьцуулахад — регистр биш, хадгалахгүй, `HubRow`/hash-д оруулахгүй.
+     */
+    buyers?: ReadonlyMap<number, number>;
 }
 
 /** HUB-ийн заавал баганууд бүгд байгаа эсэх (толгойн зай хамаагүй). ERP импортын хуудас үүгээр таньж чиглүүлнэ. */
@@ -292,7 +301,8 @@ export function parseContractList(sheets: readonly ContractListSheet[], options:
             ...(keyOf.has('Суваг') ? { channel: channel ?? null } : {}),
         });
     });
-    return { kind, found: true, sheetName: sheet.name, rows: errors.length ? [] : rows, errors: capErrors(errors), extraColumns, ignoredColumns, missingColumns, skipped };
+    return { kind, found: true, sheetName: sheet.name, rows: errors.length ? [] : rows, errors: capErrors(errors), extraColumns, ignoredColumns, missingColumns, skipped,
+        ...(sale ? { buyers: new Map([...sale.buyers].map(([index, buyer]) => [index + 2, buyer] as const)) } : {}) };
 }
 
 function matchCount(columns: readonly string[]): number {
@@ -458,7 +468,7 @@ export interface ContractListMissingItem { contractId: string; label: string; st
 /** «Тоот» 0 ирсэн мөрийн давхар, загвараар таньсан байр — батлахын өмнө хүн шалгана. */
 export interface ContractListInferredUnit { row: number; label: string; block: string; floor: string | null; model: string | null }
 export interface ContractListUnitMismatch { label: string; unitStatus: string | null; unitStatusLabel: string; kind: 'live_on_free' | 'cancelled_on_sold' }
-export type ContractListInfoCode = 'holder_differs' | 'holder_transferred' | 'erp_transferred';
+export type ContractListInfoCode = 'holder_differs' | 'holder_transferred' | 'erp_transferred' | 'shared_contract_number';
 export interface ContractListInfoItem { code: ContractListInfoCode; label: string; row: number; message: string; fileName?: string | null; currentName?: string | null; contractId?: string }
 export type ContractListBlockingCode = 'paid_known' | 'has_payments' | 'unlinked' | 'unit_taken' | 'duplicate_contract_number';
 export interface ContractListBlockingItem { code: ContractListBlockingCode; label: string; row: number | null; message: string; contractId?: string }
@@ -535,6 +545,8 @@ export interface ContractListPlanInput {
     sameDateImportRows?: unknown;
     /** Файлын эх (`parseContractList().kind`); өгөөгүй бол ERP-ийн HUB файл. */
     fileKind?: ContractListFileKind;
+    /** `parseContractList().buyers` — байхгүй мөрийн захиалагчийг нэрээр харьцуулна. */
+    buyers?: ReadonlyMap<number, number>;
     reportDate: string;
     fileName?: string | null;
     /** Өнөөдөр (UB) — тестэд. */
@@ -563,13 +575,7 @@ const unitKeyOf = (type: string | null | undefined, label: string | null | undef
     const code = label?.split(',')[0].trim();
     return type && code ? `${type}|${code}` : null;
 };
-const displayLabel = (type: string | null | undefined, code: string) => (type === 'residential' ? code : `${typeLabel(type)} ${code}`.trim());
-function contractLabel(contract: ContractListContract): string {
-    const code = contract.unit_label?.split(',')[0].trim()
-        || [contract.block_name, contract.legacy_unit_number ?? contract.unit_number].filter(Boolean).join('-')
-        || contract.id.slice(0, 8);
-    return displayLabel(contract.product_type, code);
-}
+const contractLabel = (contract: ContractListContract) => contractUnitName(contract) ?? unitDisplayName(contract.product_type, contract.id.slice(0, 8));
 const byDateDesc = (a: string | null, b: string | null) => (a === b ? 0 : a === null ? 1 : b === null ? -1 : a < b ? 1 : -1);
 
 /** Тулгалтад хэрэгтэй файлын мөр, гэрээний хэсэг (импорт ба «Нийт төлсөн дүн» хоёулаа). */
@@ -649,6 +655,51 @@ export function contractListConflictMessage(code: string): string {
 
 interface Pair { row: HubRow; contract: ContractListContract }
 
+/** Гэрээний дугаартай нэг байр: файлын мөр, эсвэл файлд байхгүй хадгалсан гэрээ. */
+interface NumberHolder {
+    /** `${төрөл}|${код}`; байртай холбоогүй гэрээнд null. */
+    unitKey: string | null;
+    unitLabel: string;
+    /** Мессежид: «мөр 2, Б1-16» / «гэрээ Б1-110». */
+    where: string;
+    /** `nameKey` — хоосон = захиалагч тодорхойгүй. */
+    name: string;
+    /** Файлын захиалагчийн дэс дугаар (`ContractListPlanInput.buyers`). */
+    buyer?: number;
+    /** Файлд байхгүй, эзэмшигч нь Hub-д «Гэрээ шилжүүлэх»-ээр солигдсон гэрээ. */
+    transferred?: boolean;
+}
+
+/**
+ * Нэг дугаартай хоёр байр нэг гэрээ байж болох эсэх: null = болно (нэг захиалагч), эс бөгөөс шалтгаан. Захиалагчийг эхлээд
+ * регистрээр (хоёр мөрд хоёуланд нь байвал — нэрийн алдаа, ижил нэртэй хүмүүсээс найдвартай), үгүй бол нэрээр; нэр хоосон
+ * бол таамаглахгүй.
+ */
+function numberClash(a: NumberHolder, b: NumberHolder): 'same_unit' | 'other_registration' | 'other_buyer' | 'unknown_buyer' | null {
+    if (a.unitKey !== null && a.unitKey === b.unitKey) return 'same_unit';
+    if (a.buyer !== undefined && b.buyer !== undefined) {
+        return a.buyer === b.buyer ? null : a.name && a.name === b.name ? 'other_registration' : 'other_buyer';
+    }
+    if (!a.name || !b.name) return 'unknown_buyer';
+    return a.name === b.name ? null : 'other_buyer';
+}
+
+function numberClashMessage(row: number, number: string, holder: NumberHolder, reason: NonNullable<ReturnType<typeof numberClash>>): string {
+    const head = `Мөр ${row}: гэрээний дугаар «${number}»`;
+    const blank = 'эсвэл файлын энэ мөрийн «Гэрээний дугаар» нүдийг хоосолж оруулна уу';
+    switch (reason) {
+        case 'same_unit':
+            return `${head} энэ байрны өөр гэрээнд бүртгэлтэй (${holder.where}). Нэг байрны хоёр гэрээ нэг дугаартай байж болохгүй — ERP-д дугаарыг шалгаж засаад файлаа дахин татах, ${blank}`;
+        case 'unknown_buyer':
+            return `${head} өөр байранд ч байна (${holder.where}), гэхдээ захиалагчийн нэр хоосон тул нэг хүний гэрээ эсэхийг тогтоох боломжгүй — захиалагчийг бөглөөд дахин оруулах, ${blank}`;
+        default: {
+            const who = reason === 'other_registration' ? 'ижил нэртэй ч өөр регистртэй захиалагчийнх' : 'өөр захиалагчийнх';
+            const transferred = holder.transferred ? '. Тэр гэрээний эзэмшигч Hub-д солигдсон — тэр байрыг агуулсан бүтэн файл оруулбал ERP-ийн захиалагчаар нь тулгана' : '';
+            return `${head} ${who} (${holder.where}). Нэг дугаар зөвхөн нэг захиалагчийн хэд хэдэн байранд байж болно — аль дугаар буруу болохыг ERP-д шалгаж засаад файлаа дахин татах, ${blank}${transferred}`;
+        }
+    }
+}
+
 /**
  * Файлын мөрүүдийг төслийн байр, гэрээтэй тулгаж RPC-ийн өөрчлөлт (ops) ба урьдчилан харах жагсаалтуудыг гаргана.
  * Мөнгөн дүн, огноог өөрчлөх (DB-д утгатай) нь «Шалгах шаардлагатай»; хоосон талбар бөглөх, хоцролт, нөхцөл,
@@ -680,7 +731,7 @@ export function planContractListImport(input: ContractListPlanInput): ContractLi
         if ('error' in resolved) { errors.push(resolved.error); fileRows.push(source); continue; }
         const row = resolved.inferred ? { ...source, unitNumber: unitNumberOfCode(resolved.unit.code, source.block) } : source;
         fileRows.push(row);
-        if (resolved.inferred) inferredUnits.push({ row: row.row, label: displayLabel(resolved.unit.category, resolved.unit.code), block: row.block, floor: floorText(row.floor), model: row.model });
+        if (resolved.inferred) inferredUnits.push({ row: row.row, label: unitDisplayName(resolved.unit.category, resolved.unit.code), block: row.block, floor: floorText(row.floor), model: row.model });
         const key = `${resolved.unit.category}|${resolved.unit.code}`;
         unitOf.set(key, resolved.unit);
         unitLabelOfRow.set(row.row, resolved.unit.code);
@@ -711,7 +762,9 @@ export function planContractListImport(input: ContractListPlanInput): ContractLi
     const accounted = new Set<string>();
     const finalLive = new Map<string, boolean>();
     // Импорт бичих гэрээний дугаар (хоосныг бөглөх, шинэ гэрээ) — давхардлыг доор шалгана.
-    const numberWrites: Array<{ number: string; row: number; label: string; contractId?: string }> = [];
+    const numberWrites: Array<{ number: string; row: HubRow; label: string; unitKey: string; contractId?: string }> = [];
+    /** Гэрээ → түүнтэй тулгагдсан файлын мөр: захиалагчийг Hub-ийн эзэмшигчээр биш (шилжсэн байж болно) файлаар харьцуулна. */
+    const rowOfContract = new Map<string, HubRow>();
     let unchanged = 0;
     const notes = `Гэрээний жагсаалт «${input.fileName?.trim() || 'HUB'}» (${reportDate})-аас импортолсон.`;
 
@@ -719,7 +772,7 @@ export function planContractListImport(input: ContractListPlanInput): ContractLi
     for (const key of unitKeys) {
         const unit = unitOf.get(key)!;
         const rows = [...fileByUnit.get(key)!].sort((a, b) => byDateDesc(a.orderDate, b.orderDate) || a.row - b.row);
-        const label = displayLabel(unit.category, unit.code);
+        const label = unitDisplayName(unit.category, unit.code);
         const db = contractsByUnit.get(key) ?? [];
 
         // Байртай холбоогүй гэрээ энэ байрных байж магадгүй — давхар гэрээ үүсгэхгүйн тулд хаана.
@@ -771,6 +824,7 @@ export function planContractListImport(input: ContractListPlanInput): ContractLi
         // Харьцуулалт.
         for (const pair of pairs) {
             accounted.add(pair.contract.id);
+            rowOfContract.set(pair.contract.id, pair.row);
             const diff = diffPair(pair, { label, reportDate, unit, transferred: transferredIds.has(pair.contract.id),
                 hasPayments: paymentContractIds.has(pair.contract.id), ownExport: input.fileKind === 'hub_export' });
             info.push(...diff.info);
@@ -778,14 +832,14 @@ export function planContractListImport(input: ContractListPlanInput): ContractLi
             const fields = Object.keys(diff.set) as ContractListField[];
             if (!fields.length) { unchanged++; continue; }
             ops.push({ op: 'update', id: pair.contract.id, set: diff.set, expect: diff.expect, label, review: diff.review.length > 0 });
-            if (typeof diff.set.contract_number === 'string') numberWrites.push({ number: diff.set.contract_number, row: pair.row.row, label, contractId: pair.contract.id });
+            if (typeof diff.set.contract_number === 'string') numberWrites.push({ number: diff.set.contract_number, row: pair.row, label, unitKey: key, contractId: pair.contract.id });
             if (diff.review.length) review.push({ contractId: pair.contract.id, label, row: pair.row.row, changes: diff.review });
             for (const change of diff.auto) autoChanges.push({ ...change, contractId: pair.contract.id, unitLabel: label });
         }
         for (const row of insertRows) {
             const fields = insertFields(row, unit, reportDate, notes);
             ops.push({ op: 'insert', fields, label, review: false });
-            if (typeof fields.contract_number === 'string') numberWrites.push({ number: fields.contract_number, row: row.row, label });
+            if (typeof fields.contract_number === 'string') numberWrites.push({ number: fields.contract_number, row, label, unitKey: key });
             inserts.push({ label, row: row.row, status: row.status, orderDate: row.orderDate, total: row.total, name: fields.customer_name as string | null,
                 ...(row.channel !== undefined ? { channel: row.channel } : {}) });
         }
@@ -793,25 +847,39 @@ export function planContractListImport(input: ContractListPlanInput): ContractLi
         finalLive.set(key, liveOnUnit || free(liveDb).length > 0);
     }
 
-    // Гэрээний дугаар төсөлд давтагдахгүй (uq_contracts_shop_number, цуцалсан гэрээ ч тооцогдоно): бичих дугаар өөр гэрээнд
-    // эсвэл файлын өөр мөрөнд байвал батлахыг хаана (эс бөгөөс RPC unique зөрчлөөр унана).
-    const numberOwner = new Map<string, ContractListContract>();
+    // Бичих гэрээний дугаар өөр байранд бүртгэлтэй бол (цуцалсан гэрээ ч) тэр БҮХ байр нэг захиалагчийнх байх ёстой; өөр захиалагч,
+    // эсвэл нэг байрны хоёр гэрээ бол хаана. Аль хэдийн хадгалсан дугаарыг дахин шалгахгүй (бичихгүй тул) — хожим нэг байр нь
+    // «Гэрээ шилжүүлэх»-ээр өөр хүнийх болсон ч дахин импорт хаагдахгүй.
+    const fileBuyer = (row: HubRow) => ({ name: nameKey(joinName(row.firstName, row.lastName)), buyer: input.buyers?.get(row.row) });
+    const numberHolders = new Map<string, NumberHolder[]>();
     for (const contract of input.contracts) {
         const number = contract.contract_number?.trim();
-        if (number && !numberOwner.has(number)) numberOwner.set(number, contract);
+        if (!number) continue;
+        const row = rowOfContract.get(contract.id);
+        const label = contractLabel(contract);
+        numberHolders.set(number, [...(numberHolders.get(number) ?? []), {
+            unitKey: unitKeyOf(contract.product_type, contract.unit_label), unitLabel: label, where: `гэрээ ${label}`,
+            ...(row ? fileBuyer(row) : { name: nameKey(contract.customer_name), transferred: transferredIds.has(contract.id) }),
+        }]);
     }
-    const firstWrite = new Map<string, { row: number; label: string }>();
-    for (const write of [...numberWrites].sort((a, b) => a.row - b.row)) {
+    const sharedNumbers = new Map<string, number>();
+    for (const write of [...numberWrites].sort((a, b) => a.row.row - b.row.row)) {
         const number = write.number.trim();
-        const owner = numberOwner.get(number);
-        const earlier = firstWrite.get(number);
-        const where = owner && owner.id !== write.contractId ? `гэрээ ${contractLabel(owner)}` : earlier ? `мөр ${earlier.row}, ${earlier.label}` : null;
-        if (where) {
-            blocking.push({ code: 'duplicate_contract_number', label: write.label, row: write.row, ...(write.contractId ? { contractId: write.contractId } : {}),
-                message: `Мөр ${write.row}: гэрээний дугаар «${number}» давхардсан (${where}). Нэг дугаар хоёр гэрээнд бүртгэгдэхгүй — ERP-д дугаарыг засаад файлаа дахин татах, эсвэл файлын энэ мөрийн «Гэрээний дугаар» нүдийг хоосолж оруулна уу` });
-        } else {
-            firstWrite.set(number, { row: write.row, label: write.label });
+        const holders = numberHolders.get(number) ?? [];
+        const self: NumberHolder = { unitKey: write.unitKey, unitLabel: write.label, where: `мөр ${write.row.row}, ${write.label}`, ...fileBuyer(write.row) };
+        const clash = holders.map(holder => ({ holder, reason: numberClash(self, holder) })).find(item => item.reason !== null);
+        if (clash?.reason) {
+            blocking.push({ code: 'duplicate_contract_number', label: write.label, row: write.row.row, ...(write.contractId ? { contractId: write.contractId } : {}),
+                message: numberClashMessage(write.row.row, number, clash.holder, clash.reason) });
+            continue;
         }
+        numberHolders.set(number, [...holders, self]);
+        if (holders.length) sharedNumbers.set(number, write.row.row);
+    }
+    for (const [number, row] of sharedNumbers) {
+        const labels = numberHolders.get(number)!.map(holder => holder.unitLabel).sort((a, b) => a.localeCompare(b));
+        info.push({ code: 'shared_contract_number', label: labels.join(', '), row,
+            message: `Гэрээний дугаар «${number}» ${labels.length} байранд — нэг захиалагчийн нэг гэрээ гэж бүртгэнэ` });
     }
 
     // Файлд байхгүй амьд гэрээ — өөрчлөхгүй, жагсаана.
@@ -830,7 +898,7 @@ export function planContractListImport(input: ContractListPlanInput): ContractLi
         const status = unit.status ?? null;
         const kind = live && ['available', 'reserved', 'ordered'].includes(status ?? '') ? 'live_on_free'
             : !live && ['sold', 'handed_over'].includes(status ?? '') ? 'cancelled_on_sold' : null;
-        if (kind) unitStatusMismatches.push({ label: displayLabel(unit.category, unit.code), unitStatus: status, unitStatusLabel: unitStatusLabel(status), kind });
+        if (kind) unitStatusMismatches.push({ label: unitDisplayName(unit.category, unit.code), unitStatus: status, unitStatusLabel: unitStatusLabel(status), kind });
     }
 
     const updates = groupUpdates(autoChanges);

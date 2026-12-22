@@ -102,6 +102,22 @@ describe('process_contract_action — нэгжийн одоогийн төлөв
         expect(from).toHaveBeenCalledTimes(2 + 5); // preview + (дахин шалгалт, бичилт) — property_units-д update алга.
     });
 
+    it('names the unit and never picks one when the contract number covers several units', async () => {
+        const pair = [
+            { ...contract, contract_number: 'EL-P-1/27', product_type: 'parking', unit_label: 'Б1-42 (01)' },
+            { ...contract, id: 'contract-2', contract_number: 'EL-P-1/27', product_type: 'industry', unit_label: 'Б1-15 (01)' },
+        ];
+        query('property_units', [unit('reserved')]);
+        query('property_contracts', pair);
+        const asked = await processContractAction('shop-1', { action: 'paid', code: '201-440', contract_number: 'EL-P-1/27' });
+        expect(asked).toMatchObject({ error: expect.stringContaining('2 байр байна'), options: [{ id: 'contract-1', unit: 'Зогсоол Б1-42 (01)' }, { id: 'contract-2', unit: 'Агуулах Б1-15 (01)' }] });
+
+        query('property_units', [unit('reserved')]);
+        query('property_contracts', [pair[1]]);
+        expect(await processContractAction('shop-1', { action: 'paid', code: '201-440', contract_id: 'contract-2' }))
+            .toMatchObject({ requiresConfirmation: true, preview: { Гэрээ: 'EL-P-1/27 · Агуулах Б1-15 (01) → Хаагдсан' } });
+    });
+
     it('sign on a handed-over unit alone has nothing to change and says why', async () => {
         query('property_units', [unit('handed_over')]);
         expect(await processContractAction('shop-1', { action: 'sign', code: '201-440' })).toEqual({

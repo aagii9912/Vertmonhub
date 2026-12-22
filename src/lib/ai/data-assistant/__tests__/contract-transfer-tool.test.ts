@@ -109,6 +109,18 @@ describe('transfer_contract AI tool', () => {
         expect(state.rpc).not.toHaveBeenCalled();
     });
 
+    it('asks which unit to transfer when one contract number covers several, and names it on the card', async () => {
+        const parking = { ...contract, contract_number: 'EL-P-1/27', product_type: 'parking', unit_label: 'Б1-42 (01)' };
+        state.contracts = [parking, { ...parking, id: 'contract-2', product_type: 'industry', unit_label: 'Б1-15 (01)' }];
+        expect(await transferContractTool('shop', { ...args, contract_number: 'EL-P-1/27' }, false, actor)).toMatchObject({
+            error: expect.stringMatching(/2 байр байна.*Байр бүрийг тусад нь шилжүүлнэ/),
+            options: [{ id: 'contract-1', unit: 'Зогсоол Б1-42 (01)' }, { id: 'contract-2', unit: 'Агуулах Б1-15 (01)' }],
+        });
+        const chosen: any = await transferContractTool('shop', { ...args, contract_number: undefined, contract_id: 'contract-2' }, false, actor);
+        expect(chosen.label).toContain('EL-P-1/27 · Агуулах Б1-15 (01)');
+        expect(state.rpc).not.toHaveBeenCalled();
+    });
+
     it('keeps a rename to the same person: a different registration must be a transfer, and the card shows every written field', async () => {
         const rename = { contract_number: 'MG-101', kind: 'rename', customer_name: 'Дорж', customer_registration: 'ЧБ88020202', customer_phone: '88114455' };
         expect(await transferContractTool('shop', rename, false, actor)).toMatchObject({ error: expect.stringContaining('kind=transfer') });

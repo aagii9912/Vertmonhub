@@ -451,3 +451,65 @@ describe('20261208130000 migration («Суваг»: contract_channel)', () => {
         expect(Object.values(await channels()).every(value => value === null)).toBe(true);
     });
 });
+
+describe('20261222120000 migration (нэг гэрээний дугаар хэд хэдэн байранд)', () => {
+    const NUMBER = 'EL-P-1/27';
+    const newContract = (type: string, label: string, status = 'active') =>
+        ({ op: 'insert', label, fields: { product_type: type, unit_label: label, contract_status: status, order_date: '2026-10-01', contract_number: NUMBER as string | null } });
+    /** Нэг байрны хоёр дахь АМЬД гэрээг RPC өөрөө (`unit_taken`) хаадаг тул индексийг цуцалсан гэрээгээр шалгана. */
+    const cancelledTwin = newContract('parking', 'Б1-42 (01)', 'cancelled');
+    const pair = [newContract('parking', 'Б1-42 (01)'), newContract('industry', 'Б1-42 (01)')];
+    const numbered = async () => (await db.query<{ product_type: string; unit_label: string }>(
+        'SELECT product_type, unit_label FROM property_contracts WHERE contract_number = $1 AND deleted_at IS NULL ORDER BY product_type', [NUMBER])).rows;
+
+    beforeEach(async () => {
+        await db.exec('RESET ROLE');
+        // Production-ий хуучин индекс (migration биш, гар скриптээс).
+        await db.exec(extract('supabase/manual/2026-06-29_contract_dedup_unique.sql', /CREATE UNIQUE INDEX IF NOT EXISTS uq_contracts_shop_number[\s\S]*?;/));
+        await db.exec('SET ROLE service_role');
+    });
+    const migrate = async () => {
+        await db.exec('RESET ROLE');
+        const sql = readFileSync('supabase/migrations/20261222120000_contract_number_per_unit.sql', 'utf8');
+        await db.exec(sql);
+        await db.exec(sql); // Дахин ажиллуулж болно.
+        await db.exec('SET ROLE service_role');
+    };
+
+    it('replaces the old index without touching a row; the same file fails whole before it and imports after it', async () => {
+        const before = await snapshot();
+        await expect(call({ ops: pair })).rejects.toMatchObject({ code: '23505', message: expect.stringContaining('"uq_contracts_shop_number"') });
+        expect(await snapshot()).toEqual(before);
+
+        await migrate();
+        await db.exec('RESET ROLE');
+        expect((await db.query<{ ok: boolean }>(verifySql('20261222120000'))).rows[0].ok).toBe(true);
+        await db.exec('SET ROLE service_role');
+        expect(await snapshot()).toEqual(before);
+        expect(await call({ ops: pair })).toMatchObject({ ok: true, inserted: 2 });
+        // Ижил код, өөр төрөл — хоёр тусдаа байр.
+        expect(await numbered()).toEqual([{ product_type: 'industry', unit_label: 'Б1-42 (01)' }, { product_type: 'parking', unit_label: 'Б1-42 (01)' }]);
+    });
+
+    it('still refuses the number twice on one unit or on two contracts without a unit; a deleted contract frees it', async () => {
+        await migrate();
+        await expect(call({ ops: [pair[0], cancelledTwin] })).rejects.toMatchObject({ code: '23505', message: expect.stringContaining('"uq_contracts_shop_number_unit"') });
+        const plain = () => db.query<{ id: string }>('INSERT INTO property_contracts (shop_id, product_type, contract_number) VALUES ($1, $2, $3) RETURNING id', [shop, 'residential', 'CRM-1']);
+        const { id } = (await plain()).rows[0];
+        await expect(plain()).rejects.toMatchObject({ code: '23505' });
+        await db.query('UPDATE property_contracts SET deleted_at = now() WHERE id = $1', [id]);
+        await expect(plain()).resolves.toBeDefined();
+        await expect(db.query('INSERT INTO property_contracts (shop_id, product_type, contract_number) VALUES ($1, $2, $3)', [otherShop, 'residential', 'CRM-1'])).resolves.toBeDefined();
+    });
+
+    it('fills the shared number on two contracts stored without one and reports a violation the service can name', async () => {
+        await migrate();
+        expect(await call({ requestId: 'req-a', ops: pair.map(op => ({ ...op, fields: { ...op.fields, contract_number: null } })) })).toMatchObject({ ok: true, inserted: 2 });
+        const ids = (await db.query<{ id: string }>("SELECT id FROM property_contracts WHERE unit_label = 'Б1-42 (01)'")).rows.map(row => row.id);
+        const fill = ids.map(id => ({ op: 'update', id, label: 'Б1-42 (01)', set: { contract_number: NUMBER }, expect: { contract_number: null } }));
+        expect(await call({ requestId: 'req-b', ops: fill })).toMatchObject({ ok: true, updated: 2 });
+        expect(await numbered()).toHaveLength(2);
+        const error = await call({ requestId: 'req-c', ops: [cancelledTwin] }).then(() => null, (e: { detail?: string }) => e);
+        expect(/\)=\([^,]*, ?(.*?), ?[a-z_]*, ?[^,]*\) already exists/.exec(error?.detail ?? '')?.[1]).toBe(NUMBER);
+    });
+});

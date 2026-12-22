@@ -220,6 +220,36 @@ describe('contract import preserves payment accounting', () => {
         expect((await retry.json()).notes).toEqual([expect.stringContaining('шилжүүлсэн гэрээний эзэмшигчийг импортоор өөрчлөхгүй')]);
     });
 
+    it('never overwrites one unit with another unit of the same contract number', async () => {
+        const parking = contract({ product_type: 'parking', block_name: 'Б1', unit_label: 'Б1-42 (01)', legacy_unit_number: '42', customer_name: 'Buyer' });
+        state.rows.property_contracts = [{ ...parking }];
+        const other = await runImport('contracts', [{ ...contractRow, property_name: 'Б1-15', total_price: 999 }], projectA);
+        expect(other.status).toBe(400);
+        const [message] = (await other.json()).errors;
+        expect(message).toContain('өөр байранд (Зогсоол Б1-42 (01)) бүртгэлтэй');
+        expect(message).toContain('«Гэрээ» → «Excel импорт»');
+        expect(state.rows.property_contracts[0]).toEqual(parking);
+        // Тэр байрныхаа мөрийг өмнөх шигээ шинэчилнэ (кодын хувилбар бүрээр).
+        for (const property_name of ['Б1-42 (01)', 'б1-42', '42', 'Зогсоол Б1-42 (01)']) {
+            state.rows.property_contracts = [{ ...parking }];
+            expect((await runImport('contracts', [{ ...contractRow, property_name, total_price: 200 }], projectA)).status, property_name).toBe(200);
+            expect(state.rows.property_contracts[0]).toMatchObject({ total_price: 200, unit_label: 'Б1-42 (01)' });
+        }
+    });
+
+    it('sends a contract number on several units to the HUB import instead of picking a row', async () => {
+        const rows = [contract({ unit_label: 'Б1-42 (01)', product_type: 'parking' }), contract({ id: 'second', unit_label: 'Б1-15 (01)', product_type: 'industry' })];
+        state.rows.property_contracts = rows.map(row => ({ ...row }));
+        const stored = await runImport('contracts', [{ ...contractRow, total_price: 999 }], projectA);
+        expect(stored.status).toBe(400);
+        expect((await stored.json()).errors[0]).toContain('"C-001" дугаартай 2 гэрээ бүртгэлтэй');
+        expect(state.rows.property_contracts).toEqual(rows);
+
+        state.rows.property_contracts = [];
+        const inFile = await (await runImport('contracts', [contractRow, { ...contractRow, property_name: 'A-102' }], projectA)).json();
+        expect(inFile.errors).toEqual([expect.stringMatching(/файл дотор давхардсан\. Нэг гэрээний дугаартай хэд хэдэн байрыг «Гэрээ» → «Excel импорт»-оор оруулна$/)]);
+    });
+
     it('preserves a concurrent receipt and rejects stale balance updates', async () => {
         state.rows.property_contracts = [contract()];
         state.beforeUpdate = () => Object.assign(state.rows.property_contracts[0], { paid_amount: 60, balance: 40 });

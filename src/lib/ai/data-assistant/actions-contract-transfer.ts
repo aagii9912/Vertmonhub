@@ -11,18 +11,24 @@ import { ubDateStr } from '@/lib/utils/date';
 import { formatMNT } from '@/lib/utils/currency';
 import { UNRESTRICTED_SALES_SCOPE, type SalesProjectScope } from '@/lib/sales/project-scope';
 import { CONTRACT_TRANSFER_KIND_META } from '@/lib/contracts/labels';
+import { contractRefLabel } from '@/lib/contracts/list-format';
 import {
     TransferContractSchema, isTransferableContract, sameRegistration, transferDateError, transferInputError,
     type ContractTransferKind, type TransferContractInput,
 } from '@/lib/contracts/transfer';
 import { latestContractChangeDate, transferContract } from '@/lib/services/ContractService';
+import { contractOption, sharedContractNumber } from './contract-choice';
 
 type Args = Record<string, any>;
 
 interface TransferContractRow {
     id: string;
     contract_number: string | null;
+    product_type: string | null;
+    block_name: string | null;
     unit_label: string | null;
+    unit_number: string | null;
+    legacy_unit_number: string | null;
     contract_status: string | null;
     contract_date: string | null;
     sales_manager: string | null;
@@ -36,7 +42,7 @@ interface TransferContractRow {
     balance: number | null;
 }
 
-const CONTRACT_FIELDS = 'id, contract_number, unit_label, contract_status, contract_date, sales_manager, customer_name, customer_first_name, customer_last_name, customer_registration, customer_phone, total_price, paid_amount, balance';
+const CONTRACT_FIELDS = 'id, contract_number, product_type, block_name, unit_label, unit_number, legacy_unit_number, contract_status, contract_date, sales_manager, customer_name, customer_first_name, customer_last_name, customer_registration, customer_phone, total_price, paid_amount, balance';
 const OPTIONAL_KEYS = ['customer_last_name', 'customer_first_name', 'customer_registration', 'customer_phone', 'reason'] as const;
 const INPUT_KEYS = ['client_request_id', 'kind', 'customer_name', ...OPTIONAL_KEYS, 'effective_date', 'expected_customer_name'] as const;
 
@@ -64,7 +70,13 @@ async function findTransferContract(shopId: string, args: Args): Promise<{ contr
     const rows = (data || []) as unknown as TransferContractRow[];
     if (!rows.length) return { error: 'Гэрээ олдсонгүй' };
     if (rows.length > 1 && !args.contract_id) {
-        return { error: 'Олон гэрээ таарлаа — аль гэрээг шилжүүлэхийг тодруул (ask_user)', options: rows.map(c => ({ id: c.id, contract_number: c.contract_number, unit_label: c.unit_label, customer_name: c.customer_name })) };
+        const number = sharedContractNumber(rows);
+        return {
+            error: number
+                ? `«${number}» дугаартай ${rows.length} байр байна — аль байрны гэрээг шилжүүлэхийг тодруул (ask_user), contract_id-аар сонго. Байр бүрийг тусад нь шилжүүлнэ`
+                : 'Олон гэрээ таарлаа — аль гэрээг шилжүүлэхийг тодруул (ask_user)',
+            options: rows.map(contractOption),
+        };
     }
     return { contract: rows[0] };
 }
@@ -143,7 +155,7 @@ export async function transferContractTool(
     if (parsed.data.customer_registration) input.customer_registration = parsed.data.customer_registration;
 
     const meta = CONTRACT_TRANSFER_KIND_META[kind];
-    const contractLabel = c.contract_number || c.unit_label || c.customer_name || 'гэрээ';
+    const contractLabel = contractRefLabel(c) || c.customer_name || 'гэрээ';
     return confirmNeeded('transfer_contract', { contract_id: c.id, contract_number: c.contract_number, ...input }, `${meta.action}: ${contractLabel}`, {
         Гэрээ: contractLabel,
         Төрөл: meta.label,

@@ -31,6 +31,9 @@ import {
 /** RPC нэг удаад 10,000 мөр, өөрчлөлт хүлээн авна. */
 const RPC_ROW_LIMIT = 10000;
 const MIGRATION_MISSING = 'Гэрээний импортын шинэ migration ороогүй байна. Системийн админд мэдэгдэнэ үү.';
+/** Хуучин unique индекс (дугаар нэг л гэрээнд) — `20261222120000` ороогүй DB: юу ч хадгалагдаагүй. */
+const OLD_NUMBER_INDEX = /"uq_contracts_shop_number"/;
+const NUMBER_MIGRATION_MISSING = 'Нэг гэрээний дугаартай хэд хэдэн байр бүртгэх migration (20261222120000) ороогүй тул юу ч хадгалсангүй. Системийн админд мэдэгдэнэ үү.';
 const STALE = 'Өгөгдөл өөрчлөгдсөн, дахин шалгана уу';
 
 export interface ContractListImportContext {
@@ -161,7 +164,7 @@ async function buildPlan(ctx: ContractListImportContext, file: ContractListImpor
     const plan = planContractListImport({
         rows: parse.rows, units: state.units, contracts: state.contracts, transferredIds: state.transferredIds,
         paymentContractIds: state.paymentContractIds, latestImportDate: state.latest?.report_date ?? null,
-        sameDateImportRows: state.sameDateRows, fileKind: parse.kind, fileName: file.name,
+        sameDateImportRows: state.sameDateRows, fileKind: parse.kind, buyers: parse.buyers, fileName: file.name,
         reportDate: parse.kind === 'hub_export' ? ownExportDate(reportDate, state.latest?.report_date ?? null, parse.rows) : reportDate,
     });
     if (plan.errors.length) return fail(400, `Файлд ${plan.errors.length} алдаа байна — засаад дахин оруулна уу`, { errors: plan.errors });
@@ -262,11 +265,13 @@ export async function commitContractListImport(ctx: ContractListImportContext, f
     });
     if (error) {
         if (error.code === '42883' || error.code === 'PGRST202') return fail(503, MIGRATION_MISSING);
-        // RPC хүсэлтийн давталтыг HINT-ээр тэмдэглэнэ; бусад 23505 = гэрээний дугаарын unique (uq_contracts_shop_number).
+        // RPC хүсэлтийн давталтыг HINT-ээр тэмдэглэнэ; бусад 23505 = гэрээний дугаарын unique (uq_contracts_shop_number_unit: дугаар + байр).
         if (error.code === '23505' && (error.hint === 'request_reused' || /\brequest_id\b/.test(error.details ?? ''))) return fail(409, 'Энэ хүсэлтээр өөр импорт бүртгэгдсэн байна. Файлаа дахин шалгана уу', { code: 'request_reused' });
+        if (error.code === '23505' && OLD_NUMBER_INDEX.test(error.message ?? '')) return fail(503, NUMBER_MIGRATION_MISSING);
         if (error.code === '23505') {
-            const number = /Key \(shop_id, ?contract_number\)=\([^,]*, ?(.*)\) already exists/.exec(error.details ?? '')?.[1]?.trim();
-            return fail(409, number ? `Гэрээний дугаар «${number}» давхардсан байна. Файлаа шалгана уу` : 'Гэрээний дугаар давхардсан байна. Файлаа шалгана уу',
+            // DETAIL: «Key (shop_id, contract_number, COALESCE(product_type…), COALESCE(unit_label…))=(…, EL-7, parking, Б1-42 (01)) already exists.»
+            const number = /\)=\([^,]*, ?(.*?), ?[a-z_]*, ?[^,]*\) already exists/.exec(error.details ?? '')?.[1]?.trim();
+            return fail(409, `${number ? `Гэрээний дугаар «${number}»` : 'Гэрээний дугаар'} энэ байранд аль хэдийн бүртгэгдсэн байна. Файлаа дахин шалгана уу`,
                 { code: 'duplicate_contract_number' });
         }
         if (error.code === '40001') return fail(409, STALE, { code: 'stale_preview' });

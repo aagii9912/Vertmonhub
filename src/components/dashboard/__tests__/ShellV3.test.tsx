@@ -148,6 +148,20 @@ describe('CommandPalette v3', () => {
         expect(state.push).toHaveBeenCalledWith('/dashboard/contracts/c-1');
     });
 
+    it('tells two units of one contract number apart', async () => {
+        state.user = { ...manager, permissions: { ...manager.permissions, modules: [...manager.permissions.modules, 'contracts'] } };
+        state.json.mockImplementation(async (url: string) => url.startsWith('/api/dashboard/leads') ? { leads: [] } : { contracts: [
+            { id: 'c-1', contract_number: 'EL-P-1/27', customer_name: 'Б. Болд', product_type: 'parking', unit_label: 'Б1-42 (01)' },
+            { id: 'c-2', contract_number: 'EL-P-1/27', customer_name: 'Б. Болд', product_type: 'industry', unit_label: 'Б1-15 (01)' },
+        ] });
+        render(withQuery(<CommandPalette />));
+        act(() => openCommandPalette());
+        fireEvent.change(screen.getByPlaceholderText('Хуудас, лид, гэрээ хайх…'), { target: { value: 'EL-P-1' } });
+        await waitFor(() => expect(screen.getByText('Гэрээ · Зогсоол Б1-42 (01) · Б. Болд')).toBeInTheDocument());
+        fireEvent.click(screen.getByText('Гэрээ · Агуулах Б1-15 (01) · Б. Болд'));
+        expect(state.push).toHaveBeenCalledWith('/dashboard/contracts/c-2');
+    });
+
     it('does not call record APIs for modules the user cannot read or for short queries', async () => {
         state.user = viewer;
         state.json.mockResolvedValue({ contracts: [] });

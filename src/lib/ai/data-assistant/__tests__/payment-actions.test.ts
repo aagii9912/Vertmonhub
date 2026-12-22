@@ -15,7 +15,7 @@ function setupRead(row: unknown) {
         const result = { data: row, error: null };
         const chain = {
             select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), is: vi.fn().mockReturnThis(),
-            limit: vi.fn().mockReturnThis(), maybeSingle: vi.fn().mockResolvedValue(result),
+            ilike: vi.fn().mockReturnThis(), limit: vi.fn().mockReturnThis(), maybeSingle: vi.fn().mockResolvedValue(result),
             then: (resolve: (value: typeof result) => unknown) => Promise.resolve(result).then(resolve),
         };
         return chain;
@@ -45,6 +45,21 @@ describe('payment action confirmations', () => {
         for (const call of mocks.addPayment.mock.calls) {
             expect(call[3].client_request_id).toBe(preview.action.args.client_request_id);
         }
+    });
+
+    it('asks which unit when one contract number covers several, and names the unit on the card', async () => {
+        const pair = [
+            { id: 'contract-1', customer_name: 'Болд', contract_number: 'EL-P-1/27', product_type: 'parking', unit_label: 'Б1-42 (01)', total_price: 100, paid_amount: null, balance: null },
+            { id: 'contract-2', customer_name: 'Болд', contract_number: 'EL-P-1/27', product_type: 'industry', unit_label: 'Б1-15 (01)', total_price: 50, paid_amount: null, balance: null },
+        ];
+        setupRead(pair);
+        expect(await addContractPayment('shop-1', { contract_number: 'EL-P-1/27', amount: 100 }, false)).toMatchObject({
+            error: expect.stringContaining('«EL-P-1/27» дугаартай 2 байр байна'),
+            options: [{ id: 'contract-1', unit: 'Зогсоол Б1-42 (01)', total_price: 100 }, { id: 'contract-2', unit: 'Агуулах Б1-15 (01)', total_price: 50 }],
+        });
+        setupRead([pair[1]]);
+        expect(await addContractPayment('shop-1', { contract_id: 'contract-2', amount: 100 }, false)).toMatchObject({ preview: { Гэрээ: 'EL-P-1/27 · Агуулах Б1-15 (01)' } });
+        expect(mocks.addPayment).not.toHaveBeenCalled();
     });
 
     it('requires the original request ID on confirmed creation', async () => {

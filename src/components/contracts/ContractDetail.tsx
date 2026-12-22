@@ -17,7 +17,7 @@ import { useDashboardMode } from '@/hooks/useDashboardMode';
 import { CONTRACT_STATUS_META, CONTRACT_TRANSFER_KIND_META, PAYMENT_STATUS_META, PAYMENT_METHOD_LABEL, contractChannelLabel } from '@/lib/contracts/labels';
 import { isTransferableContract, latestTransferDate, summarizeContractTransfers } from '@/lib/contracts/transfer';
 import { isBarterChannel } from '@/lib/contracts/barter';
-import { HUB_STATUS_LABEL, contractUnitNumber } from '@/lib/contracts/list-format';
+import { HUB_STATUS_LABEL, contractRefLabel, contractUnitName, contractUnitNumber } from '@/lib/contracts/list-format';
 import { useAuth } from '@/contexts/AuthContext';
 import { ContractTransferDialog } from '@/components/contracts/ContractTransferDialog';
 import { ContractStatusDialog, canCancelContract, type ContractStatusChange } from '@/components/contracts/ContractStatusDialog';
@@ -57,7 +57,7 @@ export function ContractDetail({ id }: { id: string }) {
     const { data, isError, error, isFetching, refetch } = useContract(id);
     const c = data?.contract;
     usePageTitle(c?.contract_number ? c.contract_number : 'Гэрээ');
-    useRegisterAiContext(c ? { type: 'contract', id: c.id, label: c.contract_number || c.unit_label || c.customer_name || 'Гэрээ' } : null);
+    useRegisterAiContext(c ? { type: 'contract', id: c.id, label: contractRefLabel(c) || c.customer_name || 'Гэрээ' } : null);
     // Үлдэгдэл: HUB-ийн «Бэлэн төлөлт» (+ бартер) ба түүнээс хойших касс тайлан — гэрээнд бичигдэхгүй, уншихад тооцно.
     const balanceQuery = useContractBalance(id);
     const hubBalance = balanceQuery.data?.balance;
@@ -105,7 +105,8 @@ export function ContractDetail({ id }: { id: string }) {
             {/* Гарчгийн мөр */}
             <div className="flex flex-wrap items-center gap-2">
                 <Link href="/dashboard/contracts" className="inline-flex h-[30px] items-center gap-1 rounded-md px-2 text-[12.5px] text-muted-foreground hover:bg-surface-2 hover:text-foreground"><ArrowLeft className="h-4 w-4" /> Гэрээ</Link>
-                <span className="mono-label text-[16px] font-semibold text-foreground">{c.contract_number || c.unit_label || '—'}</span>
+                <span className="mono-label text-[16px] font-semibold text-foreground">{c.contract_number || contractUnitName(c) || '—'}</span>
+                {c.contract_number && contractUnitName(c) && <span className="mono-label text-[13px] text-fg-2">{contractUnitName(c)}</span>}
                 <Pill tone={st.tone}>{st.label}</Pill>
                 {c.contract_date && <span className="mono-label text-[12px] text-muted-foreground">{formatShortDate(c.contract_date)}</span>}
                 <div className="ml-auto flex flex-wrap items-center gap-2">

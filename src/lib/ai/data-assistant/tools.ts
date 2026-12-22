@@ -26,6 +26,9 @@ const MEETING_TYPE_PARAMETER = {
     description: MEETING_TYPES.map(type => `${type} = ${MEETING_TYPE_META[type].label}`).join('; '),
 };
 
+/** Нэг гэрээг сонгох хэрэгслүүдэд (`contract-choice.ts`). */
+const CONTRACT_NUMBER_LOOKUP = 'Гэрээний дугаар. Нэг дугаар хэд хэдэн байранд (зогсоол + агуулах) байж болно — олон таарвал байраар тодруулж contract_id өгнө';
+
 export interface ToolDefinition {
     name: string;
     description: string;
@@ -151,7 +154,7 @@ const readDefinitions: ToolDefinition[] = [
             properties: {
                 status: { type: SchemaType.STRING, enum: ['active', 'closed', 'cancelled', 'transferred'], description: 'Гэрээний төлөв (active=идэвхтэй, closed=хаагдсан, cancelled=цуцалсан, transferred=тоот шилжсэн); орхивол бүх төлөв' },
                 customer_search: { type: SchemaType.STRING, description: 'Харилцагчийн нэр/утас/регистер дугаараар хайх (шилжүүлсэн гэрээний өмнөх эзэмшигч ч орно)' },
-                contract_number: { type: SchemaType.STRING, description: 'Гэрээний дугаар' },
+                contract_number: { type: SchemaType.STRING, description: 'Гэрээний дугаар (нэг дугаар нэг захиалагчийн хэд хэдэн байранд байж болно)' },
                 sales_manager: { type: SchemaType.STRING, description: 'Борлуулагч менежерийн нэр' },
                 sales_channel: { type: SchemaType.STRING, description: 'Борлуулалтын суваг, гэрээний өгөгдлийн бичлэгээр яг тааруулна (Пропертис, Бартер гэх мэт)' },
                 block_name: { type: SchemaType.STRING, description: 'Төсөл/блокийн нэр (Mandala Garden, Elysium Б1 г.м.)' },
@@ -168,7 +171,7 @@ const readDefinitions: ToolDefinition[] = [
             type: SchemaType.OBJECT,
             properties: {
                 contract_id: { type: SchemaType.STRING, description: 'Гэрээний ID (UUID)' },
-                contract_number: { type: SchemaType.STRING, description: 'Гэрээний дугаар' },
+                contract_number: { type: SchemaType.STRING, description: CONTRACT_NUMBER_LOOKUP },
                 customer_phone: { type: SchemaType.STRING, description: 'Харилцагчийн утсаар (нэг гэрээ олдоно; өмнөх эзэмшигчийн утсаар ч олдоно)' }
             }
         }
@@ -299,7 +302,7 @@ const readDefinitions: ToolDefinition[] = [
             type: SchemaType.OBJECT,
             properties: {
                 contract_id: { type: SchemaType.STRING, description: 'Гэрээний ID' },
-                contract_number: { type: SchemaType.STRING, description: 'Гэрээний дугаар' },
+                contract_number: { type: SchemaType.STRING, description: CONTRACT_NUMBER_LOOKUP },
                 customer_name: { type: SchemaType.STRING, description: 'Харилцагчийн нэр' }
             }
         }
@@ -518,7 +521,7 @@ const writeDefinitions: ToolDefinition[] = [
                 block: { type: SchemaType.STRING, description: 'Блок/цамхаг — олон нэгж олдвол тодруулахад' },
                 phase: { type: SchemaType.STRING, description: 'Ээлж (Zoo Garden...)' },
                 contract_id: { type: SchemaType.STRING, description: 'Гэрээний ID' },
-                contract_number: { type: SchemaType.STRING, description: 'Гэрээний дугаар' },
+                contract_number: { type: SchemaType.STRING, description: CONTRACT_NUMBER_LOOKUP },
                 property_id: { type: SchemaType.STRING, description: 'Listing байрны ID (property_units биш үед)' },
                 property_name: { type: SchemaType.STRING, description: 'Listing байрны нэр' },
                 lead_id: { type: SchemaType.STRING, description: 'Лийдийн ID (байвал)' },
@@ -648,7 +651,7 @@ const writeDefinitions: ToolDefinition[] = [
                 total_price: { type: SchemaType.NUMBER, description: 'Нийт үнэ (MNT)' },
                 block_name: { type: SchemaType.STRING, description: 'Төсөл/блокийн нэр' },
                 unit_number: { type: SchemaType.STRING, description: 'Байрны дугаар' },
-                contract_number: { type: SchemaType.STRING, description: 'Гэрээний дугаар' },
+                contract_number: { type: SchemaType.STRING, description: 'Гэрээний дугаар (бүртгэлгүй дугаар)' },
                 sales_channel: { type: SchemaType.STRING, description: 'Борлуулалтын суваг, гэрээний өгөгдлийн бичлэгээр (Пропертис, Бартер гэх мэт; default: Пропертис)' },
                 product_type: { type: SchemaType.STRING, enum: ['residential', 'parking', 'industry', 'commercial'], description: 'Бүтээгдэхүүний төрөл (default: residential)' },
                 lead_id: { type: SchemaType.STRING, description: 'Холбогдох лийдийн ID' },
@@ -664,7 +667,7 @@ const writeDefinitions: ToolDefinition[] = [
             type: SchemaType.OBJECT,
             properties: {
                 contract_id: { type: SchemaType.STRING, description: 'Гэрээний ID' },
-                contract_number: { type: SchemaType.STRING, description: 'Гэрээний дугаар' },
+                contract_number: { type: SchemaType.STRING, description: CONTRACT_NUMBER_LOOKUP },
                 current_holder_name: { type: SchemaType.STRING, description: 'Одоогийн эзэмшигчийн нэрээр гэрээ хайх' },
                 kind: { type: SchemaType.STRING, enum: ['transfer', 'rename'], description: 'transfer = өөр хүнд шилжүүлэх, rename = ижил хүний нэр засах' },
                 customer_name: { type: SchemaType.STRING, description: 'Шинэ (эсвэл зассан) эзэмшигчийн бүтэн нэр' },
@@ -873,7 +876,7 @@ const writeDefinitions: ToolDefinition[] = [
             type: SchemaType.OBJECT,
             properties: {
                 contract_id: { type: SchemaType.STRING, description: 'Гэрээний ID' },
-                contract_number: { type: SchemaType.STRING, description: 'Гэрээний дугаар' },
+                contract_number: { type: SchemaType.STRING, description: CONTRACT_NUMBER_LOOKUP },
                 customer_name: { type: SchemaType.STRING, description: 'Харилцагчийн нэр' },
                 amount: { type: SchemaType.NUMBER, description: 'Мөрийн дүн (₮)' },
                 due_date: { type: SchemaType.STRING, description: 'Төлөх огноо YYYY-MM-DD (default өнөөдөр)' },
@@ -895,7 +898,7 @@ const writeDefinitions: ToolDefinition[] = [
             properties: {
                 payment_id: { type: SchemaType.STRING, description: 'Хуваарийн мөрийн ID' },
                 contract_id: { type: SchemaType.STRING, description: 'Гэрээний ID' },
-                contract_number: { type: SchemaType.STRING, description: 'Гэрээний дугаар' },
+                contract_number: { type: SchemaType.STRING, description: CONTRACT_NUMBER_LOOKUP },
                 customer_name: { type: SchemaType.STRING, description: 'Харилцагчийн нэр' },
                 installment_number: { type: SchemaType.NUMBER, description: 'Аль мөр' },
                 paid_amount: { type: SchemaType.NUMBER, description: 'Төлсөн дүн (default: мөрийн бүтэн дүн)' },
@@ -1039,7 +1042,7 @@ const deleteDefinitions: ToolDefinition[] = [
             type: SchemaType.OBJECT,
             properties: {
                 contract_id: { type: SchemaType.STRING, description: 'Гэрээний ID' },
-                contract_number: { type: SchemaType.STRING, description: 'Гэрээний дугаар' },
+                contract_number: { type: SchemaType.STRING, description: CONTRACT_NUMBER_LOOKUP },
                 customer_name: { type: SchemaType.STRING, description: 'Харилцагчийн нэрээр хайх' },
                 reason: { type: SchemaType.STRING, description: 'Устгах шалтгаан' }
             }

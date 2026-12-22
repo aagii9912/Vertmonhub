@@ -158,7 +158,7 @@ describe('get_contract_details', () => {
             customer_first_name: 'Туршилт', customer_last_name: 'Нэр', total_price: 95000000, overdue_amount: 0, overdue_as_of: LATEST,
         })];
         const result: any = await fetchContractDetails('shop-1', { contract_number: 'EL-001' });
-        const columns = selects.find(s => s.table === 'property_contracts')!.columns;
+        const columns = selects.filter(s => s.table === 'property_contracts').at(-1)!.columns;
         for (const field of ['order_date', 'payment_condition', 'overdue_amount', 'overdue_as_of', 'customer_first_name', 'customer_last_name', 'notes']) {
             expect(columns).toContain(field);
         }
@@ -176,6 +176,25 @@ describe('get_contract_details', () => {
         expect(result.contract.paid_amount_fmt).toBe('40₮');
         expect(result.contract).not.toHaveProperty('paid_note');
         expect(result.contract).not.toHaveProperty('overdue_note');
+    });
+
+    it('нэг дугаартай хэд хэдэн байраас эхнийхийг чимээгүй сонгохгүй — байраар нь жагсааж contract_id асууна', async () => {
+        db.tables.property_contracts = [
+            contract('parking', { contract_number: 'EL-P-1/27', product_type: 'parking', unit_label: 'Б1-42 (01)', customer_name: 'Туршилт.Нэр' }),
+            contract('storage', { contract_number: 'EL-P-1/27', product_type: 'industry', unit_label: 'Б1-15 (01)', customer_name: 'Туршилт.Нэр' }),
+            contract('gone', { contract_number: 'EL-P-1/27', deleted_at: '2026-10-02T00:00:00Z' }),
+        ];
+        const asked: any = await fetchContractDetails('shop-1', { contract_number: 'EL-P-1/27' });
+        expect(asked).toEqual({
+            error: expect.stringMatching(/«EL-P-1\/27» дугаартай 2 байр байна.*contract_id/),
+            options: [
+                { id: 'parking', contract_number: 'EL-P-1/27', unit: 'Зогсоол Б1-42 (01)', customer_name: 'Туршилт.Нэр', status: 'active' },
+                { id: 'storage', contract_number: 'EL-P-1/27', unit: 'Агуулах Б1-15 (01)', customer_name: 'Туршилт.Нэр', status: 'active' },
+            ],
+        });
+        const chosen: any = await fetchContractDetails('shop-1', { contract_id: 'storage', contract_number: 'EL-P-1/27' });
+        expect(chosen.contract).toMatchObject({ id: 'storage' });
+        expect(await fetchContractDetails('shop-1', { contract_number: 'EL-0' })).toEqual({ error: 'Гэрээ олдсонгүй' });
     });
 });
 

@@ -57,6 +57,33 @@ export const CONTRACT_DETAIL_ONLY_COLUMNS = ['Төлөв', 'Тоот', 'Загв
 /** product_type ↔ «Төрөл» (байрны нөөцийн ангиллын нэртэй ижил). Мэдэгдэхгүй төрөлд түлхүүр байхгүй. */
 export const HUB_TYPE_LABEL: Readonly<Record<string, string>> = UNIT_CATEGORY_LABEL;
 
+/** Гэрээний байрыг нэрлэхэд хэрэгтэй баганууд. */
+export interface ContractUnitSource {
+    product_type?: string | null;
+    unit_label?: string | null;
+    block_name?: string | null;
+    unit_number?: string | null;
+    legacy_unit_number?: string | null;
+}
+/** «Зогсоол Б1-42 (01)», орон сууц бол «Б1-35» — зогсоол, агуулахын код давтагддаг тул төрөлтэй нь. */
+export function unitDisplayName(type: string | null | undefined, code: string): string {
+    if (!type || type === 'residential') return code;
+    return `${Object.hasOwn(HUB_TYPE_LABEL, type) ? HUB_TYPE_LABEL[type] : type} ${code}`.trim();
+}
+/** Гэрээний байр (`unit_label`, эс бөгөөс блок-тоот); байр мэдэгдэхгүй бол null. */
+export function contractUnitName(contract: ContractUnitSource): string | null {
+    const code = contract.unit_label?.split(',')[0].trim()
+        || [contract.block_name, contract.legacy_unit_number ?? contract.unit_number].filter(Boolean).join('-');
+    return code ? unitDisplayName(contract.product_type, code) : null;
+}
+/**
+ * «EL-P-26/27 · Зогсоол Б1-42 (01)». Нэг дугаар нэг захиалагчийн хэд хэдэн байранд байж болох тул дугаар дангаараа гэрээг
+ * ялгахгүй — гэрээ сонгох, цуцлах, батлах газар бүр үүнийг харуулна. Дугаар, байр хоёулаа алга бол null.
+ */
+export function contractRefLabel(contract: ContractUnitSource & { contract_number?: string | null }): string | null {
+    return [contract.contract_number?.trim() || null, contractUnitName(contract)].filter(Boolean).join(' · ') || null;
+}
+
 const normalize = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase();
 
 const TYPE_BY_WORD = new Map<string, InventoryCategory>(

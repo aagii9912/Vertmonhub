@@ -32,6 +32,7 @@ import { formatMNT } from '@/lib/utils/currency';
 import { contractIdsByPreviousHolder, listContractTransfers } from '@/lib/services/ContractService';
 import { propertyStatusLabel, unitStatusLabel, type InventoryStatus } from '@/lib/inventory/labels';
 import { contractStatusLabel } from '@/lib/contracts/labels';
+import { contractRefLabel, contractUnitName } from '@/lib/contracts/list-format';
 import { loadLatestContractListImport, NOT_CANCELLED_CONTRACT, readLatestContractListImport } from '@/lib/contracts/live';
 import { ORDER_DATE_ERRORS, orderDateIssue } from '@/lib/contracts/order-date';
 import { summarizeContracts, type ContractSummaryRow } from '@/lib/contracts/summary';
@@ -41,6 +42,7 @@ import { unitDisplayNumber } from '@/lib/inventory/labels';
 import { parseUnitUpdate, unitFieldLabel, updateInventoryUnit } from '@/lib/inventory/unit-update';
 import { viewingSelectionText, type ViewingInterest } from '@/lib/viewings/interests';
 import { REFERRAL_FIELD_LABEL } from '@/lib/sales/referral-sources';
+import { CONTRACT_CHOICE_FIELDS, contractChoice } from './contract-choice';
 
 /** Timeline-д «хэн өөрчилсөн»-ийг тэмдэглэх (UI-ийн PATCH /leads/[id]-тэй ижил). */
 export interface LeadActor { userId?: string | null; userName?: string | null }
@@ -531,6 +533,15 @@ export async function fetchContractDetails(shopId: string, args: any) {
     if (!args.contract_id && !args.contract_number && !args.customer_phone) {
         return { error: 'contract_id, contract_number эсвэл customer_phone шаардлагатай' };
     }
+    if (!args.contract_id && args.contract_number) {
+        // Нэг дугаар хэд хэдэн байранд байж болно (зогсоол + агуулах) — эхнийхийг чимээгүй сонгохгүй.
+        const { data: same, error: sameError } = await supabaseAdmin.from('property_contracts').select(CONTRACT_CHOICE_FIELDS)
+            .eq('shop_id', shopId).is('deleted_at', null).eq('contract_number', args.contract_number).limit(20);
+        if (sameError) return { error: `Алдаа: ${sameError.message}` };
+        if (!same?.length) return { error: 'Гэрээ олдсонгүй' };
+        if (same.length > 1) return contractChoice(same, 20);
+        args = { ...args, contract_id: same[0].id };
+    }
     const { data, error } = await runExcludingDeleted((excludeDeleted) => {
         let query = supabaseAdmin.from('property_contracts')
             .select(CONTRACT_DETAIL_FIELDS)
@@ -538,14 +549,13 @@ export async function fetchContractDetails(shopId: string, args: any) {
             .limit(1);
         if (excludeDeleted) query = query.is('deleted_at', null);
         if (args.contract_id) query = query.eq('id', args.contract_id);
-        else if (args.contract_number) query = query.eq('contract_number', args.contract_number);
         else query = query.eq('customer_phone', args.customer_phone);
         return query.maybeSingle();
     });
     if (error) return { error: `Алдаа: ${error.message}` };
     let contract: any = data;
     let matchedPreviousHolder = false;
-    if (!contract && !args.contract_id && !args.contract_number && args.customer_phone) {
+    if (!contract && !args.contract_id && args.customer_phone) {
         // Утас нь өмнөх эзэмшигчийнх байж болно (гэрээ өөр хүнд шилжсэн).
         let ids: string[];
         try { ids = await contractIdsByPreviousHolder(supabaseAdmin, shopId, String(args.customer_phone)); }
@@ -1193,7 +1203,7 @@ export async function updateContractStatus(shopId: string, args: any, confirm = 
     }
     let query = supabaseAdmin
         .from('property_contracts')
-        .select('id, contract_number, contract_status, customer_name')
+        .select(CONTRACT_CHOICE_FIELDS)
         .eq('shop_id', shopId)
         .is('deleted_at', null);
     if (args.contract_id) query = query.eq('id', args.contract_id);
@@ -1202,18 +1212,14 @@ export async function updateContractStatus(shopId: string, args: any, confirm = 
 
     const { data: rows } = await query.limit(20);
     if (!rows || rows.length === 0) return { error: 'Гэрээ олдсонгүй' };
-    if (rows.length > 1) {
-        return {
-            error: `${rows.length} гэрээ олдлоо, дугаараар тодруулна уу`,
-            options: rows.slice(0, 10).map(r => ({ id: r.id, contract_number: r.contract_number, status: r.contract_status })),
-        };
-    }
+    if (rows.length > 1) return contractChoice(rows);
     const c = rows[0];
+    const label = contractRefLabel(c);
     if (!confirm) {
         return confirmNeeded('update_contract_status',
             { contract_id: c.id, new_status: args.new_status },
-            `Гэрээний төлөв өөрчлөх: ${c.contract_number || c.customer_name}`,
-            { Гэрээ: c.contract_number || '-', Харилцагч: c.customer_name || '-', 'Одоогийн төлөв': c.contract_status, 'Шинэ төлөв': args.new_status });
+            `Гэрээний төлөв өөрчлөх: ${label || c.customer_name}`,
+            { Гэрээ: label || '-', Харилцагч: c.customer_name || '-', 'Одоогийн төлөв': c.contract_status, 'Шинэ төлөв': args.new_status });
     }
     const { error } = await supabaseAdmin
         .from('property_contracts')
@@ -1221,7 +1227,7 @@ export async function updateContractStatus(shopId: string, args: any, confirm = 
         .eq('id', c.id)
         .eq('shop_id', shopId);
     if (error) return { error: `Алдаа: ${error.message}` };
-    return { success: true, contract: c.contract_number, oldStatus: c.contract_status, newStatus: args.new_status };
+    return { success: true, contract: label, oldStatus: c.contract_status, newStatus: args.new_status };
 }
 
 /**
@@ -1726,6 +1732,16 @@ export async function createContract(shopId: string, args: any, confirm = false,
     }
 
     if (args.total_price != null && !isAmount(args.total_price)) return { error: 'total_price-ийг төгрөгөөр, зөвхөн тоогоор өгнө үү' };
+    const contractNumber = String(args.contract_number ?? '').trim() || null;
+    if (contractNumber) {
+        // Нэг дугаартай хэд хэдэн байрыг зөвхөн Excel импорт (захиалагчийг нь тулгаж) бүртгэнэ; эндхийн гэрээ бүртгэлийн байргүй.
+        const taken = await supabaseAdmin.from('property_contracts').select(CONTRACT_CHOICE_FIELDS)
+            .eq('shop_id', shopId).is('deleted_at', null).eq('contract_number', contractNumber).limit(5);
+        if (taken.error) return { error: 'Гэрээний дугаар давхардсан эсэхийг шалгаж чадсангүй. Дахин оролдоно уу.' };
+        if (taken.data?.length) {
+            return { error: `«${contractNumber}» дугаар аль хэдийн бүртгэлтэй (${taken.data.map(row => contractUnitName(row) ?? 'байргүй гэрээ').join(', ')}). Нэг дугаартай хэд хэдэн байрыг «Гэрээ» → «Excel импорт»-оор оруулна; өөр гэрээ бол өөр дугаар өгнө үү.` };
+        }
+    }
     const preview = {
         Харилцагч: args.customer_name, Утас: args.customer_phone || '-',
         'Захиалга өгсөн огноо': orderDate.date,
@@ -1756,7 +1772,7 @@ export async function createContract(shopId: string, args: any, confirm = false,
         ...(paidByErp ? { paid_amount: null, balance: null } : { balance: args.total_price ?? null }),
         block_name: args.block_name || null,
         unit_number: args.unit_number || null,
-        contract_number: args.contract_number || null,
+        contract_number: contractNumber,
         sales_channel: salesChannel,
         sales_manager: salesManagerName || null,
         // «Захиалга өгсөн огноо» = борлуулалтын огноо (HUB импортын дүрэм): order_date ба contract_date хоёуланд.
@@ -1773,7 +1789,7 @@ export async function createContract(shopId: string, args: any, confirm = false,
 
 export async function deleteContract(shopId: string, args: any, confirm = false) {
     let query = supabaseAdmin.from('property_contracts')
-        .select('id, contract_number, customer_name, contract_status')
+        .select(CONTRACT_CHOICE_FIELDS)
         .eq('shop_id', shopId).is('deleted_at', null);
     if (args.contract_id) query = query.eq('id', args.contract_id);
     else if (args.contract_number) query = query.ilike('contract_number', `%${args.contract_number}%`);
@@ -1782,17 +1798,18 @@ export async function deleteContract(shopId: string, args: any, confirm = false)
 
     const { data: contracts } = await query;
     if (!contracts || contracts.length === 0) return { error: 'Гэрээ олдсонгүй' };
-    if (contracts.length > 1) return { error: `${contracts.length} гэрээ олдлоо, тодруулна уу`, options: contracts.map(c => ({ id: c.id, number: c.contract_number, name: c.customer_name })) };
+    if (contracts.length > 1) return contractChoice(contracts, 20);
     const c = contracts[0];
+    const label = contractRefLabel(c);
 
     if (!confirm) {
-        return confirmNeeded('delete_contract', { contract_id: c.id, reason: args.reason }, `Гэрээ устгах: ${c.customer_name || c.contract_number || ''}`,
-            { Харилцагч: c.customer_name || '-', 'Гэрээ №': c.contract_number || '-', Шалтгаан: args.reason || '-' });
+        return confirmNeeded('delete_contract', { contract_id: c.id, reason: args.reason }, `Гэрээ устгах: ${[c.customer_name, label].filter(Boolean).join(' · ')}`,
+            { Харилцагч: c.customer_name || '-', Гэрээ: label || '-', Шалтгаан: args.reason || '-' });
     }
 
     const { error } = await supabaseAdmin.from('property_contracts').update({ deleted_at: new Date().toISOString(), contract_status: 'cancelled' }).eq('id', c.id);
     if (error) return { error: `Алдаа: ${error.message}` };
-    return { success: true, message: `"${c.customer_name || c.contract_number}" гэрээг устгалаа (сэргээх боломжтой).`, contractId: c.id };
+    return { success: true, message: `"${[c.customer_name, label].filter(Boolean).join(' · ')}" гэрээг устгалаа (сэргээх боломжтой).`, contractId: c.id };
 }
 
 // ---- Customer delete (харилцагч хасах) ----
@@ -2072,14 +2089,14 @@ async function resolveEntity(shopId: string, entityType: string, args: any, scop
         return { id: data[0].id, label: data[0].name };
     }
     // contract
-    let q = supabaseAdmin.from('property_contracts').select('id, contract_number, customer_name').eq('shop_id', shopId).is('deleted_at', null);
+    let q = supabaseAdmin.from('property_contracts').select(CONTRACT_CHOICE_FIELDS).eq('shop_id', shopId).is('deleted_at', null);
     if (byId) q = q.eq('id', byId);
     else if (args.contract_number) q = q.ilike('contract_number', `%${args.contract_number}%`);
     else q = q.ilike('customer_name', `%${args.entity_name || ''}%`);
     const { data } = await q;
     if (!data || !data.length) return { error: 'Гэрээ олдсонгүй' };
-    if (data.length > 1) return { error: `${data.length} гэрээ олдлоо, тодруулна уу`, options: data.map(d => ({ id: d.id, name: d.customer_name || d.contract_number })) };
-    return { id: data[0].id, label: data[0].customer_name || data[0].contract_number || 'гэрээ' };
+    if (data.length > 1) return contractChoice(data, 20);
+    return { id: data[0].id, label: [data[0].customer_name, contractRefLabel(data[0])].filter(Boolean).join(' · ') || 'гэрээ' };
 }
 
 export async function attachFile(shopId: string, args: any, confirm = false, salesManagerName = '', userId?: string, perms?: { role: string; modules?: string[] }, scope: SalesProjectScope = UNRESTRICTED_SALES_SCOPE) {

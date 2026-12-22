@@ -451,6 +451,15 @@ describe('ContractDetail cancel and restore', () => {
         }
     });
 
+    it('names the unit next to a contract number that covers several units', () => {
+        mocks.contract = loaded({ contract: { ...contract, product_type: 'parking', unit_label: 'Б1-42 (01)' } });
+        render(<ContractDetail id="contract-1" />);
+        expect(screen.getByText('VM-2026-001')).toBeInTheDocument();
+        expect(screen.getByText('Зогсоол Б1-42 (01)')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Цуцлах' }));
+        expect(within(dialog()).getByRole('heading', { name: '«VM-2026-001 · Зогсоол Б1-42 (01)» гэрээг цуцлах уу?' })).toBeInTheDocument();
+    });
+
     it('states what cancelling does and sends nothing until confirmed', async () => {
         render(<ContractDetail id="contract-1" />);
         fireEvent.click(screen.getByRole('button', { name: 'Цуцлах' }));
