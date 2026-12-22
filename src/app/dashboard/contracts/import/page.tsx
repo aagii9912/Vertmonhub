@@ -21,12 +21,12 @@ import { cn } from '@/lib/utils';
 import { ubDateStr } from '@/lib/utils/date';
 import { HUB_STATUS_LABEL, contractChannelLabel } from '@/lib/contracts/labels';
 import type {
-    ContractListBlockingItem, ContractListCounts, ContractListFileTotal, ContractListInferredUnit, ContractListInfoItem, ContractListInsertItem,
+    ContractListBlockingItem, ContractListCounts, ContractListFileKind, ContractListFileTotal, ContractListInferredUnit, ContractListInfoItem, ContractListInsertItem,
     ContractListMissingItem, ContractListPaidUpdate, ContractListReviewItem, ContractListUnitMismatch, ContractListUpdateGroup,
 } from '@/lib/contracts/list-import';
 
 /**
- * «Гэрээ» → «Excel импорт»: ERP-ийн HUB гэрээний жагсаалт (16 багана). 1 «Файл» → 2 «Шалгах» (юу ч бичихгүй,
+ * «Гэрээ» → «Excel импорт»: ERP-ийн HUB гэрээний жагсаалт (16 багана) эсвэл `property.sale` экспорт. 1 «Файл» → 2 «Шалгах» (юу ч бичихгүй,
  * өөрчлөлтийн жагсаалт) → 3 «Хадгалсан». Төлсөн дүн, үлдэгдэл, байрны төлөвт импорт хүрэхгүй.
  */
 
@@ -34,6 +34,8 @@ interface LatestImport { report_date: string; file_name: string | null; row_coun
 interface Preview {
     fileName: string | null;
     reportDate: string;
+    /** Файлын эх: ERP HUB жагсаалт, ERP `property.sale`, эсвэл Hub-ийн өөрийн экспорт (хуучин хариунд байхгүй). */
+    fileKind?: ContractListFileKind;
     sheetName: string | null;
     rowCount: number;
     counts: ContractListCounts;
@@ -69,6 +71,9 @@ const MONEY_FIELDS = new Set(['total_price', 'price_per_sqm', 'prepayment_due', 
 const number = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: 2 });
 /** Мөнгө ERP-ийн файлын форматаар (#,##0) — бүхэл төгрөг. */
 const money = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: 0 });
+const KIND_LABEL: Record<ContractListFileKind, string> = {
+    hub: 'HUB багана танигдлаа', erp_sale: 'ERP-ийн гэрээний экспорт (property.sale) танигдлаа', hub_export: 'Hub-ийн өөрийн экспорт',
+};
 /** Гэрээнд өөрчлөлтгүй, зөвхөн «Нийт төлсөн дүн» шинэчлэгдэх файл. */
 const paidOnlyOf = (preview: Preview) => (preview.opsCount === 0 && preview.paidUpdate ? preview.paidUpdate : null);
 
@@ -194,7 +199,7 @@ function ImportWorkspace({ shopId }: { shopId: string }) {
     return (
         <div className="flex min-w-0 flex-col gap-5">
             <PageHeader title="Гэрээний Excel импорт" className="mb-0"
-                subtitle="ERP-ийн HUB гэрээний жагсаалтыг оруулж, гэрээний огноо, нөхцөл, төлбөр хоцролтыг шинэчилнэ." />
+                subtitle="ERP-ээс татсан гэрээний файлыг оруулж, гэрээний огноо, нөхцөл, төлбөр хоцролтыг шинэчилнэ." />
             <ol className="flex flex-wrap items-center gap-2 text-sm" aria-label="Импортын алхам">
                 {STEPS.map(([key, label], index) => {
                     const current = step === key;
@@ -223,7 +228,7 @@ function ImportWorkspace({ shopId }: { shopId: string }) {
             )}
 
             {step === 'file' && (
-                <SectionCard title="Файл" icon={FileSpreadsheet} description="ERP-ээс татсан гэрээний жагсаалт (.xlsx, .csv), 4 MB хүртэл. Файл баганын нэрээрээ танигдана.">
+                <SectionCard title="Файл" icon={FileSpreadsheet} description="ERP-ээс татсан гэрээний файл — HUB жагсаалт эсвэл property.sale экспорт (.xlsx, .csv), 4 MB хүртэл. Файл баганын нэрээрээ танигдана. Hub-аас «Excel татах»-аар авсан файлд ERP-ийн шинэ мэдээлэл байхгүй.">
                     <div className="mt-4 grid items-end gap-4 sm:grid-cols-[minmax(0,1fr)_200px]">
                         <label className="grid min-w-0 gap-1.5 text-sm">Файл
                             {/* Preflight нь файлын товчийг цэвэрлэдэг — талбарын хүрээ, харагдах товчтой (огнооны талбартай ижил өндөр). */}
@@ -296,16 +301,34 @@ function ReviewStep({ preview, busy, acceptReview, onAcceptReview, allowOlder, o
     const nothing = preview.opsCount === 0 && !paidOnly;
     const blocked = preview.blocking.length > 0;
     const inferred = preview.inferredUnits ?? [];
+    const ownExport = preview.fileKind === 'hub_export';
     // Шалгах зүйл: дүн/төлөв өөрчлөгдөх гэрээ эсвэл давхар, загвараар таньсан тоот — аль нэг нь байвал баталгаажуулалт шаардана.
-    const needsAccept = preview.review.length > 0 || inferred.length > 0;
+    // Hub-ийн өөрийн экспортоос гарсан аливаа өөрчлөлт (гараар зассан эсвэл хуучирсан утга) ч мөн адил.
+    const needsAccept = preview.review.length > 0 || inferred.length > 0 || (ownExport && !nothing);
     const disabled = busy || !preview.canCommit || (needsAccept && !acceptReview) || (!!preview.olderThanLatest && !allowOlder);
     const undated = preview.missing.filter(item => item.undated).length;
     return (
         <>
             <p className="text-sm text-muted-foreground">
-                {preview.fileName ?? 'Файл'} · <span className="num">{preview.rowCount}</span> мөр · HUB багана танигдлаа{preview.missingColumns?.length ? ` («${preview.missingColumns.join('», «')}» алга — өөрчлөгдөхгүй)` : ''} · <span className="num">{preview.units.distinct}</span> байр
+                {preview.fileName ?? 'Файл'} · <span className="num">{preview.rowCount}</span> мөр · {KIND_LABEL[preview.fileKind ?? 'hub']}{preview.missingColumns?.length ? ` («${preview.missingColumns.join('», «')}» алга — өөрчлөгдөхгүй)` : ''} · <span className="num">{preview.units.distinct}</span> байр
                 {preview.units.resold > 0 && <> (<span className="num">{preview.units.resold}</span> байр цуцлагдаж дахин зарагдсан)</>} · файлын огноо <span className="num">{preview.reportDate}</span>
             </p>
+
+            {ownExport && (
+                <Alert variant="warning">
+                    <AlertTitle>Энэ бол Hub-ийн өөрийн экспорт — ERP-ийн шинэ мэдээлэл байхгүй</AlertTitle>
+                    <AlertDescription>
+                        <p>Файлыг Hub-ийн «Гэрээ» → «Excel татах»-аар татсан байна. Дотор нь Hub-д бүртгэлтэй байсан гэрээ л байгаа тул оруулахад гэрээ шинэчлэгдэхгүй. Шинэ гэрээ, төлбөр хоцролтыг оруулах бол ERP-ээс татсан файлыг (HUB жагсаалт эсвэл property.sale) сонгоно уу.</p>
+                        {!nothing && <p className="mt-1">Доорх өөрчлөлт нь файлд гараар зассан утга, эсвэл экспортоос хойш Hub-д өөрчлөгдсөн (устгасан) гэрээний хуучин утга байж болно. Батлахаас өмнө шалгаарай.</p>}
+                        {!nothing && preview.review.length === 0 && inferred.length === 0 && (
+                            <label className="mt-2 flex items-center gap-2 text-foreground">
+                                <Checkbox checked={acceptReview} disabled={busy} onCheckedChange={value => onAcceptReview(value === true)} />
+                                Доорх өөрчлөлтийг шалгасан
+                            </label>
+                        )}
+                    </AlertDescription>
+                </Alert>
+            )}
 
             <StatBar columns={3} className="mb-0">
                 <StatTile label="Шинэ гэрээ" value={counts.insert + counts.insertCancelled} helper={`${counts.insert} идэвхтэй · ${counts.insertCancelled} цуцлагдсан`} />
@@ -316,7 +339,7 @@ function ReviewStep({ preview, busy, acceptReview, onAcceptReview, allowOlder, o
                 <StatTile label="Байрны төлөв зөрүүтэй" value={preview.unitStatusMismatches.length} helper="Импорт байрны төлөвийг өөрчлөхгүй" />
             </StatBar>
 
-            {nothing && !blocked && <Alert variant="success">Бүгд хэвээр — өөрчлөх зүйлгүй.</Alert>}
+            {nothing && !blocked && !ownExport && <Alert variant="success">Бүгд хэвээр — өөрчлөх зүйлгүй.</Alert>}
             {paidOnly && !blocked && (
                 <Alert variant="info">
                     <AlertTitle>Гэрээнд өөрчлөлт алга — зөвхөн төлсөн дүн («Бэлэн төлөлт») шинэчлэгдэнэ</AlertTitle>

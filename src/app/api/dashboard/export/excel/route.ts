@@ -11,7 +11,7 @@ import { fetchAllRows } from '@/lib/utils/pagination';
 import { leadCategoryLabel, leadDisplayName, sourceLabel, statusLabel } from '@/lib/leads/labels';
 import { UNIT_STATUS_LABEL, unitCategoryLabel } from '@/lib/inventory/labels';
 import { contractChannelLabel, contractStatusLabel } from '@/lib/contracts/labels';
-import { CONTRACT_LIST_COLUMNS, CONTRACT_LIST_COL_WIDTHS, CONTRACT_LIST_NUMFMT, contractListRow, contractUnitNumber } from '@/lib/contracts/list-format';
+import { CONTRACT_LIST_COLUMNS, CONTRACT_LIST_COL_WIDTHS, CONTRACT_LIST_EXPORT_SHEET, CONTRACT_LIST_NUMFMT, contractListExportName, contractListRow, contractUnitNumber } from '@/lib/contracts/list-format';
 import { leadsReportInstants, resolveLeadsReportRange } from '@/lib/reports/leads-summary';
 import { loadContractTransferSummaries } from '@/lib/services/ContractService';
 import { listLeadCategories } from '@/lib/services/LeadCategoryService';
@@ -225,14 +225,15 @@ export async function GET(request: NextRequest) {
                 projectFileLabel(supabase, authShop),
             ]);
             sheet = {
-                name: 'Гэрээ',
+                // Sheet, файлын нэрээр импорт энэ файлыг Hub-ийн өөрийн экспорт гэж таньдаг (`isOwnContractExport`).
+                name: CONTRACT_LIST_EXPORT_SHEET,
                 columns: CONTRACT_LIST_COLUMNS,
                 rows: [...rows].sort(compareHubRows).map(contractListRow),
                 numFmts: CONTRACT_LIST_NUMFMT,
                 colWidths: CONTRACT_LIST_COL_WIDTHS,
                 headerStyle: 'bold',
             };
-            filename = `${label}_гэрээ_${ubDateStr()}.xlsx`;
+            filename = contractListExportName(label, ubDateStr());
 
         } else if (type === 'manager') {
             const { managers } = await getManagerPerformance(supabase, shopId);

@@ -425,6 +425,49 @@ describe('POST /api/dashboard/contracts/import — «Нийт төлсөн дү�
     });
 });
 
+describe('POST /api/dashboard/contracts/import — file source (Hub export, property.sale)', () => {
+    const LATEST = { shop_id: 'shop-1', report_date: '2026-10-18', file_name: 'HUB data.xlsx', row_count: 2, rows: [], created_at: '2026-10-18T02:00:00Z', created_by_name: 'Номин' };
+    const stored = { order_date: '2026-10-15', contract_date: '2026-10-15', payment_condition: 'Энгийн', overdue_amount: 0, overdue_as_of: '2026-10-18',
+        customer_first_name: 'Тэмүүлэн', customer_last_name: 'Болд' };
+    const ownExport = async (rows: Row[]) => new File([await buildWorkbookBuffer([{ name: 'Гэрээ', columns: CONTRACT_LIST_COLUMNS, rows }])], 'Elysium_Residence_гэрээ_2026-10-21.xlsx');
+    beforeEach(() => { state.tables.property_contracts = [contract(1, stored)]; state.tables.contract_list_imports = [LATEST]; });
+
+    it('recognises the Hub\'s own export and offers nothing to commit', async () => {
+        const body = await (await preview(await ownExport([hubRow()]))).json();
+        expect(body).toMatchObject({ fileKind: 'hub_export', opsCount: 0, canCommit: false, reportDate: '2026-10-18', counts: { unchanged: 1, update: 0 } });
+        const refused = await post({ action: 'commit', reportDate: '2026-10-21', requestId: REQUEST, planHash: body.planHash, acceptReview: 'true' }, await ownExport([hubRow()]));
+        expect(await refused.json()).toMatchObject({ code: 'no_changes' });
+        expect(state.rpc).not.toHaveBeenCalled();
+    });
+
+    it('commits a hand-edited export only after confirmation, dated by the latest ERP file', async () => {
+        const file = () => ownExport([hubRow({ 'Захиалгын нөхцөл': 'Тусгай' })]);
+        const body = await (await preview(await file())).json();
+        expect(body).toMatchObject({ fileKind: 'hub_export', opsCount: 1, canCommit: true, review: [] });
+        const fields = { action: 'commit', reportDate: '2026-10-21', requestId: REQUEST, planHash: body.planHash };
+        const unconfirmed = await post({ ...fields, acceptReview: 'false' }, await file());
+        expect(unconfirmed.status).toBe(400);
+        expect(await unconfirmed.json()).toMatchObject({ code: 'review_required' });
+        expect(state.rpc).not.toHaveBeenCalled();
+        expect((await post({ ...fields, acceptReview: 'true' }, await file())).status).toBe(201);
+        const args = state.rpc.mock.calls[0][1];
+        expect(args).toMatchObject({ p_report_date: '2026-10-18', p_summary: { fileKind: 'hub_export' } });
+        expect(args.p_ops).toMatchObject([{ op: 'update', set: { payment_condition: 'Тусгай' } }]);
+    });
+
+    it('imports a property.sale export through the same plan at its own date', async () => {
+        const sale = { 'Бүтээгдэхүүн': 'Б2-231, A, Орон сууц, ТЕСТ', 'Үндсэн захиалагч': 'Нараа.Бат ТТ00000000', 'Гэрээний дугаар': 'EL-9', 'Борлуулалтын менежер': 'Номин', 'Давхар': '22',
+            'Урьдчилгааны нөхцөл': '30%', 'М.кв үнэ': 7800000, 'Гэрээлсэн талбай': 58, 'Нийт дүн': 452400000, 'Нийт төлсөн дүн': 0, 'Урьдчилгааны дүн': 135720000, 'Төлбөр хоцролт': 0,
+            'Захиалга өгсөн огноо': '2026-10-20', 'Төлөв': 'Гэрээ үүссэн', 'Захиалгын нөхцөл': 'Энгийн' };
+        const file = () => fileOf([sale], 'property.sale (18).xlsx', Object.keys(sale));
+        const body = await (await preview(await file())).json();
+        expect(body).toMatchObject({ fileKind: 'erp_sale', reportDate: '2026-10-21', canCommit: true, counts: { insert: 1, update: 0, missing: 1 }, inserts: [{ label: 'Б2-231', name: 'Нараа.Бат' }] });
+        expect((await post({ action: 'commit', reportDate: '2026-10-21', requestId: REQUEST, planHash: body.planHash, acceptReview: 'false' }, await file())).status).toBe(201);
+        expect(JSON.stringify(state.rpc.mock.calls[0][1])).not.toMatch(/00000000"|paid_amount|balance/);
+        expect(state.rpc.mock.calls[0][1].p_report_date).toBe('2026-10-21');
+    });
+});
+
 describe('GET /api/dashboard/contracts/import', () => {
     it('is gated by contracts read and returns the latest import', async () => {
         state.tables.contract_list_imports = [{ shop_id: 'shop-1', report_date: '2026-10-21', file_name: 'HUB.xlsx', row_count: 83, created_at: '2026-10-21T02:00:00Z', created_by_name: 'Номин' }];

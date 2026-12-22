@@ -49,7 +49,7 @@ export function erpDate(value: string | null | undefined): string | null {
 
 const text = (row: ErpRow, column: string) => (row[column] ?? '').trim() || null;
 /** Регистрийн дугаар (2 үсэг + 8 цифр) тайланд гаргахгүй. */
-const withoutRegistration = (value: string | null) =>
+export const withoutRegistration = (value: string | null) =>
     value?.replace(/\s*[А-ЯӨҮЁA-Z]{2}\d{8}\b/gu, '').replace(/\s{2,}/g, ' ').trim() || null;
 
 /** «Б1-110» → «Б1»; «202-87» → «202». */

@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROLE_PERMISSIONS } from '../src/lib/rbac';
-import { CONTRACT_LIST_VIEW_COLUMNS } from '../src/lib/contracts/list-format';
+import { CONTRACT_LIST_COLUMNS, CONTRACT_LIST_EXPORT_SHEET, CONTRACT_LIST_VIEW_COLUMNS, contractListExportName, contractListRow } from '../src/lib/contracts/list-format';
 import { summarizeContracts, type ContractSummaryRow } from '../src/lib/contracts/summary';
 import {
     contractListHasWork, parseContractList, planContractListImport, type ContractListContract, type ContractListCounts, type ContractListImportPlan, type ContractListUnit,
@@ -113,8 +113,9 @@ const BLOCKING_ROW = ['Орон сууц', 'Б1', 16, '5', 'E3', 80.32, '30%', 4
  * Тиймээс тестийн үүсгэсэн файлыг нэрээр нь санаж, хөтчөөс агуулга ирээгүй бол түүгээр төлөвлөнө.
  */
 const UPLOADS = new Map<string, ArrayBuffer>();
-async function hubFile(info: TestInfo, name: string, rows: unknown[][]) {
-    const buffer = await buildWorkbookBuffer([{ name: 'Sheet1', aoa: [FILE_HEADERS, ...rows] }]);
+const hubFile = async (info: TestInfo, name: string, rows: unknown[][]) =>
+    saveUpload(info, name, await buildWorkbookBuffer([{ name: 'Sheet1', aoa: [FILE_HEADERS, ...rows] }]));
+function saveUpload(info: TestInfo, name: string, buffer: Awaited<ReturnType<typeof buildWorkbookBuffer>>) {
     const path = info.outputPath(name);
     writeFileSync(path, buffer);
     UPLOADS.set(name, buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength));
@@ -125,17 +126,17 @@ async function hubFile(info: TestInfo, name: string, rows: unknown[][]) {
 type PreviewResult = { status: 400; body: Record<string, unknown>; plan: null; planHash: null }
     | { status: 200; body: Record<string, unknown>; plan: ContractListImportPlan; planHash: string };
 async function previewBody(buffer: ArrayBuffer, fileName: string, reportDate: string): Promise<PreviewResult> {
-    const parse = parseContractList(await readWorkbookSheets(buffer), { reportDate });
+    const parse = parseContractList(await readWorkbookSheets(buffer), { reportDate, fileName });
     if (!parse.found || parse.errors.length) return { status: 400, body: { error: parse.errors[0] ?? 'HUB загварын файл биш', errors: parse.errors }, plan: null, planHash: null };
     const plan = planContractListImport({
         rows: parse.rows, units: UNITS, contracts: CONTRACTS, transferredIds: new Set(), paymentContractIds: new Set(),
-        latestImportDate: LATEST, reportDate, fileName,
+        latestImportDate: LATEST, reportDate, fileName, fileKind: parse.kind,
     });
     if (plan.errors.length) return { status: 400, body: { error: `Файлд ${plan.errors.length} алдаа байна`, errors: plan.errors }, plan: null, planHash: null };
     const { ops, canonical, rows: _rows, summary: _summary, ...view } = plan;
     const planHash = createHash('sha256').update(canonical).digest('hex');
     return { status: 200, plan, planHash, body: {
-        ...view, sheetName: parse.sheetName, rowCount: parse.rows.length, extraColumns: parse.extraColumns, ignoredColumns: parse.ignoredColumns,
+        ...view, fileKind: parse.kind, sheetName: parse.sheetName, rowCount: parse.rows.length, extraColumns: parse.extraColumns, ignoredColumns: parse.ignoredColumns,
         skipped: parse.skipped, latestImport: { report_date: LATEST }, planHash,
         opsCount: ops.length, canCommit: contractListHasWork(plan) && plan.blocking.length === 0,
     } };
@@ -479,6 +480,25 @@ test('гэрээний Excel импорт: файл → шалгах (тоо, ш
     await expect(ws.getByRole('link', { name: 'Өөрчлөлтийн түүх' })).toHaveAttribute('href', '/admin/history');
     await bothThemes(page, info, 'contracts-import-done');
     expect(state.requests.filter(r => r.path === '/api/dashboard/contracts/import').every(r => r.shop === shopId)).toBe(true);
+    expectClean(state);
+});
+
+test('Hub-ийн өөрийн экспортыг буцааж оруулахад ERP-ийн шинэ мэдээлэл биш гэж тайлбарлаж, батлуулахгүй', async ({ page }, info) => {
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    const state = await setup(page);
+    await page.goto('/dashboard/contracts/import');
+    const name = contractListExportName('Elysium_Residence', ubDateStr());
+    const rows = CONTRACTS.map(row => contractListRow(row));
+    await page.getByLabel('Файл', { exact: true }).setInputFiles(saveUpload(info, name, await buildWorkbookBuffer([{ name: CONTRACT_LIST_EXPORT_SHEET, columns: CONTRACT_LIST_COLUMNS, rows }])));
+    await page.getByRole('button', { name: 'Файл шалгах', exact: true }).click();
+    const notice = page.getByRole('alert').filter({ hasText: 'Энэ бол Hub-ийн өөрийн экспорт — ERP-ийн шинэ мэдээлэл байхгүй' });
+    await expect(notice).toBeVisible();
+    await expect(notice).toContainText('ERP-ээс татсан файлыг (HUB жагсаалт эсвэл property.sale) сонгоно уу');
+    await expect(page.getByRole('checkbox')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Батлах', exact: true })).toBeDisabled();
+    expect(await noPageOverflow(page)).toBe(true);
+    await bothThemes(page, info, 'contracts-import-own-export');
+    expect(state.commits).toEqual([]);
     expectClean(state);
 });
 

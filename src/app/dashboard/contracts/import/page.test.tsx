@@ -131,6 +131,32 @@ it('shows units recognised from a «Тоот» 0 row and gates «Батлах» 
     expect((transport.fetch.mock.calls[1][1].body as FormData).get('acceptReview')).toBe('true');
 });
 
+it('says an unchanged Hub export carries no new ERP data instead of a success message', async () => {
+    transport.fetch.mockResolvedValueOnce(reply(200, preview({ fileKind: 'hub_export', review: [], updates: [], inserts: [], opsCount: 0, canCommit: false })));
+    renderPage();
+    await upload();
+    expect(screen.getByText('Энэ бол Hub-ийн өөрийн экспорт — ERP-ийн шинэ мэдээлэл байхгүй')).toBeInTheDocument();
+    expect(screen.queryByText('Бүгд хэвээр — өөрчлөх зүйлгүй.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Батлах' })).toBeDisabled();
+});
+
+it('gates an edited Hub export on its own confirmation', async () => {
+    transport.fetch.mockResolvedValueOnce(reply(200, preview({ fileKind: 'hub_export', review: [], opsCount: 1 })));
+    renderPage();
+    await upload();
+    expect(screen.getByRole('button', { name: 'Батлах' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Доорх өөрчлөлтийг шалгасан' }));
+    expect(screen.getByRole('button', { name: 'Батлах' })).toBeEnabled();
+});
+
+it('names the ERP property.sale export it recognised', async () => {
+    transport.fetch.mockResolvedValueOnce(reply(200, preview({ fileKind: 'erp_sale' })));
+    renderPage();
+    await upload();
+    expect(screen.getByText(/ERP-ийн гэрээний экспорт \(property\.sale\) танигдлаа/)).toBeInTheDocument();
+});
+
 it('asks for one confirmation covering both changed contracts and recognised units', async () => {
     transport.fetch.mockResolvedValueOnce(reply(200, preview({ inferredUnits: [{ row: 2, label: 'Б2-149', block: 'Б2', floor: '8', model: 'C' }] })));
     renderPage();

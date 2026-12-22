@@ -19,12 +19,17 @@
  * хугацаа хэтэрсэн, «Төлбөр хоцролт» хоосон мөр бүрт бэлэн + бартер урьдчилгааг хангасан. Иймд «Бэлэн төлөлт» баганатай файлд
  * «Төлбөр хоцролт», «Бэлэн төлөлт», «Бартер»-ын хоосон нүд = 0 (`BLANK_IS_ZERO`); бусад файлд хоосон = тодорхойгүй хэвээр.
  *
+ * Файлын эх (`ContractListFileKind`, 2026-12-22): `erp_sale` — ERP-ийн `property.sale` экспортыг HUB мөр болгож хөрвүүлээд
+ * (`sale-export.ts`) яг ижил дүрмээр; `hub_export` — Hub-ийн өөрийн экспорт: ERP-ийн шинэ мэдээлэл биш тул хоцролтын огноог
+ * шинэчлэхгүй (дүн нь гараар зассан мөрөөс бусад), өөрчлөлт байвал заавал баталгаажуулна (`ContractListImportService`).
+ *
  * Тулгалт байраар (`${product_type}|${unit_label}`): идэвхтэй/хаасан мөр ↔ амьд гэрээ (ижил огноо эхэлж,
  * дараа нь шинэ ↔ шинэ); цуцалсан мөр ↔ цуцалсан гэрээ огноогоор; цуцалсан мөртэй ижил огноотой амьд гэрээ
  * цуцлагдана (шалгах; байр дахин зарагдсан бол шинэ мөр шинэ гэрээ болно); байранд амьд мөр байхгүй бол үлдсэн
  * цуцалсан мөр амьд гэрээг цуцална (шалгах). Нэг байранд хоёр амьд гэрээ үүсгэхгүй.
  */
-import { CONTRACT_LIST_COLUMNS, HUB_STATUS_LABEL, HUB_TYPE_LABEL, dbFloor, hubContractStatus, hubProductType } from '@/lib/contracts/list-format';
+import { CONTRACT_LIST_COLUMNS, HUB_STATUS_LABEL, HUB_TYPE_LABEL, cleanColumnName, dbFloor, hubContractStatus, hubProductType, isOwnContractExport } from '@/lib/contracts/list-format';
+import { SALE_EXPORT_LABEL, SALE_SOURCE_COLUMNS, isSaleExportSheet, missingSaleColumns, saleExportToHub } from '@/lib/contracts/sale-export';
 import { parseContractChannel, type ContractChannel } from '@/lib/contracts/labels';
 import { contractUnitColumns, pricePerSqmOrNull, roundMoney } from '@/lib/erp/product-contracts';
 import { erpNumber } from '@/lib/erp/records';
@@ -91,7 +96,11 @@ export interface HubRow {
 
 export interface ContractListSheet { name: string; columns: string[]; rows: Record<string, unknown>[] }
 
+/** `hub` = ERP-ийн HUB жагсаалт, `erp_sale` = ERP-ийн `property.sale` экспорт, `hub_export` = Hub-ийн өөрийн экспорт. */
+export type ContractListFileKind = 'hub' | 'erp_sale' | 'hub_export';
+
 export interface ContractListParse {
+    kind: ContractListFileKind;
     /** HUB-ийн sheet олдсон эсэх (заавал багана бүгд байгаа). */
     found: boolean;
     sheetName: string | null;
@@ -107,11 +116,9 @@ export interface ContractListParse {
     skipped: Array<{ row: number; reason: string }>;
 }
 
-const cleanHeader = (value: string) => value.trim().replace(/\s+/g, ' ');
-
 /** HUB-ийн заавал баганууд бүгд байгаа эсэх (толгойн зай хамаагүй). ERP импортын хуудас үүгээр таньж чиглүүлнэ. */
 export function isContractListSheet(columns: readonly string[]): boolean {
-    const present = new Set(columns.map(cleanHeader));
+    const present = new Set(columns.map(cleanColumnName));
     return REQUIRED_COLUMNS.every(column => present.has(column));
 }
 
@@ -147,24 +154,36 @@ function nonNegativeMoney(value: number | null): number | null | 'negative' {
 /**
  * HUB файлыг задлана. 16 баганатай эхний sheet-ийг сонгоно; мөрийн алдаа нэг ч байвал файл бүхэлдээ
  * амжилтгүй (бүх алдааг мөрийн дугаартай буцаана). `reportDate` өгвөл захиалгын огноо түүнээс хойш биш.
+ * HUB sheet алга бол ERP-ийн `property.sale` экспортыг хөрвүүлж уншина. `fileName` — Hub-ийн өөрийн экспортыг танихад.
  */
-export function parseContractList(sheets: readonly ContractListSheet[], options: { reportDate?: string } = {}): ContractListParse {
-    const sheet = sheets.find(s => isContractListSheet(s.columns));
+export function parseContractList(sheets: readonly ContractListSheet[], options: { reportDate?: string; fileName?: string | null } = {}): ContractListParse {
+    const hubSheet = sheets.find(s => isContractListSheet(s.columns));
+    const saleSheet = hubSheet ? undefined : sheets.find(s => isSaleExportSheet(s.columns));
+    const missingSale = saleSheet ? missingSaleColumns(saleSheet.columns) : [];
+    if (saleSheet && missingSale.length) {
+        return {
+            kind: 'erp_sale', found: false, sheetName: null, rows: [], extraColumns: [], ignoredColumns: [], missingColumns: [], skipped: [],
+            errors: [`${SALE_EXPORT_LABEL} танигдлаа, гэхдээ шаардлагатай багана дутуу: ${missingSale.join(', ')}. ERP-ээс эдгээр баганыг нэмж сонгоод дахин татна уу`],
+        };
+    }
+    const sale = saleSheet ? saleExportToHub(saleSheet) : null;
+    const sheet = hubSheet ?? (saleSheet && sale ? { name: saleSheet.name, columns: sale.columns, rows: sale.rows } : undefined);
     if (!sheet) {
         const best = [...sheets].sort((a, b) => matchCount(b.columns) - matchCount(a.columns))[0];
-        const present = new Set((best?.columns ?? []).map(cleanHeader));
+        const present = new Set((best?.columns ?? []).map(cleanColumnName));
         const missing = REQUIRED_COLUMNS.filter(column => !present.has(column));
         return {
-            found: false, sheetName: null, rows: [], extraColumns: [], ignoredColumns: [], missingColumns: [], skipped: [],
+            kind: 'hub', found: false, sheetName: null, rows: [], extraColumns: [], ignoredColumns: [], missingColumns: [], skipped: [],
             errors: [`Файлд HUB загварын баганатай sheet олдсонгүй. Дутуу багана: ${missing.join(', ')}`],
         };
     }
     const keyOf = new Map<string, string>();
     for (const column of sheet.columns) {
-        const clean = cleanHeader(column);
+        const clean = cleanColumnName(column);
         if (!keyOf.has(clean)) keyOf.set(clean, column);
     }
-    const known = new Set<string>([...CONTRACT_LIST_COLUMNS, ...CONTRACT_LIST_EXTRA_COLUMNS]);
+    const kind: ContractListFileKind = sale ? 'erp_sale' : isOwnContractExport(sheet, options.fileName) ? 'hub_export' : 'hub';
+    const known = new Set<string>([...CONTRACT_LIST_COLUMNS, ...CONTRACT_LIST_EXTRA_COLUMNS, ...(sale ? SALE_SOURCE_COLUMNS : [])]);
     const extraColumns = CONTRACT_LIST_EXTRA_COLUMNS.filter(column => keyOf.has(column));
     // «РД», «Нийт үлдэгдэл» гэх мэт танихгүй багана — уншихгүй, хадгалахгүй (жагсаалтад нэрээр л).
     const ignoredColumns = [...keyOf.keys()].filter(column => !known.has(column) && !column.startsWith('__EMPTY'));
@@ -188,7 +207,8 @@ export function parseContractList(sheets: readonly ContractListSheet[], options:
         const block = cellText(get(source, 'Блок'));
         const toothRaw = get(source, 'Тоот');
         const tooth = typeof toothRaw === 'number' && Number.isInteger(toothRaw) ? String(toothRaw) : cellText(toothRaw);
-        if (!typeText && !block && !tooth) {
+        const productError = sale?.productErrors.get(index);
+        if (!typeText && !block && !tooth && !productError) {
             skipped.push({ row: rowNumber, reason: 'Байрны мэдээлэлгүй мөр (нийлбэр эсвэл хоосон) — алгассан' });
             return;
         }
@@ -207,10 +227,14 @@ export function parseContractList(sheets: readonly ContractListSheet[], options:
         if (!statusText) fail('«Төлөв» хоосон');
         else if (!status) fail(`«${statusText}» төлөв танигдсангүй (Гэрээ үүссэн / Гэрээ хаасан / Цуцлагдсан)`);
         const productType = hubProductType(typeText);
-        if (!typeText) fail('«Төрөл» хоосон');
-        else if (!productType) fail(`«${typeText}» төрөл танигдсангүй`);
-        if (!block) fail('«Блок» хоосон');
-        if (!tooth) fail('«Тоот» хоосон');
+        if (productError) {
+            fail(productError);
+        } else {
+            if (!typeText) fail('«Төрөл» хоосон');
+            else if (!productType) fail(`«${typeText}» төрөл танигдсангүй`);
+            if (!block) fail('«Блок» хоосон');
+            if (!tooth) fail('«Тоот» хоосон');
+        }
 
         const number = (column: string): number | null => {
             const parsed = cellNumber(get(source, column));
@@ -268,11 +292,11 @@ export function parseContractList(sheets: readonly ContractListSheet[], options:
             ...(keyOf.has('Суваг') ? { channel: channel ?? null } : {}),
         });
     });
-    return { found: true, sheetName: sheet.name, rows: errors.length ? [] : rows, errors: capErrors(errors), extraColumns, ignoredColumns, missingColumns, skipped };
+    return { kind, found: true, sheetName: sheet.name, rows: errors.length ? [] : rows, errors: capErrors(errors), extraColumns, ignoredColumns, missingColumns, skipped };
 }
 
 function matchCount(columns: readonly string[]): number {
-    const present = new Set(columns.map(cleanHeader));
+    const present = new Set(columns.map(cleanColumnName));
     return REQUIRED_COLUMNS.filter(column => present.has(column)).length;
 }
 
@@ -509,6 +533,8 @@ export interface ContractListPlanInput {
      * төлсөн дүнгийн уншигчийн эх). null/undefined = тэр огноогоор импорт алга.
      */
     sameDateImportRows?: unknown;
+    /** Файлын эх (`parseContractList().kind`); өгөөгүй бол ERP-ийн HUB файл. */
+    fileKind?: ContractListFileKind;
     reportDate: string;
     fileName?: string | null;
     /** Өнөөдөр (UB) — тестэд. */
@@ -746,7 +772,7 @@ export function planContractListImport(input: ContractListPlanInput): ContractLi
         for (const pair of pairs) {
             accounted.add(pair.contract.id);
             const diff = diffPair(pair, { label, reportDate, unit, transferred: transferredIds.has(pair.contract.id),
-                hasPayments: paymentContractIds.has(pair.contract.id) });
+                hasPayments: paymentContractIds.has(pair.contract.id), ownExport: input.fileKind === 'hub_export' });
             info.push(...diff.info);
             blocking.push(...diff.blocking);
             const fields = Object.keys(diff.set) as ContractListField[];
@@ -774,17 +800,17 @@ export function planContractListImport(input: ContractListPlanInput): ContractLi
         const number = contract.contract_number?.trim();
         if (number && !numberOwner.has(number)) numberOwner.set(number, contract);
     }
-    const firstWrite = new Map<string, number>();
+    const firstWrite = new Map<string, { row: number; label: string }>();
     for (const write of [...numberWrites].sort((a, b) => a.row - b.row)) {
         const number = write.number.trim();
         const owner = numberOwner.get(number);
-        const earlierRow = firstWrite.get(number);
-        const where = owner && owner.id !== write.contractId ? `гэрээ ${contractLabel(owner)}` : earlierRow !== undefined ? `мөр ${earlierRow}` : null;
+        const earlier = firstWrite.get(number);
+        const where = owner && owner.id !== write.contractId ? `гэрээ ${contractLabel(owner)}` : earlier ? `мөр ${earlier.row}, ${earlier.label}` : null;
         if (where) {
             blocking.push({ code: 'duplicate_contract_number', label: write.label, row: write.row, ...(write.contractId ? { contractId: write.contractId } : {}),
-                message: `Мөр ${write.row}: гэрээний дугаар «${number}» давхардсан (${where})` });
+                message: `Мөр ${write.row}: гэрээний дугаар «${number}» давхардсан (${where}). Нэг дугаар хоёр гэрээнд бүртгэгдэхгүй — ERP-д дугаарыг засаад файлаа дахин татах, эсвэл файлын энэ мөрийн «Гэрээний дугаар» нүдийг хоосолж оруулна уу` });
         } else {
-            firstWrite.set(number, write.row);
+            firstWrite.set(number, { row: write.row, label: write.label });
         }
     }
 
@@ -851,6 +877,7 @@ export function planContractListImport(input: ContractListPlanInput): ContractLi
         paidUpdate,
         rows: storedRows,
         summary: {
+            fileKind: input.fileKind ?? 'hub',
             counts, fileTotals, units, stillUndated,
             unitStatusMismatches: unitStatusMismatches.length,
             review: review.map(item => item.label),
@@ -909,7 +936,7 @@ export function registerArea(unit: Pick<ContractListUnit, 'sale_area' | 'updated
 const sameCondition = (a: string | null, b: string | null) => (a ?? '').replace(/\s+/g, ' ').trim() === (b ?? '').replace(/\s+/g, ' ').trim();
 
 /** Нэг хос (файлын мөр ↔ гэрээ): автомат, шалгах өөрчлөлт, мэдээлэл, хаалт. expect = DB-ийн одоогийн түүхий утга. */
-function diffPair({ row, contract }: Pair, ctx: { label: string; reportDate: string; transferred: boolean; hasPayments: boolean; unit: ContractListUnit }): PairDiff {
+function diffPair({ row, contract }: Pair, ctx: { label: string; reportDate: string; transferred: boolean; hasPayments: boolean; ownExport: boolean; unit: ContractListUnit }): PairDiff {
     const diff: PairDiff = { set: {}, expect: {}, auto: [], review: [], info: [], blocking: [] };
     const paidKnown = contract.paid_amount !== null && contract.paid_amount !== undefined;
     const blockedMoney: string[] = [];
@@ -946,11 +973,12 @@ function diffPair({ row, contract }: Pair, ctx: { label: string; reportDate: str
     const area = row.area ?? (currentArea === null ? registerArea(ctx.unit, row) : null);
     fillOrReview('price_per_sqm', pricePerSqmOrNull(area ?? currentArea, row.pricePerSqm, row.total), moneyOf(contract.price_per_sqm));
     fillOrReview('contracted_area', area, currentArea);
-    // Хоцролт файлын огноогоор: файлд хоосон бол «мэдэгдэхгүй» (хуучин дүнг одоогийнх мэт үлдээхгүй).
+    // Хоцролт файлын огноогоор: файлд хоосон бол «мэдэгдэхгүй» (хуучин дүнг одоогийнх мэт үлдээхгүй). Hub-ийн өөрийн экспортын
+    // дүн нь Hub-д байсан хуучин дүн — ижил бол шинэ огноо өгөхгүй (хуучин хоцролт өнөөдрийнх мэт харагдана).
     const overdue = moneyOf(contract.overdue_amount);
     if (row.overdue !== overdue) change('overdue_amount', overdue, row.overdue, 'auto');
     const overdueAsOf = dateOf(contract.overdue_as_of);
-    if (overdueAsOf !== ctx.reportDate) change('overdue_as_of', overdueAsOf, ctx.reportDate, 'auto');
+    if (overdueAsOf !== ctx.reportDate && !(ctx.ownExport && row.overdue === overdue)) change('overdue_as_of', overdueAsOf, ctx.reportDate, 'auto');
 
     const current = contract.contract_status;
     if (current === 'transferred') {

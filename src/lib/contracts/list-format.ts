@@ -16,6 +16,21 @@ export const CONTRACT_LIST_COLUMNS = [
     'Урьдчилгааны дүн', 'Төлбөр хоцролт', 'Захиалга өгсөн огноо', 'Төлөв', 'Нэр', 'Овог', 'Захиалгын нөхцөл',
 ] as const;
 export type ContractListColumn = typeof CONTRACT_LIST_COLUMNS[number];
+/** Толгойн нэр: өмнөх/дагах болон давхар зайгүй. */
+export const cleanColumnName = (value: string) => value.trim().replace(/\s+/g, ' ');
+
+/** Hub-ийн өөрийн HUB экспортын sheet, файлын нэр (`export/excel?type=contracts_hub`). ERP-ийн файлын sheet «Sheet1» нэртэй. */
+export const CONTRACT_LIST_EXPORT_SHEET = 'Гэрээ';
+export const contractListExportName = (project: string, date: string) => `${project}_гэрээ_${date}.xlsx`;
+/**
+ * Файл Hub-ийн өөрийн экспорт эсэх: яг 16 багана яг дарааллаараа БА Hub-ийн sheet-ийн нэр эсвэл файлын нэр (CSV болгож
+ * хадгалсан, «… (1).xlsx»). Багана нэмсэн, сольсон файл — энгийн HUB файл.
+ */
+export function isOwnContractExport(sheet: { name: string; columns: readonly string[] }, fileName?: string | null): boolean {
+    const columns = sheet.columns.map(cleanColumnName).filter(column => !column.startsWith('__EMPTY'));
+    return columns.length === CONTRACT_LIST_COLUMNS.length && CONTRACT_LIST_COLUMNS.every((column, index) => columns[index] === column)
+        && (sheet.name === CONTRACT_LIST_EXPORT_SHEET || /_гэрээ_\d{4}-\d{2}-\d{2}/.test(fileName ?? ''));
+}
 
 /**
  * Гэрээний жагсаалтын ДЭЛГЭЦИЙН баганууд — ERP-ийн 2026-11-13-ны экспортын 16 багана, яг тэр дарааллаар (эзэмшигчийн

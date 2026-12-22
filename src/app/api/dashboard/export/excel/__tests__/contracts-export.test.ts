@@ -292,6 +292,8 @@ describe('HUB export → import round trip', () => {
                 expect(parsed.errors, tz).toEqual([]);
                 expect(parsed.skipped, tz).toEqual([]);
                 expect(parsed.ignoredColumns, tz).toEqual([]);
+                // Импортын хуудас энэ файлыг ERP-ийн файлтай андуурахгүй.
+                expect(parsed.kind, tz).toBe('hub_export');
                 expect(parsed.rows, tz).toHaveLength(contracts.length);
 
                 const plan = planContractListImport({

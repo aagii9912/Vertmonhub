@@ -9,6 +9,9 @@
  * дахин тооцоолж, hash зөрвөл 409 `stale_preview`; зөрчил, шалгаагүй өөрчлөлт, хуучин файл → 400; дараа нь
  * `import_contract_list` RPC нэг гүйлгээнд бичнэ (төлсөн дүн, үлдэгдэлд хүрэхгүй). Гэрээнд өөрчлөлтгүй ч «Нийт төлсөн
  * дүн» ижил огноотой импортынхоос зөрвөл (`paidUpdate`) ops = [] -ээр импортын бүртгэл (мөрүүд) л хадгалагдана.
+ *
+ * Hub-ийн өөрийн экспорт (`hub_export`, 2026-12-22): ERP-ийн шинэ мэдээлэл биш тул «сүүлийн импорт»-ын огноог урагшлуулахгүй
+ * (`ownExportDate`), өөрчлөлт (гараар зассан, эсвэл экспортоос хойш Hub-д өөрчлөгдсөн) байвал заавал баталгаажуулна.
  */
 import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -22,7 +25,7 @@ import { CONTRACT_CHANNEL_UNAVAILABLE, isMissingContractChannel } from '@/lib/co
 import { CASH_REPORT_REDIRECT, isCashReportSheet } from '@/lib/contracts/receipts-import';
 import {
     CONTRACT_LIST_CONTRACT_FIELDS, CONTRACT_LIST_UNIT_FIELDS, contractListConflictMessage, contractListHasWork, parseContractList, planContractListImport,
-    type ContractListContract, type ContractListImportPlan, type ContractListParse, type ContractListUnit,
+    type ContractListContract, type ContractListImportPlan, type ContractListParse, type ContractListUnit, type HubRow,
 } from '@/lib/contracts/list-import';
 
 /** RPC нэг удаад 10,000 мөр, өөрчлөлт хүлээн авна. */
@@ -123,6 +126,15 @@ async function loadState(db: SupabaseClient, shopId: string, reportDate: string)
     return { units, contracts, transferredIds, paymentContractIds, latest, sameDateRows };
 }
 
+/**
+ * Hub-ийн өөрийн экспортын мэдээлэл сүүлийн ERP файлын байдлаарх — түүнээс шинэ огноогоор бүртгэвэл бусад гэрээний хоцролт
+ * «хуучирсан» болж, тайлан шинэ ERP файл орсон гэж үзнэ. Файлд түүнээс хойш огноотой гэрээ нэмсэн бол тэр өдрөөр.
+ */
+function ownExportDate(reportDate: string, latest: string | null, rows: readonly HubRow[]): string {
+    if (!latest || reportDate <= latest) return reportDate;
+    return rows.reduce((max, row) => (row.orderDate > max ? row.orderDate : max), latest);
+}
+
 interface BuiltPlan { parse: ContractListParse; plan: ContractListImportPlan; hash: string; latest: LatestContractListImport | null }
 
 async function buildPlan(ctx: ContractListImportContext, file: ContractListImportFile, reportDate: string): Promise<BuiltPlan | ContractListImportResult> {
@@ -130,7 +142,7 @@ async function buildPlan(ctx: ContractListImportContext, file: ContractListImpor
     let sheets: Awaited<ReturnType<typeof readSheets>>;
     try {
         sheets = await readSheets(file);
-        parse = parseContractList(sheets, { reportDate });
+        parse = parseContractList(sheets, { reportDate, fileName: file.name });
     } catch (error) {
         return fail(400, error instanceof Error ? error.message : 'Файл уншиж чадсангүй');
     }
@@ -149,7 +161,8 @@ async function buildPlan(ctx: ContractListImportContext, file: ContractListImpor
     const plan = planContractListImport({
         rows: parse.rows, units: state.units, contracts: state.contracts, transferredIds: state.transferredIds,
         paymentContractIds: state.paymentContractIds, latestImportDate: state.latest?.report_date ?? null,
-        sameDateImportRows: state.sameDateRows, reportDate, fileName: file.name,
+        sameDateImportRows: state.sameDateRows, fileKind: parse.kind, fileName: file.name,
+        reportDate: parse.kind === 'hub_export' ? ownExportDate(reportDate, state.latest?.report_date ?? null, parse.rows) : reportDate,
     });
     if (plan.errors.length) return fail(400, `Файлд ${plan.errors.length} алдаа байна — засаад дахин оруулна уу`, { errors: plan.errors });
     if (plan.ops.length > RPC_ROW_LIMIT) return fail(400, 'Нэг импорт 10,000 өөрчлөлтөөс ихгүй байна');
@@ -174,6 +187,7 @@ export async function previewContractListImport(ctx: ContractListImportContext, 
         status: 200,
         body: {
             ...view,
+            fileKind: parse.kind,
             sheetName: parse.sheetName,
             rowCount: parse.rows.length,
             extraColumns: parse.extraColumns,
@@ -217,6 +231,9 @@ export async function commitContractListImport(ctx: ContractListImportContext, f
     if (hash !== options.planHash) return fail(409, STALE, { code: 'stale_preview' });
     if (plan.blocking.length) return fail(400, 'Зөрчилтэй мөр байгаа тул батлах боломжгүй', { code: 'blocking', blocking: plan.blocking });
     if (!contractListHasWork(plan)) return fail(400, 'Бүгд хэвээр — өөрчлөх зүйлгүй', { code: 'no_changes' });
+    if (parse.kind === 'hub_export' && !options.acceptReview) {
+        return fail(400, 'Энэ нь Hub-ийн өөрийн экспорт — өөрчлөлтийг шалгасан гэдгээ баталгаажуулна уу', { code: 'review_required' });
+    }
     if (plan.review.length && !options.acceptReview) {
         return fail(400, 'Дүн, төлөв өөрчлөгдөх гэрээг шалгасан гэдгээ баталгаажуулна уу', { code: 'review_required' });
     }
@@ -231,7 +248,7 @@ export async function commitContractListImport(ctx: ContractListImportContext, f
     const { data, error } = await ctx.db.rpc('import_contract_list', {
         p_shop_id: ctx.shopId,
         p_project_id: ctx.projectId,
-        p_report_date: options.reportDate,
+        p_report_date: plan.reportDate,
         p_file_name: file.name.slice(0, 255),
         p_request_id: options.requestId,
         p_plan_hash: hash,
@@ -269,5 +286,5 @@ export async function commitContractListImport(ctx: ContractListImportContext, f
             conflicts: conflicts.map(conflict => ({ ...conflict, message: contractListConflictMessage(String(conflict.code ?? '')) })),
         });
     }
-    return { status: result.replayed === true ? 200 : 201, body: { ...result, reportDate: options.reportDate } };
+    return { status: result.replayed === true ? 200 : 201, body: { ...result, reportDate: plan.reportDate } };
 }
