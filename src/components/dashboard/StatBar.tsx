@@ -15,9 +15,9 @@ const colsMap: Record<NonNullable<StatBarProps['columns']>, string> = {
     5: 'grid-cols-2 md:grid-cols-5',
 };
 
-/** Тоон тойм: нэг гадаргуу (v3 картын 14px радиус), 1px зураасаар тусгаарласан үзүүлэлтүүд. */
+/** Тоон тойм: нэг цагаан гадаргуу, нимгэн зураасаар тусгаарласан хэдхэн тоо. Дээд тал нь 4. */
 export function StatBar({ children, columns = 4, className, 'aria-label': label }: StatBarProps) {
-    return <div role={label ? 'group' : undefined} aria-label={label} className={cn('mb-4 grid gap-px overflow-hidden rounded-xl border border-border bg-border [&>div]:rounded-none [&>div]:border-0', colsMap[columns], className)}>{children}</div>;
+    return <div role={label ? 'group' : undefined} aria-label={label} className={cn('mb-5 grid gap-px overflow-hidden rounded-xl border border-border bg-border shadow-xs [&>div]:rounded-none [&>div]:border-0 [&>div]:shadow-none', colsMap[columns], className)}>{children}</div>;
 }
 
 interface StatTileProps {
@@ -42,13 +42,13 @@ const accentMap: Record<NonNullable<StatTileProps['accent']>, string> = {
 
 export function StatTile({ label, value, helper, icon, accent = 'neutral', emphasis = false, className }: StatTileProps) {
     return (
-        <div className={cn('flex min-w-0 flex-col gap-2 bg-surface p-4 sm:p-5', className)}>
+        <div className={cn('flex min-w-0 flex-col gap-1 bg-surface p-5', className)}>
             <div className="flex items-center justify-between gap-2">
-                <span className="text-[13px] font-medium text-muted-foreground">{label}</span>
-                {icon && <span className={cn('shrink-0 [&>svg]:h-4 [&>svg]:w-4', accentMap[accent])}>{icon}</span>}
+                <span className="text-sm text-muted-foreground">{label}</span>
+                {icon && <span className={cn('shrink-0 [&>svg]:size-5', accentMap[accent])}>{icon}</span>}
             </div>
-            <div className={cn('num break-words font-semibold tracking-tight text-foreground', emphasis ? 'text-[28px] leading-tight sm:text-[32px]' : 'text-xl sm:text-[24px]')}>{value}</div>
-            {helper && <div className="text-[13px] leading-relaxed text-muted-foreground">{helper}</div>}
+            <div className={cn('num break-words font-semibold tracking-tight text-foreground', emphasis ? 'text-3xl' : 'text-2xl')}>{value}</div>
+            {helper && <div className="text-xs text-muted-foreground">{helper}</div>}
         </div>
     );
 }

@@ -118,12 +118,10 @@ describe('StatsCard', () => {
     });
 
     describe('Icon Color', () => {
-        it('applies the default gold gradient', () => {
+        it('uses a muted icon by default', () => {
             const { container } = render(
                 <StatsCard title="Test" value={100} icon={Package} />
             );
-            // Default iconColor 'bg-brand' → brand-soft tile tone.
-            // v2 анхдагч өнгө: төвийг сахисан (muted) дүрс
             expect(container.querySelector('svg.text-muted-foreground')).toBeInTheDocument();
         });
 
@@ -136,7 +134,7 @@ describe('StatsCard', () => {
                     iconColor="bg-blue"
                 />
             );
-            // v2: 'bg-blue' legacy alias → info өнгөт дүрс
+            // 'bg-blue' legacy alias → info өнгөт дүрс
             expect(container.querySelector('svg.text-status-info')).toBeInTheDocument();
         });
     });
@@ -147,17 +145,17 @@ describe('StatsCard', () => {
                 <StatsCard title="Test" value={100} icon={Package} />
             );
             const card = container.firstChild as HTMLElement;
-            expect(card.className).toContain('rounded-md');
+            expect(card.className).toContain('rounded-xl');
             expect(card.className).toContain('border');
             expect(card.className).toContain('bg-surface');
         });
 
-        it('has transition class', () => {
+        it('does not look pressable: a figure is not a button', () => {
             const { container } = render(
                 <StatsCard title="Test" value={100} icon={Package} />
             );
             const card = container.firstChild as HTMLElement;
-            expect(card.className).toContain('transition-colors');
+            expect(card.className).not.toContain('hover:');
         });
     });
 

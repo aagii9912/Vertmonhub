@@ -547,7 +547,7 @@ test('төлөвлөгөөний биелэлт: төлөвлөгөө / гүйц
     const b2Oct = b2.locator('tbody tr').filter({ has: page.getByRole('rowheader', { name: /^10-р сар/ }) }).locator('td');
     await expect(b2Oct.nth(4)).toHaveText('624,090,000*');
     await expect(b2Oct.nth(5)).toHaveText('156%');
-    await expect(b2Oct.nth(5).locator('span')).toHaveClass(/text-gold/);
+    await expect(b2Oct.nth(5).locator('span')).toHaveClass(/text-status-success/);
     // Б2-т огноогүй гэрээгүй — урьдчилгаа бүрэн дүн («+»-гүй).
     await expect(b2Oct.nth(6)).toHaveText(/^[\d,]+$/);
     await page.getByRole('group', { name: 'Блок' }).getByRole('button', { name: 'Нийт', exact: true }).click();

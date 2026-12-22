@@ -41,7 +41,7 @@ function CommandDialog({
       <DialogContent
         showCloseButton={showCloseButton}
         className={cn(
-          "overflow-hidden p-0 sm:max-w-xl rounded-2xl shadow-2xl",
+          "overflow-hidden p-0 sm:max-w-2xl rounded-2xl shadow-2xl",
           className
         )}
       >
@@ -51,10 +51,10 @@ function CommandDialog({
         </DialogHeader>
         <Command
           className={cn(
-            "[&_[cmdk-group-heading]]:text-muted-2 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-2xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wide",
-            "[&_[cmdk-group]]:px-2 [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-0",
-            "[&_[cmdk-input-wrapper]_svg]:size-4 [&_[cmdk-input-wrapper]_svg]:shrink-0",
-            "[&_[cmdk-item]]:px-2 [&_[cmdk-item]]:py-2 [&_[cmdk-item]_svg]:size-4 [&_[cmdk-item]_svg]:shrink-0"
+            "[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-2xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground",
+            "[&_[cmdk-group]]:px-1.5 [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-0",
+            "[&_[cmdk-input-wrapper]_svg]:size-5 [&_[cmdk-input-wrapper]_svg]:shrink-0",
+            "[&_[cmdk-item]_svg]:size-[18px] [&_[cmdk-item]_svg]:shrink-0"
           )}
         >
           {children}
@@ -72,14 +72,14 @@ function CommandInput({
     <div
       data-slot="command-input-wrapper"
       cmdk-input-wrapper=""
-      className="flex h-12 items-center gap-2 border-b border-border px-4"
+      className="flex h-16 items-center gap-3 border-b border-border px-5"
     >
-      <SearchIcon className="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
+      <SearchIcon className="text-muted-foreground size-5 shrink-0" aria-hidden="true" />
       <CommandPrimitive.Input
         data-slot="command-input"
         placeholder="Хайх эсвэл command бичих..."
         className={cn(
-          "placeholder:text-muted-foreground flex h-11 w-full rounded-md bg-transparent py-3 text-sm outline-none disabled:cursor-not-allowed disabled:opacity-50",
+          "placeholder:text-muted-foreground flex h-12 w-full rounded-md bg-transparent py-3 text-base outline-none disabled:cursor-not-allowed disabled:opacity-50",
           className
         )}
         {...props}
@@ -96,7 +96,7 @@ function CommandList({
     <CommandPrimitive.List
       data-slot="command-list"
       className={cn(
-        "max-h-[min(22rem,60vh)] scroll-py-1 overflow-x-hidden overflow-y-auto p-1",
+        "max-h-[min(28rem,65vh)] scroll-py-1 overflow-x-hidden overflow-y-auto p-1.5",
         className
       )}
       {...props}
@@ -146,8 +146,8 @@ function CommandItem({
     <CommandPrimitive.Item
       data-slot="command-item"
       className={cn(
-        "relative flex cursor-pointer select-none items-center gap-2 rounded-md px-2 py-2 text-sm outline-none transition-colors",
-        "data-[selected=true]:bg-surface-2 data-[selected=true]:text-foreground",
+        "relative flex cursor-pointer select-none items-center gap-2.5 rounded-sm px-3 py-2.5 text-sm outline-none transition-colors",
+        "data-[selected=true]:bg-brand-soft data-[selected=true]:text-foreground",
         "data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50",
         "[&_svg]:text-muted-foreground data-[selected=true]:[&_svg]:text-foreground",
         className
@@ -178,7 +178,7 @@ function CommandShortcut({
     <span
       data-slot="command-shortcut"
       className={cn(
-        "text-muted-2 ml-auto text-2xs tracking-widest tabular-nums",
+        "text-muted-foreground ml-auto text-2xs tabular-nums",
         className
       )}
       {...props}

@@ -14,11 +14,10 @@ import { useAuth } from '@/contexts/AuthContext';
 import { getRouteModule, isSuperAdminRoute } from '@/lib/navigation/nav';
 
 /**
- * Ажилтны бүх хуудасны (dashboard, marketing, удирдлага) нийтлэг shell — v3.
+ * Ажилтны бүх хуудасны (dashboard, marketing, удирдлага) нийтлэг shell — Дизайн 2.0.
  *
- * Зөвхөн веб: sidebar үргэлж харагдана (232px / хумисан 64px), 56px дээд мөр,
- * хамгийн бага өргөн 1024px (түүнээс нарийн цонхонд хэвтээ гүйлгэнэ). Гар утасны
- * доод таб, «+» товч v3-т хасагдсан.
+ * Зөвхөн веб: зүүн цэс үргэлж харагдана (248px / хумисан 72px), 64px дээд мөр,
+ * хамгийн бага өргөн 1024px (түүнээс нарийн цонхонд хэвтээ гүйлгэнэ).
  *
  * ЧУХАЛ: дээд мөрийн өндөр `--header-h` токеноос уншигдана — ai-assistant/layout.tsx
  * бүтэн өндрийн тооцоондоо мөн үүнийг ашигладаг тул зөрж болохгүй.
@@ -46,7 +45,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <div className="sticky top-0 z-30 shrink-0 print:hidden">
                     <Header />
                 </div>
-                <main id="workspace-content" tabIndex={-1} className={`flex-1 p-8 print:p-0 ${isInbox ? 'flex min-h-0 flex-col' : ''}`}>
+                <main id="workspace-content" tabIndex={-1} className={`flex-1 p-6 xl:p-8 print:p-0 ${isInbox ? 'flex min-h-0 flex-col' : ''}`}>
                     {!isLoaded ? <p role="status">Уншиж байна…</p>
                         : allowed ? children
                         : <p role="alert">Энэ хэсэгт хандах эрх танд алга.</p>}

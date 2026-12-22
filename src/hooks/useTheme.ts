@@ -4,11 +4,14 @@ import { useCallback, useSyncExternalStore } from 'react';
 
 export type Theme = 'dark' | 'light';
 
-/** layout.tsx-ийн эхний script энэ түлхүүрийг уншиж, будахаас өмнө data-theme тавина. */
-const STORAGE_KEY = 'vh-theme';
+/**
+ * layout.tsx-ийн эхний script энэ түлхүүрийг уншиж, будахаас өмнө data-theme тавина.
+ * Дизайн 2.0-т шинэ түлхүүр: өмнөх «Шөнө» загварын хадгалсан сонголт мөрдөгдөхгүй, хүн бүр цайвараар эхэлнэ.
+ */
+const STORAGE_KEY = 'vh-theme-2';
 
 function readTheme(): Theme {
-    return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+    return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
 }
 
 function subscribe(onChange: () => void): () => void {
@@ -18,11 +21,11 @@ function subscribe(onChange: () => void): () => void {
 }
 
 /**
- * Тема: «Шөнө» (бараан) нь үндсэн, цайвар нь хэрэглэгчийн сонголт.
+ * Тема: цайвар нь үндсэн, бараан нь хэрэглэгчийн сонголт.
  * Сонголт localStorage-д хадгалагдаж, дараагийн ачааллын эхний будалтад үйлчилнэ.
  */
 export function useTheme() {
-    const theme = useSyncExternalStore<Theme>(subscribe, readTheme, () => 'dark');
+    const theme = useSyncExternalStore<Theme>(subscribe, readTheme, () => 'light');
 
     const setTheme = useCallback((next: Theme) => {
         document.documentElement.setAttribute('data-theme', next);

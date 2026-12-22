@@ -14,7 +14,7 @@ function Checkbox({
     <CheckboxPrimitive.Root
       data-slot="checkbox"
       className={cn(
-        "peer size-[18px] shrink-0 rounded-[5px] border border-control bg-surface transition-colors",
+        "peer size-5 shrink-0 rounded-xs border-[1.5px] border-control bg-surface transition-colors hover:border-brand",
         "data-[state=checked]:border-brand data-[state=checked]:bg-brand data-[state=checked]:text-brand-fg",
         "data-[state=indeterminate]:border-brand data-[state=indeterminate]:bg-brand data-[state=indeterminate]:text-brand-fg",
         "disabled:cursor-not-allowed disabled:opacity-50",
@@ -27,9 +27,9 @@ function Checkbox({
         className="flex items-center justify-center text-current"
       >
         {props.checked === "indeterminate" ? (
-          <MinusIcon className="size-3.5" strokeWidth={3} />
+          <MinusIcon className="size-4" strokeWidth={3} />
         ) : (
-          <CheckIcon className="size-3.5" strokeWidth={3} />
+          <CheckIcon className="size-4" strokeWidth={3} />
         )}
       </CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>

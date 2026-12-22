@@ -23,16 +23,16 @@ export interface ChartColors {
     aging: [string, string, string, string];
 }
 
-// First paint before getComputedStyle runs: the default «Шөнө» (dark) theme values.
+// First paint before getComputedStyle runs: the default (light) theme values.
 const FALLBACK: ChartColors = {
-    grid: '#232936',
-    axis: '#8E96A5',
-    line: '#6E9BFF',
-    track: '#181C24',
-    series: ['#6E9BFF', '#2BC4AE', '#F2B13D', '#A28BFF', '#F27BA2'],
-    surface: '#12151C',
-    foreground: '#EDF0F5',
-    aging: ['#5CC795', '#E3A84B', '#F08A4B', '#F07E74'],
+    grid: '#E1E7E0',
+    axis: '#56635B',
+    line: '#0C7C5B',
+    track: '#EFF3EE',
+    series: ['#0C7C5B', '#4285E8', '#BF8300', '#8A5FD4', '#DD5A7C'],
+    surface: '#FFFFFF',
+    foreground: '#17211C',
+    aging: ['#1D6B2F', '#7A4F00', '#B0500F', '#B3261E'],
 };
 
 export function useChartColors(): ChartColors {

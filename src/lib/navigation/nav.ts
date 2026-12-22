@@ -1,9 +1,10 @@
 /**
- * Vertmon Hub — навигацийн ганц эх сурвалж (v3, 2026-10).
+ * Vertmon Hub — навигацийн ганц эх сурвалж (Дизайн 2.0, 2026-12).
  *
  * Sidebar, ⌘K, замын мөр (breadcrumb), <title>, шууд URL-ийн эрхийн шалгалт бүгд
- * эндээс уншина. v3-т:
- *  • Цэс бүлэгтэй: Өнөөдөр · Борлуулалт · Үр дүн, доор нь Тохиргоо.
+ * эндээс уншина:
+ *  • Эхний бүлэг нь өдөр тутмын дөрөв (Өнөөдөр, Лид, Уулзалт, Мессеж), дараа нь
+ *    Борлуулалт · Үр дүн, доор нь Тохиргоо.
  *  • «Удирдлага» (админ хуудсууд) зөвхөн super_admin-д, үндсэн shell дотор.
  *  • AI туслах дээд мөрөнд (⌘J); бүтэн хуудас нь ⌘K-аас.
  *  • Зөвхөн веб (desktop) — гар утасны доод таб байхгүй.
@@ -267,8 +268,8 @@ export const ADMIN_NAV: NavItem[] = [
 
 /** Sidebar-ийн бүлгүүд (дарааллаараа). */
 export const NAV_SECTIONS: NavSection[] = [
-    { id: 'today', label: null, items: [TODAY] },
-    { id: 'sales', label: 'Борлуулалт', items: [LEADS, MEETINGS, CONTRACTS, CUSTOMERS, MESSAGES, UNITS, PRICING] },
+    { id: 'today', label: null, items: [TODAY, LEADS, MEETINGS, MESSAGES] },
+    { id: 'sales', label: 'Борлуулалт', items: [CUSTOMERS, CONTRACTS, UNITS, PRICING] },
     { id: 'results', label: 'Үр дүн', items: [DAILY_REPORT, WEEKLY, REPORTS, MARKETING] },
     { id: 'admin', label: 'Удирдлага', items: ADMIN_NAV, superAdmin: true },
 ];

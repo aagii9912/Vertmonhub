@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
+import { Rubik } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { ServiceWorkerRegistration } from "@/components/ServiceWorkerRegistration";
@@ -8,24 +8,16 @@ import { AnalyticsScripts } from "@/components/marketing/AnalyticsScripts";
 import { MarketingAttribution } from "@/components/marketing/MarketingAttribution";
 import { Toaster, ConfirmDialogHost } from '@/components/ui/Toast';
 
-// Vertmon Hub v3 typography: Inter (variable; Cyrillic incl. Ө Ү in cyrillic-ext, and the ₮ sign —
-// Golos Text had no ₮ glyph) + JetBrains Mono for codes and IDs.
-const inter = Inter({
+// Дизайн 2.0: нэг фонт — Rubik (variable). Кирилл Ө Ү, ₮ тэмдэгттэй, багананд эгнэх (tabular) тоотой.
+const rubik = Rubik({
   variable: "--font-sans-google",
-  subsets: ["latin", "cyrillic", "cyrillic-ext"],
-  display: "swap",
-});
-
-const jetbrainsMono = JetBrains_Mono({
-  variable: "--font-mono-google",
-  subsets: ["latin", "cyrillic"],
-  weight: ["400", "500"],
+  subsets: ["latin", "latin-ext", "cyrillic", "cyrillic-ext"],
   display: "swap",
 });
 
 export const viewport: Viewport = {
-  // v3 «Шөнө»: dark is the default theme on every device.
-  themeColor: '#0B0D12',
+  // Дизайн 2.0: цайвар тема үндсэн; бараан нь хэрэглэгчийн сонголт.
+  themeColor: '#F4F6F3',
   width: "device-width",
   initialScale: 1,
   // Хүртээмж: томруулахыг хориглохгүй (maximumScale/userScalable хасав — WCAG 1.4.4)
@@ -48,7 +40,7 @@ export const metadata: Metadata = {
   },
   other: {
     'mobile-web-app-capable': 'yes',
-    'color-scheme': 'dark light',
+    'color-scheme': 'light dark',
   },
 };
 
@@ -58,15 +50,15 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="mn" data-theme="dark" className={`${inter.variable} ${jetbrainsMono.variable}`} suppressHydrationWarning>
+    <html lang="mn" data-theme="light" className={rubik.variable} suppressHydrationWarning>
       <body
         suppressHydrationWarning
         className="antialiased"
       >
-        {/* Theme-ийг будахаас өмнө тавьж flash-аас сэргийлнэ: бараан нь үндсэн, цайвар нь хэрэглэгчийн сонголт. */}
+        {/* Theme-ийг будахаас өмнө тавьж flash-аас сэргийлнэ: цайвар нь үндсэн, бараан нь хэрэглэгчийн сонголт (useTheme-тэй ижил түлхүүр). */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){var d=document.documentElement;try{var t=localStorage.getItem('vh-theme')==='light'?'light':'dark';d.setAttribute('data-theme',t);if(localStorage.getItem('vertmonhub_sidebar_collapsed')==='1')d.setAttribute('data-sidebar','collapsed');}catch(e){d.setAttribute('data-theme','dark');}})();`,
+            __html: `(function(){var d=document.documentElement;try{var t=localStorage.getItem('vh-theme-2')==='dark'?'dark':'light';d.setAttribute('data-theme',t);if(localStorage.getItem('vertmonhub_sidebar_collapsed')==='1')d.setAttribute('data-sidebar','collapsed');}catch(e){d.setAttribute('data-theme','light');}})();`,
           }}
         />
         <AnalyticsScripts />

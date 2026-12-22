@@ -4,7 +4,7 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 
 const statusPillVariants = cva(
-  "inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap",
+  "inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-xs font-medium whitespace-nowrap [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
@@ -13,7 +13,7 @@ const statusPillVariants = cva(
         pending: "bg-status-pending-soft text-status-pending",
         info: "bg-status-info-soft text-status-info",
         active: "bg-status-active-soft text-status-active",
-        neutral: "bg-status-neutral-soft text-muted-foreground",
+        neutral: "bg-surface-3 text-fg-2",
         brand: "bg-brand-soft text-brand-strong",
       },
     },
@@ -42,7 +42,7 @@ function StatusPill({
       {dot && (
         <span
           aria-hidden="true"
-          className="size-1.5 shrink-0 rounded-full bg-current"
+          className="size-2 shrink-0 rounded-full bg-current"
         />
       )}
       {children}

@@ -12,15 +12,15 @@ import {
 import { cn } from "@/lib/utils"
 
 const alertVariants = cva(
-  "relative grid w-full grid-cols-[auto_1fr] items-start gap-x-3 gap-y-1 rounded-lg border p-3 text-sm [&>svg]:size-5 [&>svg]:shrink-0 [&>svg]:translate-y-px",
+  "relative grid w-full grid-cols-[auto_1fr] items-start gap-x-3 gap-y-1 rounded-lg px-4 py-3.5 text-sm text-foreground [&>svg]:size-5 [&>svg]:shrink-0 [&>svg]:translate-y-px",
   {
     variants: {
       variant: {
-        info: "bg-status-info-soft text-status-info border-transparent",
-        success: "bg-status-success-soft text-status-success border-transparent",
-        warning: "bg-status-pending-soft text-status-pending border-transparent",
-        danger: "bg-status-danger-soft text-status-danger border-transparent",
-        brand: "bg-brand-soft text-brand-strong border-transparent",
+        info: "bg-status-info-soft [&>svg]:text-status-info",
+        success: "bg-status-success-soft [&>svg]:text-status-success",
+        warning: "bg-status-pending-soft [&>svg]:text-status-pending",
+        danger: "bg-status-danger-soft [&>svg]:text-status-danger",
+        brand: "bg-brand-soft [&>svg]:text-brand-strong",
       },
     },
     defaultVariants: {
@@ -74,7 +74,7 @@ function AlertTitle({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="alert-title"
       className={cn(
-        "font-medium leading-snug tracking-tight",
+        "font-semibold leading-snug",
         className
       )}
       {...props}
@@ -87,7 +87,7 @@ function AlertDescription({ className, ...props }: React.ComponentProps<"div">) 
     <div
       data-slot="alert-description"
       className={cn(
-        "text-sm leading-relaxed opacity-90 [&_p]:leading-relaxed",
+        "text-sm text-fg-2",
         className
       )}
       {...props}

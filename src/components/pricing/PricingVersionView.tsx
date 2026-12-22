@@ -91,7 +91,7 @@ export function PricingVersionView({ version, showList = false, block: only = nu
                     ? `Хүчинтэй хугацаа дууссан тул ${showList ? 'энэ жагсаалтын байранд ' : ''}уулзалтын үнийн санал тооцогдохгүй. Шинэ үнэ батлагдтал энэ үнийг харилцагчид санал болгохгүй.`
                     : `Энэ үнэ ${pricingDay(version.valid_from)}-нээс хүчинтэй болно. Тэр хүртэл уулзалтын үнийн санал тооцогдохгүй.`}
             </Alert>}
-            {step && <div className="mt-4 rounded-lg border border-gold/40 bg-surface-2 p-3 text-sm" role="note" aria-label="Гэрээ бүрд нэмэгдэх үнэ">
+            {step && <div className="mt-4 rounded-lg bg-marker-soft p-3 text-marker-ink text-sm" role="note" aria-label="Гэрээ бүрд нэмэгдэх үнэ">
                 <p className="font-medium">Гэрээ бүрд м² үнэ <span className="num">{formatMNT(step.amount_per_sqm)}</span>-өөр нэмэгдэнэ</p>
                 <p className="mt-1 text-muted-foreground">Загвар бүр өөрийн тоолууртай: тухайн загвараас <span className="num">{pricingDay(step.counts_from)}</span>-с хойш хийгдсэн гэрээ бүр тэр загварын бүх давхар, бүх нөхцөлийн м² үнийг өсгөнө.
                     {version.status !== 'active' ? ' Архивласан хувилбарт суурь үнэ харагдана.'

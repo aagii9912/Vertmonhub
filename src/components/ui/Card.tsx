@@ -9,13 +9,13 @@ export interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
 }
 
 const variantClasses: Record<NonNullable<CardProps['variant']>, string> = {
-    default: 'bg-surface border border-border',
-    elevated: 'bg-surface border border-border shadow-sm',
+    default: 'bg-surface border border-border shadow-xs',
+    elevated: 'bg-surface border border-border shadow-md',
     ghost: 'bg-transparent border border-transparent',
-    muted: 'bg-surface-2 border border-border',
+    muted: 'bg-surface-2 border border-transparent',
 };
 
-/** v3 карт: 14px радиус, сүүдрийн оронд хүрээ, агаартай padding. */
+/** Цагаан карт: 16px булан, нимгэн хүрээ, агаартай дотор зай. Карт дотор карт бүү тавь. */
 export const Card = forwardRef<HTMLDivElement, CardProps>(
     ({ children, className = '', hover = false, interactive = false, variant = 'default', ...props }, ref) => {
         return (
@@ -26,7 +26,7 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(
                     variantClasses[variant],
                     hover && 'transition-colors duration-150 hover:border-border-strong',
                     interactive &&
-                        'cursor-pointer transition-[border-color,background-color] duration-150 hover:border-border-strong hover:bg-surface-2/40 outline-none',
+                        'cursor-pointer transition-[border-color,background-color] duration-150 hover:border-brand hover:bg-surface-2/50 outline-none',
                     className,
                 )}
                 {...props}
@@ -40,17 +40,17 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(
 Card.displayName = 'Card';
 
 export function CardHeader({ children, className = '' }: { children: React.ReactNode; className?: string }) {
-    return <div className={cn('flex min-h-11 flex-wrap items-center gap-2 border-b border-border px-4 py-2.5', className)}>{children}</div>;
+    return <div className={cn('flex flex-wrap items-center gap-3 px-5 pt-5 pb-1', className)}>{children}</div>;
 }
 
 export function CardContent({ children, className = '' }: { children: React.ReactNode; className?: string }) {
-    return <div className={cn('px-4 py-4 md:px-5', className)}>{children}</div>;
+    return <div className={cn('p-5', className)}>{children}</div>;
 }
 
 export function CardTitle({ children, className = '' }: { children: React.ReactNode; className?: string }) {
-    return <h3 className={cn('text-sm font-semibold text-foreground [&_svg]:h-4 [&_svg]:w-4', className)}>{children}</h3>;
+    return <h3 className={cn('text-lg font-semibold text-foreground [&_svg]:size-5', className)}>{children}</h3>;
 }
 
 export function CardDescription({ children, className = '' }: { children: React.ReactNode; className?: string }) {
-    return <p className={cn('text-[13px] text-muted-foreground', className)}>{children}</p>;
+    return <p className={cn('text-sm text-muted-foreground', className)}>{children}</p>;
 }

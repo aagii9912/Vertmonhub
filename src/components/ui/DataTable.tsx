@@ -54,6 +54,8 @@ export interface DataTableProps<T> {
   caption?: string
   /** Row click handler — rows become keyboard-operable buttons when set. */
   onRowClick?: (row: T) => void
+  /** Мөр бүрийн төгсгөлд «нээгдэнэ» гэсэн сум (onRowClick-тэй хамт). */
+  showOpenIcon?: boolean
 
   /** Show the TableSkeleton instead of rows. */
   loading?: boolean
@@ -99,13 +101,13 @@ const alignClass: Record<Align, string> = {
 }
 
 const densityCell: Record<Density, string> = {
-  comfortable: "px-3 py-2.5",
-  compact: "px-3 py-1.5",
+  comfortable: "px-4 py-3.5",
+  compact: "px-4 py-2",
 }
 
 const densityHead: Record<Density, string> = {
-  comfortable: "px-3 h-9",
-  compact: "px-3 h-8",
+  comfortable: "px-4 h-12",
+  compact: "px-4 h-10",
 }
 
 function ariaSort(
@@ -142,13 +144,14 @@ export function DataTable<T>({
   getRowId,
   caption = "Өгөгдлийн хүснэгт",
   onRowClick,
+  showOpenIcon = false,
   loading = false,
   emptyMessage = "Бичлэг олдсонгүй",
   selectable = false,
   selectedIds,
   onSelectionChange,
   bulkActions,
-  defaultDensity = "compact",
+  defaultDensity = "comfortable",
   showDensityToggle = false,
   page,
   pageSize = 20,
@@ -242,7 +245,8 @@ export function DataTable<T>({
     })
   }
 
-  const colSpan = columns.length + (selectable ? 1 : 0)
+  const hasOpenIcon = showOpenIcon && !!onRowClick
+  const colSpan = columns.length + (selectable ? 1 : 0) + (hasOpenIcon ? 1 : 0)
 
   // Range label, e.g. "1–20 / 1617"
   const rangeStart = totalCount === 0 ? 0 : (currentPage - 1) * pageSize + 1
@@ -258,9 +262,9 @@ export function DataTable<T>({
           {selectable && selected.length > 0 ? (
             <div
               role="status"
-              className="flex flex-1 items-center justify-between gap-3 rounded-md border border-brand/30 bg-brand-soft px-3 py-1.5"
+              className="flex flex-1 flex-wrap items-center justify-between gap-3 rounded-lg bg-brand-soft px-4 py-2.5"
             >
-              <span className="num text-[12.5px] font-medium text-brand-strong">
+              <span className="num text-sm font-semibold text-brand-strong">
                 {selected.length} сонгогдсон
               </span>
               <div className="flex items-center gap-2">
@@ -306,17 +310,17 @@ export function DataTable<T>({
       ) : null}
 
       {/* Table shell */}
-      <div className="overflow-x-auto rounded-md border border-border bg-surface">
-        <table className="w-full border-collapse text-[13px]">
+      <div className="overflow-x-auto rounded-xl border border-border bg-surface shadow-xs">
+        <table className="w-full border-collapse text-sm">
           <caption className="sr-only">{caption}</caption>
 
-          <thead className="sticky top-0 z-10 bg-surface">
+          <thead className="sticky top-0 z-10 bg-surface-2">
             <tr className="border-b border-border">
               {selectable && (
                 <th
                   scope="col"
                   className={cn(
-                    "w-px bg-surface text-fg-2",
+                    "w-px bg-surface-2 text-fg-2",
                     densityHead[density]
                   )}
                 >
@@ -350,7 +354,7 @@ export function DataTable<T>({
                     }
                     style={col.width ? { width: col.width } : undefined}
                     className={cn(
-                      "bg-surface text-2xs font-medium text-muted-foreground whitespace-nowrap",
+                      "bg-surface-2 text-xs font-medium text-fg-2 whitespace-nowrap",
                       alignClass[align],
                       densityHead[density],
                       col.className
@@ -361,9 +365,8 @@ export function DataTable<T>({
                         type="button"
                         onClick={() => handleSort(col.key)}
                         className={cn(
-                          "group inline-flex items-center gap-1 rounded-md text-2xs font-medium transition-colors hover:text-foreground",
-                          "outline-none",
-                          isActive ? "text-foreground" : "text-muted-foreground",
+                          "group inline-flex min-h-9 items-center gap-1.5 rounded-sm text-xs font-medium transition-colors hover:text-foreground",
+                          isActive ? "font-semibold text-foreground" : "text-fg-2",
                           align === "right" && "flex-row-reverse"
                         )}
                       >
@@ -371,18 +374,18 @@ export function DataTable<T>({
                         {isActive ? (
                           direction === "asc" ? (
                             <ArrowUpIcon
-                              className="size-3 text-brand-strong"
+                              className="size-4 text-brand-strong"
                               aria-hidden="true"
                             />
                           ) : (
                             <ArrowDownIcon
-                              className="size-3 text-brand-strong"
+                              className="size-4 text-brand-strong"
                               aria-hidden="true"
                             />
                           )
                         ) : (
                           <ArrowUpDownIcon
-                            className="size-3 opacity-40 transition-opacity group-hover:opacity-80"
+                            className="size-4 text-muted-foreground"
                             aria-hidden="true"
                           />
                         )}
@@ -393,6 +396,7 @@ export function DataTable<T>({
                   </th>
                 )
               })}
+              {hasOpenIcon && <th scope="col" className="w-px bg-surface-2"><span className="sr-only">Нээх</span></th>}
             </tr>
           </thead>
 
@@ -437,7 +441,7 @@ export function DataTable<T>({
                     className={cn(
                       "border-b border-border last:border-b-0 transition-colors",
                       isSelected
-                        ? "bg-brand-soft/60"
+                        ? "bg-brand-soft"
                         : "hover:bg-surface-2",
                       clickable &&
                         "cursor-pointer"
@@ -477,6 +481,11 @@ export function DataTable<T>({
                         </td>
                       )
                     })}
+                    {hasOpenIcon && (
+                      <td className="w-px pr-4 text-right">
+                        <ChevronRightIcon className="inline-block size-5 text-muted-foreground" aria-hidden="true" />
+                      </td>
+                    )}
                   </tr>
                 )
               })
@@ -499,14 +508,14 @@ export function DataTable<T>({
 
           <div className="flex items-center gap-2">
             <Button
-              variant="ghost"
-              size="iconSm"
+              variant="secondary"
+              size="sm"
               aria-label="Өмнөх хуудас"
               onClick={() => goToPage(currentPage - 1)}
               disabled={currentPage <= 1}
             >
-              <ChevronLeftIcon className="size-4" />
-              <span className="sr-only">Өмнөх хуудас</span>
+              <ChevronLeftIcon aria-hidden="true" />
+              Өмнөх
             </Button>
 
             <span className="min-w-24 text-center text-sm text-fg-2 tabular-nums">
@@ -514,14 +523,14 @@ export function DataTable<T>({
             </span>
 
             <Button
-              variant="ghost"
-              size="iconSm"
+              variant="secondary"
+              size="sm"
               aria-label="Дараах хуудас"
               onClick={() => goToPage(currentPage + 1)}
               disabled={currentPage >= pageCount}
             >
-              <ChevronRightIcon className="size-4" />
-              <span className="sr-only">Дараах хуудас</span>
+              Дараах
+              <ChevronRightIcon aria-hidden="true" />
             </Button>
           </div>
         </div>

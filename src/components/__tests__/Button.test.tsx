@@ -68,19 +68,19 @@ describe('Button', () => {
             render(<Button>Medium</Button>);
             const button = screen.getByRole('button');
             expect(button.className).toContain('h-11');
-            expect(button.className).toContain('md:h-9');
+            expect(button.className).toContain('md:h-10');
         });
 
         it('applies sm size', () => {
             render(<Button size="sm">Small</Button>);
             const button = screen.getByRole('button');
-            expect(button.className).toContain('md:h-8');
+            expect(button.className).toContain('md:h-9');
         });
 
         it('applies lg size', () => {
             render(<Button size="lg">Large</Button>);
             const button = screen.getByRole('button');
-            expect(button.className).toContain('h-11');
+            expect(button.className).toContain('h-12');
         });
 
         it('applies icon size', () => {
@@ -88,7 +88,7 @@ describe('Button', () => {
             const button = screen.getByRole('button');
             expect(button.className).toContain('h-11');
             expect(button.className).toContain('w-11');
-            expect(button.className).toContain('md:size-9');
+            expect(button.className).toContain('md:size-10');
         });
     });
 

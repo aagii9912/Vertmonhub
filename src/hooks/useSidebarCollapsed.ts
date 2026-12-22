@@ -16,10 +16,10 @@ function subscribe(onChange: () => void): () => void {
 }
 
 /**
- * Sidebar-ийг icon-rail (64px) болгож хумих төлөв.
+ * Sidebar-ийг icon-rail (72px) болгож хумих төлөв.
  *
  * Цорын ганц эх сурвалж нь <html data-sidebar="collapsed"> — globals.css үүнээс
- * `--sidebar-w`-г (232px / 64px) тооцож, Sidebar-ийн өргөн ба AppShell-ийн зүүн зай
+ * `--sidebar-w`-г (248px / 72px) тооцож, Sidebar-ийн өргөн ба AppShell-ийн зүүн зай
  * хоёр зэрэг хариу үзүүлнэ. Сонголт localStorage-д хадгалагдаж, дараагийн ачааллын
  * эхний будалтад үйлчилнэ (дэлгэсэн → хумисан анивчихгүй).
  */

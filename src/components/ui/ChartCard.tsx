@@ -25,7 +25,7 @@ export interface ChartCardProps extends Omit<React.ComponentProps<typeof Card>, 
     title?: React.ReactNode;
     /** Гарчгийн доорх тайлбар мөр */
     subtitle?: React.ReactNode;
-    /** Гарчгийн дээрх жижиг ангиллын eyebrow (mono, uppercase) */
+    /** Гарчгийн дээрх жижиг ангиллын мөр */
     eyebrow?: React.ReactNode;
     /** Толгойн баруун талд байрлах үйлдлүүд (filter, menu, гэх мэт) */
     actions?: React.ReactNode;
@@ -61,21 +61,21 @@ export function ChartCard({
             {hasHeader && (
                 <div
                     data-slot="chart-card-header"
-                    className="flex items-start justify-between gap-4 px-4 md:px-6 pt-4 md:pt-5 pb-2"
+                    className="flex items-start justify-between gap-4 px-5 pt-5 pb-3 md:px-6"
                 >
                     <div className="min-w-0">
                         {eyebrow && (
-                            <p className="text-2xs uppercase tracking-wide text-muted-2 mb-1">
+                            <p className="mb-1 text-xs text-muted-foreground">
                                 {eyebrow}
                             </p>
                         )}
                         {title && (
-                            <h3 className="heading-section text-base md:text-lg text-foreground truncate">
+                            <h3 className="text-lg font-semibold text-foreground">
                                 {title}
                             </h3>
                         )}
                         {subtitle && (
-                            <p className="text-sm text-muted-foreground mt-0.5 truncate">{subtitle}</p>
+                            <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
                         )}
                     </div>
                     {actions && <div className="shrink-0 flex items-center gap-2">{actions}</div>}
@@ -84,7 +84,7 @@ export function ChartCard({
 
             <div
                 data-slot="chart-card-body"
-                className={cn('px-2 md:px-3 pb-3 md:pb-4', hasHeader ? 'pt-1' : 'pt-3 md:pt-4')}
+                className={cn('px-3 pb-4 md:px-4 md:pb-5', hasHeader ? 'pt-1' : 'pt-3 md:pt-4')}
                 style={{ height }}
             >
                 {raw ? (

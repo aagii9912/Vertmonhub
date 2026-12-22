@@ -20,9 +20,9 @@ const colorClasses: Record<NonNullable<ProgressProps['color']>, string> = {
 };
 
 const sizeClasses: Record<NonNullable<ProgressProps['size']>, string> = {
-    sm: 'h-1',
-    md: 'h-2',
-    lg: 'h-3',
+    sm: 'h-1.5',
+    md: 'h-2.5',
+    lg: 'h-4',
 };
 
 const Progress = forwardRef<HTMLDivElement, ProgressProps>(
@@ -36,7 +36,7 @@ const Progress = forwardRef<HTMLDivElement, ProgressProps>(
                         <span className="text-xs text-muted-foreground tabular-nums">{Math.round(percentage)}%</span>
                     </div>
                 )}
-                <div className={cn('w-full rounded-full bg-surface-2 overflow-hidden', sizeClasses[size])}>
+                <div className={cn('w-full overflow-hidden rounded-full bg-surface-3', sizeClasses[size])}>
                     <div
                         className={cn('h-full rounded-full transition-all duration-500 ease-out', colorClasses[color])}
                         style={{ width: `${percentage}%` }}
@@ -66,7 +66,7 @@ function CircularProgress({
     size = 48,
     strokeWidth = 4,
     color = 'var(--brand)',
-    trackColor = 'var(--surface-2)',
+    trackColor = 'var(--surface-3)',
     className,
     children,
 }: CircularProgressProps) {

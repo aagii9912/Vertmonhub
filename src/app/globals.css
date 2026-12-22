@@ -5,13 +5,39 @@
 @custom-variant dark (&:is(.dark *, [data-theme="dark"] *));
 
 /* ============================================================
-   Vertmon Hub — v3 «Шөнө» design system (2026-10-05)
-   Dark-first: deep ink canvas, one bright blue for actions, champagne
-   only for targets/achievement, Inter for every script (Cyrillic incl.
-   Ө Ү and the ₮ sign) + JetBrains Mono for codes and IDs.
-   Light theme is the daytime counterpart; the sidebar stays dark in both.
+   Vertmon Hub — Дизайн 2.0 «Ногоон гэрэл» (2026-12-22)
+   Spec: /DESIGN.md. The whole colour system is one sentence:
+   ногоон = дарна, шар = анхаар, улаан = хоцорсон / алдаа.
+   Light sage canvas with white sheets by default (dark in the user menu),
+   Rubik for every script (Cyrillic incl. Ө Ү and the ₮ sign), nothing
+   smaller than 13px, controls 40px and taller.
    Every text pair is ≥ 4.5:1 and every control border ≥ 3:1 (WCAG AA).
    ============================================================ */
+
+/* --- Type scale. Not `inline`: print rules below re-tune the same
+   variables for paper, so a report never needs its own size classes. --- */
+@theme {
+  --text-2xs: 0.8125rem;            /* 13px — the smallest size allowed */
+  --text-2xs--line-height: 1.4;
+  --text-xs: 0.875rem;              /* 14px — secondary text, table headers */
+  --text-xs--line-height: 1.45;
+  --text-sm: 0.9375rem;             /* 15px — body, tables, buttons */
+  --text-sm--line-height: 1.5;
+  --text-base: 1rem;                /* 16px — inputs, lead sentences */
+  --text-base--line-height: 1.5;
+  --text-lg: 1.125rem;              /* 18px — card and section titles */
+  --text-lg--line-height: 1.4;
+  --text-xl: 1.375rem;              /* 22px */
+  --text-xl--line-height: 1.3;
+  --text-2xl: 1.75rem;              /* 28px — page title, key figures */
+  --text-2xl--line-height: 1.2;
+  --text-3xl: 2.125rem;             /* 34px */
+  --text-3xl--line-height: 1.15;
+  --text-4xl: 2.625rem;             /* 42px */
+  --text-4xl--line-height: 1.1;
+  --text-display: 2.625rem;         /* 42px — hero figure */
+  --text-display--line-height: 1.1;
+}
 
 @theme inline {
   /* --- Surfaces & foreground --- */
@@ -26,20 +52,21 @@
   --color-control: var(--control-border);
   --color-muted: var(--surface-2);
   --color-muted-foreground: var(--muted);
-  --color-muted-2: var(--muted-2);
   --color-scrim: var(--scrim);
 
-  /* --- Brand (Vertmon blue) --- */
+  /* --- Brand green: everything that can be pressed --- */
   --color-brand: var(--brand);
   --color-brand-hover: var(--brand-hover);
   --color-brand-soft: var(--brand-soft);
-  /* brand-strong = accessible brand TEXT/links on any surface (light in dark mode). */
+  /* brand-strong = accessible green TEXT/links on any surface (light in dark mode). */
   --color-brand-strong: var(--brand-strong);
   --color-brand-fg: var(--brand-fg);
 
-  /* --- Champagne: targets, achievement, active navigation marker --- */
-  --color-gold: var(--gold);
-  --color-gold-soft: var(--gold-soft);
+  /* --- Marker yellow: «энд хар» — due today, targets, the one thing that matters --- */
+  --color-marker: var(--marker);
+  --color-marker-soft: var(--marker-soft);
+  --color-marker-ink: var(--marker-ink);
+  --color-on-marker: var(--on-marker);
 
   /* --- Semantic shadcn aliases used by the Radix primitives --- */
   --color-card: var(--surface);
@@ -74,7 +101,7 @@
   --color-status-neutral: var(--status-neutral);
   --color-status-neutral-soft: var(--status-neutral-soft);
 
-  /* --- Sidebar (dark in both themes) --- */
+  /* --- Sidebar --- */
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-muted: var(--sidebar-muted);
@@ -83,6 +110,8 @@
   --color-sidebar-accent: var(--sidebar-accent);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-hover: var(--sidebar-hover);
+  --color-sidebar-title: var(--sidebar-title);
+  --color-sidebar-badge: var(--sidebar-badge);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 
@@ -99,13 +128,6 @@
   --font-display: var(--font-sans-stack);
   --font-mono: var(--font-mono-stack);
 
-  /* --- Type scale additions (Tailwind defaults stay; arbitrary sizes are
-     migrated to the scale page by page in later phases) --- */
-  --text-2xs: 0.75rem;              /* 12px — the smallest size allowed */
-  --text-2xs--line-height: 1.35;
-  --text-display: 2.25rem;          /* 36px — KPI hero / empty-state hero */
-  --text-display--line-height: 1.1;
-
   /* --- Radius scale --- */
   --radius-xs: var(--r-xs);
   --radius-sm: var(--r-sm);
@@ -116,7 +138,7 @@
   --radius-3xl: var(--r-3xl);
   --radius: var(--r-lg);
 
-  /* --- Shadow scale (overlays only; in-flow content uses borders) --- */
+  /* --- Shadow scale --- */
   --shadow-xs: var(--shadow-xs-val);
   --shadow-sm: var(--shadow-sm-val);
   --shadow-md: var(--shadow-md-val);
@@ -130,83 +152,83 @@
 }
 
 /* ============================================================
-   Default theme — «Шөнө» (dark)
+   Default theme — light
    ============================================================ */
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 
-  /* Surfaces */
-  --bg: #0B0D12;
-  --surface: #12151C;
-  --surface-2: #181C24;
-  --surface-3: #1F2430;
-  --border: #232936;
-  --border-strong: #353C4A;
-  --control-border: #5E6779;   /* inputs, checkboxes, switch track: 3.2:1 on surface */
-  --scrim: rgba(3, 4, 7, 0.66);
+  /* Surfaces: sage canvas, white sheets */
+  --bg: #F4F6F3;
+  --surface: #FFFFFF;
+  --surface-2: #EFF3EE;
+  --surface-3: #E2E9E1;
+  --border: #E1E7E0;
+  --border-strong: #C6D0C6;
+  --control-border: #7F8C84;   /* inputs, checkboxes, switch track: 3.5:1 on white */
+  --scrim: rgba(15, 28, 22, 0.42);
 
   /* Foreground */
-  --fg: #EDF0F5;
-  --fg-2: #C7CCD6;
-  --muted: #8E96A5;            /* 6.1:1 on surface, 5.3:1 on surface-3 */
-  --muted-2: #8792A2;
-  --focus: #8EAEFF;
+  --fg: #17211C;
+  --fg-2: #37433C;
+  --muted: #56635B;            /* 6.3:1 on white, 5.1:1 on surface-3 */
+  --focus: #0B6B4F;
 
-  /* Brand — Vertmon blue */
-  --brand: #3567EA;            /* white text 4.9:1 */
-  --brand-hover: #2C5BD9;
-  --brand-soft: #18223A;
-  --brand-strong: #8EAEFF;     /* brand text/links: 8.4:1 on surface */
+  /* Brand green — «дарна» */
+  --brand: #0B6B4F;            /* white text 6.5:1 */
+  --brand-hover: #085640;
+  --brand-soft: #E1F2EA;
+  --brand-strong: #0A5F46;     /* green text/links: 7.7:1 on white, 6.6:1 on brand-soft */
   --brand-fg: #FFFFFF;
   --on-solid: #FFFFFF;
-  --danger-solid: #D93B3B;     /* destructive buttons, white text 4.5:1 */
+  --danger-solid: #B3261E;     /* destructive buttons, white text 6.5:1 */
 
-  /* Champagne */
-  --gold: #D2B27A;
-  --gold-soft: #2A2416;
+  /* Marker yellow — «анхаар, энд хар» */
+  --marker: #FFD44D;
+  --marker-soft: #FFF4CC;
+  --marker-ink: #5C4300;       /* text on marker-soft: 8.4:1 */
+  --on-marker: #3D2C00;        /* text on solid marker, both themes: 9.5:1 */
 
-  /* Status: colour reads as text on dark surfaces; soft = chip background */
-  --status-active: #8EAEFF;
-  --status-active-soft: #18223A;
-  --status-pending: #E3A84B;
-  --status-pending-soft: #2E220E;
-  --status-success: #5CC795;
-  --status-success-soft: #11291E;
-  --status-danger: #F07E74;
-  --status-danger-soft: #33171A;
-  --status-info: #5CC3E0;
-  --status-info-soft: #0E2832;
+  /* Status: text/icon colour + soft chip background */
+  --status-active: #0A5F46;
+  --status-active-soft: #E1F2EA;
+  --status-pending: #7A4F00;
+  --status-pending-soft: #FFF1CC;
+  --status-success: #1D6B2F;
+  --status-success-soft: #E4F3E2;
+  --status-danger: #B3261E;
+  --status-danger-soft: #FDEAE7;
+  --status-info: #1D5B99;
+  --status-info-soft: #E5F0FB;
   --status-neutral: var(--muted);
   --status-neutral-soft: var(--surface-2);
-  --aging-3: #F08A4B;          /* receivables 61–90 days */
+  --aging-3: #B0500F;          /* receivables 61–90 days */
 
-  /* Charts */
-  --chart-1: #6E9BFF;
-  --chart-2: #2BC4AE;
-  --chart-3: #F2B13D;
-  --chart-4: #A28BFF;
-  --chart-5: #F27BA2;
+  /* Charts — validated together for colour-blind readers on white */
+  --chart-1: #0C7C5B;
+  --chart-2: #4285E8;
+  --chart-3: #BF8300;
+  --chart-4: #8A5FD4;
+  --chart-5: #DD5A7C;
 
-  /* Typography stacks (next/font sets the Google variables on <html>) */
-  --font-sans-stack: var(--font-sans-google, 'Inter'), -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
-  --font-display-stack: var(--font-sans-stack);
-  --font-mono-stack: var(--font-mono-google, 'JetBrains Mono'), ui-monospace, 'SF Mono', Menlo, monospace;
+  /* Typography stacks (next/font sets the Google variable on <html>) */
+  --font-sans-stack: var(--font-sans-google, 'Rubik'), -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --font-mono-stack: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 
   /* Typography metrics */
   --leading-body: 1.5;
   --leading-tight: 1.3;
   --leading-heading: 1.15;
-  --tracking-tight: -0.02em;
-  --tracking-body: -0.006em;
+  --tracking-tight: -0.012em;
+  --tracking-body: 0;
 
-  /* Radius scale */
-  --r-xs: 4px;
-  --r-sm: 6px;
-  --r-md: 8px;
-  --r-lg: 10px;
-  --r-xl: 14px;
-  --r-2xl: 18px;
-  --r-3xl: 24px;
+  /* Radius scale: soft corners — controls 10–12, cards 16, sheets 20 */
+  --r-xs: 6px;
+  --r-sm: 8px;
+  --r-md: 10px;
+  --r-lg: 12px;
+  --r-xl: 16px;
+  --r-2xl: 20px;
+  --r-3xl: 28px;
 
   /* Motion */
   --duration-fast: 120ms;
@@ -214,18 +236,96 @@
   --duration-slow: 260ms;
 
   /* Layout — single source for the shell; the AI page's full-height calc reads it. */
-  --sidebar-w: 14.5rem;  /* 232px; хумисан үед 4rem = 64px (useSidebarCollapsed) */
-  --header-h: 3.5rem;    /* 56px */
+  --sidebar-w: 15.5rem;  /* 248px; хумисан үед 4.5rem = 72px (useSidebarCollapsed) */
+  --header-h: 4rem;      /* 64px */
 
   /* Control heights */
-  --control-h-xs: 26px;
-  --control-h-sm: 32px;
-  --control-h: 36px;
-  --control-h-lg: 44px;
-  --row-h: 40px;
-  --row-h-head: 36px;
+  --control-h-xs: 32px;
+  --control-h-sm: 36px;
+  --control-h: 40px;
+  --control-h-lg: 48px;
+  --row-h: 52px;
+  --row-h-head: 44px;
 
-  /* Shadows (dark surfaces need deeper, softer shadows) */
+  /* Shadows: warm green-grey, only to lift sheets off the canvas and for overlays */
+  --shadow-xs-val: 0 1px 2px rgba(20, 38, 29, 0.05);
+  --shadow-sm-val: 0 1px 3px rgba(20, 38, 29, 0.08);
+  --shadow-md-val: 0 4px 14px rgba(20, 38, 29, 0.08), 0 1px 3px rgba(20, 38, 29, 0.05);
+  --shadow-lg-val: 0 12px 32px rgba(20, 38, 29, 0.12), 0 2px 6px rgba(20, 38, 29, 0.05);
+  --shadow-xl-val: 0 20px 50px rgba(20, 38, 29, 0.16), 0 2px 8px rgba(20, 38, 29, 0.06);
+  --shadow-2xl-val: 0 28px 70px rgba(20, 38, 29, 0.20), 0 4px 12px rgba(20, 38, 29, 0.08);
+
+  /* Sidebar: a white sheet; the page you are on is the one green row */
+  --sidebar: #FFFFFF;
+  --sidebar-foreground: #37433C;
+  --sidebar-muted: #56635B;
+  --sidebar-primary: #0A5F46;                 /* active item icon */
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #E1F2EA;                  /* active item background */
+  --sidebar-accent-foreground: #0A5F46;
+  --sidebar-hover: #F1F5F0;
+  --sidebar-title: #17211C;                   /* project name */
+  --sidebar-badge: #E2E9E1;                   /* neutral count */
+  --sidebar-border: #E1E7E0;
+  --sidebar-ring: #0B6B4F;
+}
+
+/* Хумисан sidebar (icon rail) — layout.tsx-ийн эхний script будахаас өмнө тавина. */
+:root[data-sidebar="collapsed"] {
+  --sidebar-w: 4.5rem;   /* 72px */
+}
+
+/* ============================================================
+   Dark theme — opt-in via the user menu, same meanings
+   ============================================================ */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #0F1613;
+  --surface: #17201C;
+  --surface-2: #1F2A25;
+  --surface-3: #2A3731;
+  --border: #28342E;
+  --border-strong: #3E4D45;
+  --control-border: #708279;   /* 4.1:1 on surface */
+  --scrim: rgba(4, 8, 6, 0.66);
+
+  --fg: #ECF2EE;
+  --fg-2: #C9D4CD;
+  --muted: #9AA9A1;            /* 6.8:1 on surface, 5.1:1 on surface-3 */
+  --focus: #74D6B1;
+
+  --brand: #157A5B;            /* white text 5.3:1 */
+  --brand-hover: #178262;
+  --brand-soft: #14342A;
+  --brand-strong: #74D6B1;
+  --brand-fg: #FFFFFF;
+  --on-solid: #FFFFFF;
+  --danger-solid: #C93A31;
+
+  --marker: #FFD44D;
+  --marker-soft: #3A2F0B;
+  --marker-ink: #FFE08A;
+  --on-marker: #3D2C00;
+
+  --status-active: #74D6B1;
+  --status-active-soft: #14342A;
+  --status-pending: #F2C14E;
+  --status-pending-soft: #362A0A;
+  --status-success: #83CF8D;
+  --status-success-soft: #17331C;
+  --status-danger: #FF9A8F;
+  --status-danger-soft: #3E1A17;
+  --status-info: #8FC1F5;
+  --status-info-soft: #142C45;
+  --aging-3: #F0A06A;
+
+  --chart-1: #2FA884;
+  --chart-2: #5C98EE;
+  --chart-3: #C99310;
+  --chart-4: #9B7AE0;
+  --chart-5: #E06C88;
+
   --shadow-xs-val: 0 1px 1px rgba(0, 0, 0, 0.30);
   --shadow-sm-val: 0 1px 2px rgba(0, 0, 0, 0.40);
   --shadow-md-val: 0 4px 12px rgba(0, 0, 0, 0.35), 0 1px 2px rgba(0, 0, 0, 0.30);
@@ -233,82 +333,18 @@
   --shadow-xl-val: 0 20px 50px rgba(0, 0, 0, 0.50), 0 2px 6px rgba(0, 0, 0, 0.30);
   --shadow-2xl-val: 0 28px 70px rgba(0, 0, 0, 0.55), 0 4px 10px rgba(0, 0, 0, 0.35);
 
-  /* Sidebar — the same deep frame in both themes */
-  --sidebar: #08090D;
-  --sidebar-foreground: #D5D9E1;
-  --sidebar-muted: #8A93A3;
-  --sidebar-primary: #D2B27A;                 /* active item marker (champagne) */
-  --sidebar-primary-foreground: #08090D;
-  --sidebar-accent: #161A22;                  /* active item background */
-  --sidebar-accent-foreground: #FFFFFF;
-  --sidebar-hover: #12151C;
-  --sidebar-border: #191D25;
-  --sidebar-ring: #8EAEFF;
-}
-
-/* Хумисан sidebar (icon rail) — layout.tsx-ийн эхний script будахаас өмнө тавина. */
-:root[data-sidebar="collapsed"] {
-  --sidebar-w: 4rem;     /* 64px */
-}
-
-/* ============================================================
-   Light theme — the daytime counterpart (opt-in via the user menu)
-   ============================================================ */
-:root[data-theme="light"] {
-  color-scheme: light;
-
-  --bg: #F5F6F8;
-  --surface: #FFFFFF;
-  --surface-2: #F0F2F5;
-  --surface-3: #E6E9EE;
-  --border: #E3E6EB;
-  --border-strong: #CDD2DA;
-  --control-border: #858D9C;   /* 3.3:1 on white */
-  --scrim: rgba(12, 15, 22, 0.45);
-
-  --fg: #12151C;
-  --fg-2: #3A404C;
-  --muted: #5C6474;            /* 6.0:1 on white, 4.9:1 on surface-3 */
-  --muted-2: #5F6878;
-  --focus: #2D5FDD;
-
-  --brand: #2D5FDD;            /* white text 5.5:1 */
-  --brand-hover: #2550C4;
-  --brand-soft: #EBF0FD;
-  --brand-strong: #2550C4;     /* 7.0:1 on white, 6.1:1 on brand-soft */
-  --brand-fg: #FFFFFF;
-  --on-solid: #FFFFFF;
-  --danger-solid: #C0362C;
-
-  --gold: #A9823F;
-  --gold-soft: #F6EFE2;
-
-  --status-active: #2550C4;
-  --status-active-soft: #EBF0FD;
-  --status-pending: #9A5A00;
-  --status-pending-soft: #FDF2DF;
-  --status-success: #13784A;
-  --status-success-soft: #E5F5EC;
-  --status-danger: #C0362C;
-  --status-danger-soft: #FCEBE9;
-  --status-info: #0B6E8F;
-  --status-info-soft: #E3F4F8;
-  --status-neutral: var(--muted);
-  --status-neutral-soft: var(--surface-2);
-  --aging-3: #C2561E;
-
-  --chart-1: #2D5FDD;
-  --chart-2: #0F9D8A;
-  --chart-3: #D98A00;
-  --chart-4: #7A5AF8;
-  --chart-5: #E0487A;
-
-  --shadow-xs-val: 0 1px 1px rgba(16, 22, 35, 0.04);
-  --shadow-sm-val: 0 1px 2px rgba(16, 22, 35, 0.06);
-  --shadow-md-val: 0 4px 12px rgba(16, 22, 35, 0.07), 0 1px 2px rgba(16, 22, 35, 0.04);
-  --shadow-lg-val: 0 12px 32px rgba(16, 22, 35, 0.10), 0 2px 4px rgba(16, 22, 35, 0.05);
-  --shadow-xl-val: 0 20px 50px rgba(16, 22, 35, 0.14), 0 2px 6px rgba(16, 22, 35, 0.06);
-  --shadow-2xl-val: 0 28px 70px rgba(16, 22, 35, 0.18), 0 4px 10px rgba(16, 22, 35, 0.08);
+  --sidebar: #131B17;
+  --sidebar-foreground: #C9D4CD;
+  --sidebar-muted: #9AA9A1;
+  --sidebar-primary: #74D6B1;
+  --sidebar-primary-foreground: #0F1613;
+  --sidebar-accent: #14342A;
+  --sidebar-accent-foreground: #A6EBD0;
+  --sidebar-hover: #1B2520;
+  --sidebar-title: #ECF2EE;
+  --sidebar-badge: #2A3731;
+  --sidebar-border: #25302B;
+  --sidebar-ring: #74D6B1;
 }
 
 /* ============================================================
@@ -333,12 +369,12 @@ body {
   position: relative;
 }
 
-::selection { background: color-mix(in srgb, var(--brand) 38%, transparent); }
+::selection { background: color-mix(in srgb, var(--brand) 24%, transparent); }
 
 /* Quiet scrollbars that follow the theme. */
-* { scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; }
-*::-webkit-scrollbar { width: 10px; height: 10px; }
-*::-webkit-scrollbar-thumb { background: var(--surface-3); border-radius: 999px; border: 2px solid transparent; background-clip: padding-box; }
+* { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+*::-webkit-scrollbar { width: 12px; height: 12px; }
+*::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 999px; border: 3px solid transparent; background-clip: padding-box; }
 *::-webkit-scrollbar-track { background: transparent; }
 
 /* Display heading utility */
@@ -368,9 +404,9 @@ body {
   font-feature-settings: "tnum";
 }
 
-/* Mono micro-label: unit codes, contract numbers, kbd hints. */
+/* Unit codes, phones, contract numbers, times: the same Rubik with figures that
+   line up. A second (mono) typeface made half of the interface look technical. */
 .mono-label {
-  font-family: var(--font-mono-stack);
   font-variant-numeric: tabular-nums;
   letter-spacing: 0;
 }
@@ -437,7 +473,7 @@ body {
 
 /* Mobile-specific */
 @media (max-width: 768px) {
-  * { -webkit-tap-highlight-color: rgba(127, 135, 150, 0.12); }
+  * { -webkit-tap-highlight-color: rgba(20, 38, 29, 0.10); }
   body { overscroll-behavior-y: contain; }
 }
 
@@ -501,18 +537,26 @@ body {
 .weekly-report:fullscreen { overflow: auto; padding: clamp(24px, 5vw, 80px); }
 .weekly-report:fullscreen > * { max-width: 1080px; margin-inline: auto; }
 .weekly-report:fullscreen .fullscreen-exit { display: inline-flex; }
-/* Paper is always light, whatever the screen theme: print/PDF and report images (PNG/JPEG). */
+/* Paper is always light, whatever the screen theme: print/PDF and report images (PNG/JPEG).
+   It also keeps the compact paper type scale — the screen scale is larger, but a daily
+   report still has to fit on one A4 page. */
 @utility paper-theme {
-  --bg: #FFFFFF; --surface: #FFFFFF; --surface-2: #F0F2F5; --surface-3: #E6E9EE;
-  --fg: #12151C; --fg-2: #3A404C; --muted: #5C6474; --muted-2: #5F6878;
-  --border: #E3E6EB; --border-strong: #CDD2DA;
-  --brand: #2D5FDD; --brand-strong: #2550C4; --brand-soft: #EBF0FD;
-  --status-pending: #9A5A00; --status-pending-soft: #FDF2DF;
-  --status-success: #13784A; --status-success-soft: #E5F5EC;
-  --status-danger: #C0362C; --status-danger-soft: #FCEBE9;
-  --status-info: #0B6E8F; --status-info-soft: #E3F4F8;
+  --bg: #FFFFFF; --surface: #FFFFFF; --surface-2: #EFF3EE; --surface-3: #E2E9E1;
+  --fg: #17211C; --fg-2: #37433C; --muted: #56635B;
+  --border: #DDE4DC; --border-strong: #C6D0C6;
+  --brand: #0B6B4F; --brand-strong: #0A5F46; --brand-soft: #E1F2EA;
+  --marker: #FFD44D; --marker-soft: #FFF4CC; --marker-ink: #5C4300; --on-marker: #3D2C00;
+  --status-active: #0A5F46; --status-active-soft: #E1F2EA;
+  --status-pending: #7A4F00; --status-pending-soft: #FFF1CC;
+  --status-success: #1D6B2F; --status-success-soft: #E4F3E2;
+  --status-danger: #B3261E; --status-danger-soft: #FDEAE7;
+  --status-info: #1D5B99; --status-info-soft: #E5F0FB;
   /* Цайвар темийн графикийн өнгө: өдрийн тайлангийн бүлгийн тунгалаг өнгө цаасан дээр бараан темийн цайвар өнгөөр бүдгэрэхгүй. */
-  --chart-1: #2D5FDD; --chart-2: #0F9D8A; --chart-3: #D98A00; --chart-4: #7A5AF8; --chart-5: #E0487A;
+  --chart-1: #0C7C5B; --chart-2: #4285E8; --chart-3: #BF8300; --chart-4: #8A5FD4; --chart-5: #DD5A7C;
+  --text-2xs: 0.75rem; --text-2xs--line-height: 1.35;
+  --text-xs: 0.75rem; --text-xs--line-height: 1.333;
+  --text-sm: 0.875rem; --text-sm--line-height: 1.43;
+  --text-base: 1rem; --text-lg: 1.125rem; --text-xl: 1.25rem; --text-2xl: 1.5rem; --text-3xl: 1.875rem;
   color-scheme: light;
   color: var(--fg); background: var(--bg);
 }

@@ -13,7 +13,7 @@ function Switch({
     <SwitchPrimitive.Root
       data-slot="switch"
       className={cn(
-        "peer inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-transparent shadow-sm transition-colors",
+        "peer inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-transparent transition-colors",
         "data-[state=unchecked]:bg-control data-[state=checked]:bg-brand",
         "disabled:cursor-not-allowed disabled:opacity-50",
         className

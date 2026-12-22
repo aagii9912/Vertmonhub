@@ -11,7 +11,7 @@ interface StatsCardProps {
         isPositive: boolean;
     };
     icon: LucideIcon;
-    /** Дүрсний өнгө. v2-т дүрс жижиг (16px), хавтангүй. */
+    /** Дүрсний өнгө — жижиг (20px), хавтангүй. */
     iconColor?: 'brand' | 'info' | 'success' | 'warning' | 'danger' | 'neutral'
         // legacy aliases
         | 'bg-brand' | 'bg-blue' | 'bg-emerald' | 'bg-violet' | 'bg-rose';
@@ -44,19 +44,19 @@ function resolveTone(value: StatsCardProps['iconColor']): IconTone {
     return LEGACY_TONE_MAP[value as string] || 'neutral';
 }
 
-/** v2 KPI карт — StatTile-тай ижил хэлбэр (нэг систем). */
+/** KPI карт — StatTile-тай ижил хэлбэр (нэг систем). */
 export function StatsCard({ title, value, change, icon: Icon, iconColor }: StatsCardProps) {
     const tone = resolveTone(iconColor);
     return (
-        <div className="flex min-w-0 flex-col gap-0.5 rounded-md border border-border bg-surface px-3.5 py-2.5 transition-colors hover:border-border-strong">
+        <div className="flex min-w-0 flex-col gap-1 rounded-xl border border-border bg-surface p-5 shadow-xs">
             <div className="flex items-center justify-between gap-2">
-                <span className="truncate text-[11.5px] font-medium text-muted-foreground">{title}</span>
-                <Icon className={cn('h-4 w-4 shrink-0', TONE_TEXT[tone])} strokeWidth={1.75} />
+                <span className="truncate text-sm text-muted-foreground">{title}</span>
+                <Icon className={cn('size-5 shrink-0', TONE_TEXT[tone])} strokeWidth={1.75} />
             </div>
-            <div className="num truncate text-[17px] font-semibold tracking-[-0.02em] text-foreground sm:text-[20px]">{value}</div>
+            <div className="num truncate text-2xl font-semibold tracking-tight text-foreground">{value}</div>
             {change && (
-                <div className={cn('inline-flex items-center gap-1 text-[11.5px] font-medium', change.isPositive ? 'text-status-success' : 'text-status-danger')}>
-                    {change.isPositive ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
+                <div className={cn('inline-flex items-center gap-1 text-xs font-medium', change.isPositive ? 'text-status-success' : 'text-status-danger')}>
+                    {change.isPositive ? <TrendingUp className="size-4" /> : <TrendingDown className="size-4" />}
                     <span className="num">{Math.abs(change.value)}%</span>
                     <span className="font-normal text-muted-foreground">7 хоног</span>
                 </div>

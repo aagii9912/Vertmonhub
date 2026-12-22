@@ -60,7 +60,7 @@ function Actual({ cell, format = whole }: { cell: PlanCell | undefined; format?:
 }
 
 function Pct({ pct, lowerBound }: { pct: number | null; lowerBound: boolean }) {
-    return <span className={cn(pct === null ? 'text-muted-foreground' : pct >= 100 ? 'font-semibold text-gold' : 'text-foreground')}>{planPctText(pct, lowerBound)}</span>;
+    return <span className={cn(pct === null ? 'text-muted-foreground' : pct >= 100 ? 'font-semibold text-status-success' : 'text-foreground')}>{planPctText(pct, lowerBound)}</span>;
 }
 
 function Tile({ label, value, helper, tone, title }: { label: string; value: ReactNode; helper?: ReactNode; tone?: 'danger'; title?: string }) {
@@ -189,7 +189,7 @@ function PlanReport({ data, segment, segmentLabel }: { data: PlanResponse; segme
                         </tr>
                         <tr>
                             {['contract_count', 'contract'].map(key => [
-                                <th key={`${key}-plan`} scope="col" className="border-b border-border px-3 py-2 text-right font-medium text-gold">Төлөвлөгөө</th>,
+                                <th key={`${key}-plan`} scope="col" className="border-b border-border px-3 py-2 text-right font-medium text-fg-2">Төлөвлөгөө</th>,
                                 <th key={`${key}-actual`} scope="col" className="border-b border-border px-3 py-2 text-right font-medium">Гүйцэтгэл</th>,
                                 <th key={`${key}-pct`} scope="col" className="border-b border-r border-border px-3 py-2 text-right font-medium">Биелэлт</th>,
                             ])}
@@ -309,7 +309,7 @@ function CashTable({ data, segment, segmentLabel }: { data: PlanResponse; segmen
                 <caption className="sr-only">{data.year} оны {segmentLabel} орсон мөнгөний төлөвлөгөө, гүйцэтгэл, биелэлт</caption>
                 <thead className="bg-surface-2 text-xs text-muted-foreground"><tr>
                     <th scope="col" className="border-b border-r border-border px-3 py-2 text-left font-medium">Сар</th>
-                    <th scope="col" className="border-b border-border px-3 py-2 text-right font-medium text-gold">Төлөвлөгөө</th>
+                    <th scope="col" className="border-b border-border px-3 py-2 text-right font-medium text-fg-2">Төлөвлөгөө</th>
                     <th scope="col" title={cashTooltip(cash)} className="border-b border-border px-3 py-2 text-right font-medium">Орсон мөнгө</th>
                     <th scope="col" className="border-b border-border px-3 py-2 text-right font-medium">Биелэлт</th>
                 </tr></thead>

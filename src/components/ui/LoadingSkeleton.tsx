@@ -15,7 +15,7 @@ export function Skeleton({ className, ...props }: SkeletonProps) {
 // Stats Card Skeleton
 export function StatsCardSkeleton() {
     return (
-        <div className="bg-surface rounded-xl border border-border p-4 md:p-6">
+        <div className="bg-surface rounded-xl border border-border shadow-xs p-4 md:p-6">
             <div className="flex items-start justify-between">
                 <div className="flex-1 space-y-2">
                     <Skeleton className="h-3 w-20" />
@@ -68,7 +68,7 @@ export function TableSkeleton({ rows = 5 }: { rows?: number }) {
 export function ChartSkeleton({ className }: { className?: string }) {
     const bars = [60, 85, 45, 70, 95, 55, 80];
     return (
-        <div className={cn('bg-surface rounded-xl border border-border p-4 md:p-6', className)}>
+        <div className={cn('bg-surface rounded-xl border border-border shadow-xs p-4 md:p-6', className)}>
             <div className="flex items-center justify-between">
                 <div className="space-y-2">
                     <Skeleton className="h-5 w-40" />
@@ -110,8 +110,8 @@ export function KpiGridSkeleton() {
 
             {/* Content */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                <div className="lg:col-span-2 bg-surface rounded-xl border border-border">
-                    <div className="px-4 md:px-6 py-3 md:py-4 border-b border-border">
+                <div className="lg:col-span-2 bg-surface rounded-xl border border-border shadow-xs">
+                    <div className="px-5 pt-5 pb-2">
                         <Skeleton className="h-5 w-32" />
                     </div>
                     <div className="divide-y divide-border">
@@ -120,7 +120,7 @@ export function KpiGridSkeleton() {
                         <RowSkeleton />
                     </div>
                 </div>
-                <div className="bg-surface rounded-xl border border-border p-4 md:p-6">
+                <div className="bg-surface rounded-xl border border-border shadow-xs p-4 md:p-6">
                     <Skeleton className="h-5 w-32 mb-4" />
                     <div className="space-y-3">
                         <Skeleton className="h-16 w-full rounded-md" />
@@ -172,8 +172,8 @@ export function PageSkeleton({
             </div>
 
             {/* Content card */}
-            <div className="bg-surface rounded-xl border border-border overflow-hidden">
-                <div className="px-4 md:px-6 py-3 md:py-4 border-b border-border">
+            <div className="bg-surface rounded-xl border border-border shadow-xs overflow-hidden">
+                <div className="px-5 pt-5 pb-2">
                     <Skeleton className="h-5 w-40" />
                 </div>
                 <div className="divide-y divide-border">

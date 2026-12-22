@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { CircleAlertIcon } from "lucide-react"
 import { Label as LabelPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
@@ -28,7 +29,7 @@ type FormFieldProps = {
   hint?: React.ReactNode
   /** Алдааны мессеж. Өгвөл `role="alert"`-тэй харагдана. */
   error?: React.ReactNode
-  /** Заавал бөглөх талбар — шошгонд улбар шар одтой тэмдэг нэмнэ. */
+  /** Заавал бөглөх талбар — шошгонд улаан од нэмнэ. */
   required?: boolean
   /** Удирдлагын элемент. */
   children: React.ReactNode
@@ -48,7 +49,7 @@ function FormField({
   const errorId = htmlFor ? `${htmlFor}-error` : undefined
 
   return (
-    <div data-slot="form-field" className={cn("flex flex-col gap-1.5", className)}>
+    <div data-slot="form-field" className={cn("flex flex-col gap-2", className)}>
       {label ? (
         <LabelPrimitive.Root
           data-slot="form-field-label"
@@ -59,7 +60,7 @@ function FormField({
           {required ? (
             <span
               aria-hidden="true"
-              className="text-brand-strong"
+              className="text-status-danger"
               data-slot="form-field-required"
             >
               *<span className="sr-only">(заавал)</span>
@@ -75,9 +76,10 @@ function FormField({
           id={errorId}
           role="alert"
           data-slot="form-field-error"
-          className="text-xs text-status-danger"
+          className="flex items-start gap-1.5 text-xs font-medium text-status-danger"
         >
-          {error}
+          <CircleAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          <span>{error}</span>
         </p>
       ) : hint ? (
         <p
@@ -100,7 +102,7 @@ function FieldGroup({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="field-group"
-      className={cn("flex flex-col gap-4", className)}
+      className={cn("flex flex-col gap-5", className)}
       {...props}
     />
   )
@@ -139,7 +141,7 @@ function FieldRow({
       <div
         data-slot="field-row-label"
         className={cn(
-          "flex flex-col gap-0.5 text-sm font-medium text-foreground md:pt-2",
+          "flex flex-col gap-0.5 text-sm font-medium text-foreground md:pt-2.5",
           labelClassName
         )}
       >

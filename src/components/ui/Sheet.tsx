@@ -37,7 +37,7 @@ function SheetOverlay({
     <SheetPrimitive.Overlay
       data-slot="sheet-overlay"
       className={cn(
-        "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-scrim backdrop-blur-[2px]",
+        "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-scrim",
         className
       )}
       {...props}
@@ -51,9 +51,9 @@ const sheetVariants = cva(
     variants: {
       side: {
         right:
-          "inset-y-0 right-0 h-full w-full sm:max-w-md rounded-l-2xl border-l border-border data-[state=open]:slide-in-from-right data-[state=closed]:slide-out-to-right",
+          "inset-y-0 right-0 h-full w-full sm:max-w-lg rounded-l-2xl data-[state=open]:slide-in-from-right data-[state=closed]:slide-out-to-right",
         left:
-          "inset-y-0 left-0 h-full w-full sm:max-w-md rounded-r-2xl border-r border-border data-[state=open]:slide-in-from-left data-[state=closed]:slide-out-to-left",
+          "inset-y-0 left-0 h-full w-full sm:max-w-lg rounded-r-2xl data-[state=open]:slide-in-from-left data-[state=closed]:slide-out-to-left",
         top:
           "inset-x-0 top-0 w-full max-h-[85vh] rounded-b-2xl border-b border-border data-[state=open]:slide-in-from-top data-[state=closed]:slide-out-to-top",
         bottom:
@@ -89,7 +89,7 @@ function SheetContent({
           <SheetPrimitive.Close
             data-slot="sheet-close"
             aria-label="Хаах"
-            className=" data-[state=open]:bg-surface-2 absolute top-4 right-4 inline-flex size-8 items-center justify-center rounded-md text-muted-foreground opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-none disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+            className="absolute top-4 right-4 inline-flex size-10 items-center justify-center rounded-full bg-surface-2 text-fg-2 transition-colors hover:bg-surface-3 hover:text-foreground disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:size-5 [&_svg]:shrink-0"
           >
             <XIcon />
             <span className="sr-only">Хаах</span>
@@ -105,7 +105,7 @@ function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sheet-header"
       className={cn(
-        "flex flex-col gap-1.5 border-b border-border p-6",
+        "flex flex-col gap-1.5 border-b border-border py-5 pr-16 pl-6",
         className
       )}
       {...props}
@@ -118,7 +118,7 @@ function SheetFooter({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sheet-footer"
       className={cn(
-        "mt-auto flex flex-col-reverse gap-2 border-t border-border p-6 sm:flex-row sm:justify-end",
+        "mt-auto flex flex-col-reverse gap-3 border-t border-border px-6 py-4 sm:flex-row sm:justify-end",
         className
       )}
       {...props}
@@ -133,7 +133,7 @@ function SheetTitle({
   return (
     <SheetPrimitive.Title
       data-slot="sheet-title"
-      className={cn("text-foreground text-lg leading-none font-semibold", className)}
+      className={cn("text-foreground text-xl leading-tight font-semibold", className)}
       {...props}
     />
   )

@@ -22,7 +22,7 @@ function SettingRow({ label, description, control, className }: SettingRowProps)
     <div
       data-slot="setting-row"
       className={cn(
-        "flex flex-col gap-3 rounded-xl bg-surface-2/40 p-4",
+        "flex flex-col gap-3 rounded-lg border border-border p-4",
         "sm:flex-row sm:items-center sm:justify-between sm:gap-6",
         className
       )}
@@ -30,7 +30,7 @@ function SettingRow({ label, description, control, className }: SettingRowProps)
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium text-foreground">{label}</p>
         {description ? (
-          <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{description}</p>
         ) : null}
       </div>
       <div data-slot="setting-row-control" className="shrink-0">

@@ -34,11 +34,11 @@ function Toaster({ ...props }: React.ComponentProps<typeof SonnerToaster>) {
       toastOptions={{
         classNames: {
           toast:
-            "group bg-surface text-foreground border border-border rounded-xl shadow-lg px-4 py-3 gap-3",
+            "group bg-surface text-foreground border border-border rounded-xl shadow-lg px-4 py-3.5 gap-3",
           title: "text-sm font-medium text-foreground",
-          description: "text-sm text-muted-foreground",
+          description: "text-xs text-muted-foreground",
           actionButton:
-            "bg-brand text-brand-fg rounded-lg px-3 py-1.5 text-sm font-medium hover:bg-brand-hover",
+            "bg-brand text-brand-fg rounded-md px-3 py-1.5 text-sm font-medium hover:bg-brand-hover",
           cancelButton:
             "bg-surface-2 text-foreground rounded-md px-3 py-1.5 text-sm font-medium hover:bg-surface-3",
           closeButton:

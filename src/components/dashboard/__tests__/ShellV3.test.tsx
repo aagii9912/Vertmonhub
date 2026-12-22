@@ -57,12 +57,16 @@ beforeEach(() => {
     localStorage.clear();
 });
 
-describe('Sidebar v3', () => {
+describe('Sidebar', () => {
     it('shows only the sections and items the user may open, with live counts', () => {
         render(<Sidebar />);
         const nav = screen.getByRole('navigation', { name: 'Үндсэн цэс' });
         expect(within(nav).getByRole('link', { name: 'Өнөөдөр' })).toHaveAttribute('aria-current', 'page');
-        expect(within(nav).getByText('Борлуулалт')).toBeInTheDocument();
+        // Өдөр тутмын дөрөв гарчиггүй хамгийн дээр; эрхтэй зүйлгүй «Борлуулалт» бүлэг гарчигтайгаа нуугдана.
+        expect(within(nav).getAllByRole('link').slice(0, 4).map((link) => link.getAttribute('href')))
+            .toEqual(['/dashboard', '/dashboard/leads', '/dashboard/viewings', '/dashboard/inbox']);
+        expect(within(nav).queryByText('Борлуулалт')).not.toBeInTheDocument();
+        expect(within(nav).getByText('Үр дүн')).toBeInTheDocument();
         expect(within(nav).getByRole('link', { name: /Лид/ })).toHaveTextContent('4');
         expect(within(nav).getByRole('link', { name: /Мессеж/ })).toHaveTextContent('2');
         expect(within(nav).queryByRole('link', { name: 'Гэрээ' })).not.toBeInTheDocument();
@@ -71,6 +75,20 @@ describe('Sidebar v3', () => {
         expect(within(nav).queryByRole('link', { name: 'Тайлан' })).not.toBeInTheDocument();
         expect(within(nav).queryByText('Удирдлага')).not.toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'Тохиргоо' })).toBeInTheDocument();
+    });
+
+    it('names the current project first: every project is its own data', () => {
+        render(<Sidebar />);
+        expect(screen.getByText('Мандала Гарден')).toBeInTheDocument();
+    });
+
+    it('shows the «Борлуулалт» group to a user who may open contracts', () => {
+        state.user = viewer;
+        render(<Sidebar />);
+        const nav = screen.getByRole('navigation', { name: 'Үндсэн цэс' });
+        expect(within(nav).getByText('Борлуулалт')).toBeInTheDocument();
+        expect(within(nav).getByRole('link', { name: 'Гэрээ' })).toHaveAttribute('href', '/dashboard/contracts');
+        expect(within(nav).queryByRole('link', { name: /Лид/ })).not.toBeInTheDocument();
     });
 
     it('gives super_admin a collapsible «Удирдлага» group that stays open on admin pages', () => {
@@ -90,15 +108,21 @@ describe('Sidebar v3', () => {
     });
 });
 
-describe('Header v3', () => {
-    it('shows project / page and writes the browser tab title', () => {
+describe('Header', () => {
+    it('shows the way back on sub-pages and writes the browser tab title', () => {
         state.path = '/dashboard/leads/pipeline';
         render(<Header />);
         const crumbs = screen.getByRole('navigation', { name: 'Замын мөр' });
-        expect(crumbs).toHaveTextContent('Мандала Гарден');
         expect(within(crumbs).getByRole('link', { name: 'Лид' })).toHaveAttribute('href', '/dashboard/leads');
         expect(within(crumbs).getByText('Шатаар')).toHaveAttribute('aria-current', 'page');
         expect(document.title).toBe('Шатаар · Vertmon Hub');
+    });
+
+    it('does not repeat the page name on a top-level page, but still titles the tab', () => {
+        state.path = '/dashboard/leads';
+        render(<Header />);
+        expect(screen.queryByRole('navigation', { name: 'Замын мөр' })).not.toBeInTheDocument();
+        expect(document.title).toBe('Лид · Vertmon Hub');
     });
 
     it('offers only creatable items under «Шинэ»', () => {
@@ -130,7 +154,7 @@ describe('Header v3', () => {
     });
 });
 
-describe('CommandPalette v3', () => {
+describe('CommandPalette', () => {
     it('finds leads and contracts through the scoped list APIs the user may read', async () => {
         state.user = { ...manager, permissions: { ...manager.permissions, modules: [...manager.permissions.modules, 'contracts'] } };
         state.json.mockImplementation(async (url: string) => url.startsWith('/api/dashboard/leads')

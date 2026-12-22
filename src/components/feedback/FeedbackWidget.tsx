@@ -1,15 +1,21 @@
 'use client';
 
 import { useState } from 'react';
-import { CheckCircle, HelpCircle, Loader2, Send } from 'lucide-react';
+import { CheckCircle, HelpCircle, Send } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
+import { FormField } from '@/components/ui/FormField';
+import { Input } from '@/components/ui/Input';
+import { NativeSelect } from '@/components/ui/NativeSelect';
+import { Textarea } from '@/components/ui/Textarea';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/Sheet';
+import { sidebarRowClass } from '@/components/dashboard/sidebar-row';
 import { dashboardFetch } from '@/lib/api/dashboardFetch';
 
 type FeedbackType = 'bug' | 'feature' | 'support';
 
-/** Толгой хэсэгт байрлах тусламж; үндсэн ажлын товчлууруудыг халхлахгүй. */
-export function FeedbackWidget() {
+/** Зүүн цэсний доод «Тусламж»: алдаа мэдээлэх, санал гаргах, асуух — ажлын товчнуудыг халхлахгүй. */
+export function FeedbackWidget({ collapsed = false }: { collapsed?: boolean }) {
     const [open, setOpen] = useState(false);
     const [sending, setSending] = useState(false);
     const [sent, setSent] = useState(false);
@@ -31,16 +37,44 @@ export function FeedbackWidget() {
     }
 
     return <Sheet open={open} onOpenChange={setOpen}>
-        <SheetTrigger asChild><button type="button" aria-label="Тусламж, санал хүсэлт" title="Тусламж, санал хүсэлт" onClick={() => setSent(false)} className="flex size-9 items-center justify-center rounded-lg text-fg-2 transition-colors hover:bg-surface-2 hover:text-foreground"><HelpCircle className="h-4 w-4" /></button></SheetTrigger>
+        <SheetTrigger asChild>
+            <button type="button" aria-label="Тусламж, санал хүсэлт" title={collapsed ? 'Тусламж' : undefined} onClick={() => setSent(false)}
+                className={cn(sidebarRowClass, 'text-sidebar-foreground', collapsed && 'justify-center px-0')}>
+                <HelpCircle aria-hidden="true" className="size-5 shrink-0 text-sidebar-muted" strokeWidth={1.75} />
+                {!collapsed && 'Тусламж'}
+            </button>
+        </SheetTrigger>
         <SheetContent className="overflow-y-auto">
-            <SheetHeader><SheetTitle>Тусламж, санал хүсэлт</SheetTitle><SheetDescription>Алдаа мэдээлэх, санал гаргах эсвэл тусламж авах.</SheetDescription></SheetHeader>
-            {sent ? <div role="status" className="space-y-4 px-4 py-8 text-center"><CheckCircle className="mx-auto h-9 w-9 text-status-success" /><p>Таны санал хүсэлт илгээгдлээ.</p><Button variant="secondary" onClick={() => setOpen(false)}>Хаах</Button></div> : <form onSubmit={submit} className="space-y-4 px-4 pb-6">
-                <label className="block space-y-2 text-sm"><span>Төрөл</span><select value={feedback.type} onChange={e => setFeedback(f => ({ ...f, type: e.target.value as FeedbackType }))} className="h-11 w-full rounded-md border border-border bg-surface px-3 focus-ring"><option value="bug">Алдаа мэдэгдэх</option><option value="feature">Санал хүсэлт</option><option value="support">Тусламж авах</option></select></label>
-                <label className="block space-y-2 text-sm"><span>Дэлгэрэнгүй</span><textarea required rows={5} value={feedback.message} onChange={e => setFeedback(f => ({ ...f, message: e.target.value }))} placeholder="Ямар алхам дээр юу болсон эсвэл юуг сайжруулахыг бичнэ үү…" className="w-full rounded-md border border-border bg-surface px-3 py-2 focus-ring" /></label>
-                <label className="block space-y-2 text-sm"><span>Хариу авах имэйл (заавал биш)</span><input type="email" value={feedback.email} onChange={e => setFeedback(f => ({ ...f, email: e.target.value }))} className="h-11 w-full rounded-md border border-border bg-surface px-3 focus-ring" /></label>
-                {error && <p role="alert" className="text-sm text-status-danger">{error}</p>}
-                <Button type="submit" disabled={sending || !feedback.message.trim()} className="w-full">{sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Илгээх</Button>
-            </form>}
+            <SheetHeader>
+                <SheetTitle>Тусламж, санал хүсэлт</SheetTitle>
+                <SheetDescription>Алдаа мэдээлэх, санал гаргах эсвэл тусламж авах.</SheetDescription>
+            </SheetHeader>
+            {sent ? (
+                <div role="status" className="space-y-5 px-6 py-10 text-center">
+                    <CheckCircle aria-hidden="true" className="mx-auto size-12 text-status-success" />
+                    <p className="text-base">Таны санал хүсэлт илгээгдлээ.</p>
+                    <Button variant="secondary" onClick={() => setOpen(false)}>Хаах</Button>
+                </div>
+            ) : (
+                <form onSubmit={submit} className="flex flex-col gap-5 px-6 pb-6">
+                    <FormField label="Төрөл" htmlFor="feedback-type">
+                        <NativeSelect id="feedback-type" value={feedback.type} onChange={e => setFeedback(f => ({ ...f, type: e.target.value as FeedbackType }))}>
+                            <option value="bug">Алдаа мэдэгдэх</option>
+                            <option value="feature">Санал хүсэлт</option>
+                            <option value="support">Тусламж авах</option>
+                        </NativeSelect>
+                    </FormField>
+                    <FormField label="Дэлгэрэнгүй" htmlFor="feedback-message">
+                        <Textarea id="feedback-message" required rows={5} value={feedback.message} onChange={e => setFeedback(f => ({ ...f, message: e.target.value }))}
+                            placeholder="Ямар алхам дээр юу болсон эсвэл юуг сайжруулахыг бичнэ үү…" />
+                    </FormField>
+                    <FormField label="Хариу авах имэйл (заавал биш)" htmlFor="feedback-email">
+                        <Input id="feedback-email" type="email" value={feedback.email} onChange={e => setFeedback(f => ({ ...f, email: e.target.value }))} />
+                    </FormField>
+                    {error && <p role="alert" className="text-sm font-medium text-status-danger">{error}</p>}
+                    <Button type="submit" size="lg" isLoading={sending} disabled={!feedback.message.trim()}>{!sending && <Send aria-hidden="true" />}Илгээх</Button>
+                </form>
+            )}
         </SheetContent>
     </Sheet>;
 }

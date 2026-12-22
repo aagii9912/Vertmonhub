@@ -5,6 +5,7 @@ import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react"
 import { Select as SelectPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
+import { fieldClass, fieldSizeClass } from "@/components/ui/field"
 
 function Select({
   ...props
@@ -33,10 +34,9 @@ function SelectTrigger({
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
       className={cn(
-        "flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-control bg-surface px-3 text-sm text-foreground transition-colors",
-        "placeholder:text-muted-foreground data-[placeholder]:text-muted-foreground",
-        "hover:bg-surface-2",
-        "disabled:cursor-not-allowed disabled:opacity-50",
+        fieldClass,
+        fieldSizeClass,
+        "flex items-center justify-between gap-2 data-[placeholder]:text-muted-foreground",
         // line-clamp only on the value itself: an icon + value wrapper span keeps its flex row
         "[&>span]:min-w-0 [&_[data-slot=select-value]]:line-clamp-1 [&_[data-slot=select-value]]:text-left",
         "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
@@ -99,7 +99,7 @@ function SelectContent({
       <SelectPrimitive.Content
         data-slot="select-content"
         className={cn(
-          "relative z-50 max-h-[var(--radix-select-content-available-height)] min-w-[8rem] overflow-x-hidden overflow-y-auto rounded-md border border-border bg-surface text-foreground shadow-md",
+          "relative z-50 max-h-[var(--radix-select-content-available-height)] min-w-[8rem] overflow-x-hidden overflow-y-auto rounded-lg border border-border bg-surface text-foreground shadow-lg",
           "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
           "data-[side=bottom]:slide-in-from-top-2 data-[side=top]:slide-in-from-bottom-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2",
           position === "popper" &&
@@ -112,7 +112,7 @@ function SelectContent({
         <SelectScrollUpButton />
         <SelectPrimitive.Viewport
           className={cn(
-            "p-1",
+            "p-1.5",
             position === "popper" &&
               "h-[var(--radix-select-trigger-height)] w-full min-w-[var(--radix-select-trigger-width)]"
           )}
@@ -133,7 +133,7 @@ function SelectLabel({
     <SelectPrimitive.Label
       data-slot="select-label"
       className={cn(
-        "px-2 py-1.5 text-2xs font-medium tracking-wide text-muted-2 uppercase",
+        "px-3 pt-2 pb-1 text-2xs font-medium text-muted-foreground",
         className
       )}
       {...props}
@@ -150,16 +150,16 @@ function SelectItem({
     <SelectPrimitive.Item
       data-slot="select-item"
       className={cn(
-        "relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-[13px] text-foreground outline-none select-none",
+        "relative flex w-full cursor-pointer items-center gap-2 rounded-sm py-2.5 pr-9 pl-3 text-sm text-foreground outline-none select-none",
         "focus:bg-surface-2 focus:text-foreground data-[highlighted]:bg-surface-2 data-[highlighted]:text-foreground",
-        "data-[state=checked]:text-brand-strong",
+        "data-[state=checked]:font-medium data-[state=checked]:text-brand-strong",
         "data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
         "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className
       )}
       {...props}
     >
-      <span className="absolute right-2 flex size-4 items-center justify-center">
+      <span className="absolute right-3 flex size-4 items-center justify-center">
         <SelectPrimitive.ItemIndicator>
           <CheckIcon className="size-4 text-brand-strong" />
         </SelectPrimitive.ItemIndicator>

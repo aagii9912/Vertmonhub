@@ -28,7 +28,7 @@ export function MarketingNav({ className }: { className?: string }) {
                 aria-current={active ? 'page' : undefined}
                 className={cn(
                     '-mb-px inline-flex min-h-10 shrink-0 items-center whitespace-nowrap border-b-2 text-[14px] font-medium transition-colors',
-                    active ? 'border-gold text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
+                    active ? 'border-brand text-brand-strong' : 'border-transparent text-muted-foreground hover:text-foreground',
                 )}
             >
                 {tab.tab ?? tab.name}

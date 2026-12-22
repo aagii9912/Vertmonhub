@@ -3,18 +3,15 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { CalendarPlus, ChevronDown, ListPlus, MessageSquare, Plus, Search, Sparkles, UserPlus } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { CalendarPlus, ChevronDown, ListPlus, Plus, Search, Sparkles, UserPlus } from 'lucide-react';
 import { getBreadcrumb, getDocumentTitle, getNavTitle } from '@/lib/navigation/nav';
 import { openCommandPalette, openQuickCreate } from '@/lib/navigation/commandPalette';
 import { isTypingTarget } from '@/lib/navigation/shortcuts';
 import { onPageTitle } from '@/lib/navigation/pageTitle';
 import { openAiPanel } from '@/lib/ai/context';
-import { FeedbackWidget } from '@/components/feedback/FeedbackWidget';
-import { ProjectSwitcher } from '@/components/dashboard/ProjectSwitcher';
+import { Button } from '@/components/ui/Button';
 import { UserMenu } from '@/components/dashboard/UserMenu';
 import { useDashboardMode } from '@/hooks/useDashboardMode';
-import { useNavCounts } from '@/hooks/useNavCounts';
 import { useModuleAccess } from '@/hooks/useModuleAccess';
 import {
     DropdownMenu,
@@ -24,10 +21,11 @@ import {
 } from '@/components/ui/Dropdown';
 
 /**
- * Дээд мөр (56px, --header-h) — v3.
+ * Дээд мөр (64px, --header-h) — Дизайн 2.0: хаанаас ч хийдэг дөрвөн зүйл, бүгд нэртэй.
  *
- * Зүүн: төсөл / хэсэг / хуудас (замын мөр). Баруун: хайлт ⌘K, «+ Шинэ» (лид, уулзалт,
- * ажил), мессеж, AI ⌘J, тусламж, профайл. Хуудасны гарчиг браузерын табд мөн бичигдэнэ.
+ * Хайлт (⌘K), «Шинэ» (лид, уулзалт, ажил), «AI туслах» (⌘J), профайл. Дэд хуудсанд зүүн талд
+ * буцах зам («Лид / Шатаар»); нэг түвшний хуудсанд гарчиг нь хуудсандаа байгаа тул давтахгүй.
+ * Төсөл, мессежийн тоо, тусламж зүүн цэсэнд. Гарчиг браузерын табд мөн бичигдэнэ.
  */
 export function Header() {
     const pathname = usePathname() || '';
@@ -63,45 +61,44 @@ export function Header() {
 
     return (
         <header
-            className="sticky top-0 z-30 flex shrink-0 items-center gap-3 border-b border-border bg-background/85 px-6 backdrop-blur-md"
+            className="sticky top-0 z-30 flex shrink-0 items-center gap-4 border-b border-border bg-background px-6 xl:px-8"
             style={{ height: 'var(--header-h)' }}
         >
-            <nav aria-label="Замын мөр" className="flex min-w-0 items-center gap-1">
-                <ProjectSwitcher />
-                {trail.map((c, i) => {
-                    const last = i === trail.length - 1;
-                    return (
-                        <React.Fragment key={`${c.name}-${i}`}>
-                            <span aria-hidden="true" className="px-0.5 text-sm text-border-strong">/</span>
-                            {last ? (
-                                <span aria-current="page" className="truncate text-sm font-semibold text-foreground">{c.name}</span>
-                            ) : 'href' in c && c.href ? (
-                                <Link href={c.href} className="truncate rounded-md px-1 text-sm text-muted-foreground transition-colors hover:text-foreground">
-                                    {c.name}
-                                </Link>
-                            ) : (
-                                <span className="truncate px-1 text-sm text-muted-foreground">{c.name}</span>
-                            )}
-                        </React.Fragment>
-                    );
-                })}
-            </nav>
+            {trail.length > 1 && (
+                <nav aria-label="Замын мөр" className="flex min-w-0 max-w-[45%] items-center gap-2 text-sm">
+                    {trail.map((c, i) => {
+                        const last = i === trail.length - 1;
+                        return (
+                            <React.Fragment key={`${c.name}-${i}`}>
+                                {i > 0 && <span aria-hidden="true" className="text-border-strong">/</span>}
+                                {last ? (
+                                    <span aria-current="page" className="truncate text-muted-foreground">{c.name}</span>
+                                ) : 'href' in c && c.href ? (
+                                    <Link href={c.href} className="shrink-0 rounded-xs font-medium text-brand-strong hover:underline">
+                                        {c.name}
+                                    </Link>
+                                ) : (
+                                    <span className="truncate text-muted-foreground">{c.name}</span>
+                                )}
+                            </React.Fragment>
+                        );
+                    })}
+                </nav>
+            )}
 
-            <div className="ml-auto flex shrink-0 items-center gap-1.5">
-                <button
-                    type="button"
-                    onClick={openCommandPalette}
-                    aria-label="Хайх"
-                    className="flex h-9 items-center gap-2 rounded-lg border border-border bg-surface px-2.5 text-sm text-muted-foreground transition-colors hover:border-border-strong hover:text-foreground xl:w-60"
-                >
-                    <Search className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-                    <span className="hidden xl:inline">Хайх…</span>
-                    <kbd className="mono-label ml-auto rounded border border-border px-1.5 text-xs leading-5">⌘K</kbd>
-                </button>
+            <button
+                type="button"
+                onClick={openCommandPalette}
+                className="flex h-11 min-w-0 max-w-md flex-1 items-center gap-3 rounded-full border border-border-strong bg-surface pl-4 pr-3 text-left text-sm text-muted-foreground transition-colors hover:border-control hover:text-foreground"
+            >
+                <Search aria-hidden="true" className="size-[18px] shrink-0" />
+                <span className="truncate">Хайх: нэр, утас, гэрээ</span>
+                <kbd className="num ml-auto hidden shrink-0 rounded-xs bg-surface-2 px-2 text-2xs leading-6 xl:inline">⌘K</kbd>
+            </button>
+
+            <div className="ml-auto flex shrink-0 items-center gap-2">
                 <NewMenu />
-                <MessagesLink />
                 <AiButton />
-                <FeedbackWidget />
                 <UserMenu />
             </div>
         </header>
@@ -121,47 +118,21 @@ function NewMenu() {
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
-                <button
-                    type="button"
-                    className={cn(
-                        'flex h-9 items-center gap-1.5 rounded-lg bg-brand pl-2.5 pr-2 text-sm font-medium text-brand-fg',
-                        'shadow-[inset_0_1px_0_rgb(255_255_255/0.12)] transition-colors hover:bg-brand-hover',
-                    )}
-                >
-                    <Plus className="h-4 w-4" strokeWidth={2} />
+                <Button type="button" variant="tertiary">
+                    <Plus aria-hidden="true" />
                     Шинэ
-                    <ChevronDown className="h-3.5 w-3.5 opacity-80" />
-                </button>
+                    <ChevronDown aria-hidden="true" className="!size-4" />
+                </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
+            <DropdownMenuContent align="end" className="w-52">
                 {items.map(({ kind, label, icon: Icon, hint }) => (
-                    <DropdownMenuItem key={kind} onSelect={() => openQuickCreate(kind)} className="flex items-center gap-2">
-                        <Icon className="h-4 w-4" /> {label}
-                        {hint && <kbd className="mono-label ml-auto rounded border border-border px-1.5 text-xs leading-5 text-muted-foreground">{hint}</kbd>}
+                    <DropdownMenuItem key={kind} onSelect={() => openQuickCreate(kind)}>
+                        <Icon aria-hidden="true" /> {label}
+                        {hint && <kbd className="num ml-auto rounded-xs bg-surface-2 px-2 text-2xs leading-6 text-muted-foreground">{hint}</kbd>}
                     </DropdownMenuItem>
                 ))}
             </DropdownMenuContent>
         </DropdownMenu>
-    );
-}
-
-function MessagesLink() {
-    const { can } = useModuleAccess();
-    const { inbox = 0 } = useNavCounts();
-    if (!can('inbox')) return null;
-
-    return (
-        <Link
-            href="/dashboard/inbox"
-            className="relative flex size-9 items-center justify-center rounded-lg text-fg-2 transition-colors hover:bg-surface-2 hover:text-foreground"
-            aria-label={inbox > 0 ? `Мессежүүд: ${inbox} яриа хариу хүлээж байна` : 'Мессежүүд'}
-            title="Мессеж"
-        >
-            <MessageSquare className="h-4 w-4" strokeWidth={1.75} />
-            {inbox > 0 && (
-                <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-brand ring-2 ring-background" />
-            )}
-        </Link>
     );
 }
 
@@ -170,16 +141,9 @@ function AiButton() {
     if (!can('ai-assistant')) return null;
 
     return (
-        <button
-            type="button"
-            onClick={() => openAiPanel()}
-            aria-label="AI туслах (⌘J)"
-            title="AI туслах (⌘J)"
-            className="flex h-9 items-center gap-1.5 rounded-lg px-2 text-sm text-fg-2 transition-colors hover:bg-surface-2 hover:text-foreground"
-        >
-            <Sparkles className="h-4 w-4 text-brand-strong" strokeWidth={1.75} />
-            <span className="hidden xl:inline">AI</span>
-            <kbd className="mono-label hidden rounded border border-border px-1.5 text-xs leading-5 text-muted-foreground xl:inline">⌘J</kbd>
-        </button>
+        <Button type="button" variant="ghost" onClick={() => openAiPanel()} aria-label="AI туслах (⌘J)" title="AI туслах (⌘J)">
+            <Sparkles aria-hidden="true" className="text-brand-strong" />
+            AI туслах
+        </Button>
     );
 }

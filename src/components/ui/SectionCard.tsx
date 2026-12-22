@@ -5,8 +5,8 @@ import { cn } from "@/lib/utils"
 import { Card } from "@/components/ui/Card"
 
 /**
- * SectionCard — гарчигтай хэсгийн карт (v3 картын 14px радиус). Гарчгийн өмнө саарал
- * lucide дүрс (заавал биш, өнгөт дэвсгэргүй), доор нь тайлбар, агуулга.
+ * SectionCard — гарчигтай хэсгийн карт: 18px гарчиг, нэг мөр тайлбар, баруун талд үйлдэл,
+ * доор нь агуулга. Дүрс заавал биш (өнгөгүй).
  */
 type SectionCardProps = {
   /** Хэсгийн гарчиг (Монголоор). */
@@ -15,6 +15,8 @@ type SectionCardProps = {
   icon?: LucideIcon
   /** Гарчгийн доорх тайлбар (заавал биш). */
   description?: React.ReactNode
+  /** Гарчгийн баруун талын үйлдэл (заавал биш). */
+  actions?: React.ReactNode
   children: React.ReactNode
   className?: string
   /** Толгой ба биеийг агуулсан дотоод сав-д нэмэх класс. */
@@ -25,27 +27,29 @@ function SectionCard({
   title,
   icon: Icon,
   description,
+  actions,
   children,
   className,
   contentClassName,
 }: SectionCardProps) {
   return (
     <Card className={cn("min-w-0", className)}>
-      <div className={cn("p-4 md:p-5", contentClassName)}>
+      <div className={cn("p-5 md:p-6", contentClassName)}>
         <div className="flex items-start gap-3">
           {Icon ? (
-            <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+            <Icon aria-hidden className="mt-1 size-5 shrink-0 text-muted-foreground" />
           ) : null}
           <div className="min-w-0 flex-1">
-            <h3 className="text-sm font-semibold text-foreground">
+            <h3 className="text-lg font-semibold text-foreground">
               {title}
             </h3>
             {description ? (
-              <p className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
+              <p className="mt-1 text-sm text-muted-foreground">
                 {description}
               </p>
             ) : null}
           </div>
+          {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
         </div>
         <div className="mt-5">{children}</div>
       </div>

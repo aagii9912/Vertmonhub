@@ -15,7 +15,7 @@ import {
 } from '../nav';
 import * as nav from '../nav';
 
-describe('nav v3 — бүтэц', () => {
+describe('nav — бүтэц', () => {
     it('direct URLs retain module boundaries including aliases and narrower child modules', () => {
         expect(getRouteModule('/dashboard/marketing-roi')).toBe('marketing-roi');
         expect(getRouteModule('/dashboard/competitor-research')).toBe('marketing-roi');
@@ -36,10 +36,10 @@ describe('nav v3 — бүтэц', () => {
         expect(getRouteModule('/dashboard/reports/plan')).toBe('reports');
     });
 
-    it('sidebar бүлгүүд: Өнөөдөр · Борлуулалт · Үр дүн · Удирдлага (super_admin)', () => {
+    it('sidebar бүлгүүд: өдөр тутмын дөрөв · Борлуулалт · Үр дүн · Удирдлага (super_admin)', () => {
         expect(NAV_SECTIONS.map((s) => [s.label, s.items.map((i) => i.name)])).toEqual([
-            [null, ['Өнөөдөр']],
-            ['Борлуулалт', ['Лид', 'Уулзалт', 'Гэрээ', 'Харилцагч', 'Мессеж', 'Байр', 'Үнэ, нөхцөл']],
+            [null, ['Өнөөдөр', 'Лид', 'Уулзалт', 'Мессеж']],
+            ['Борлуулалт', ['Харилцагч', 'Гэрээ', 'Байр', 'Үнэ, нөхцөл']],
             ['Үр дүн', ['Өдрийн тайлан', 'Хурлын бэлтгэл', 'Тайлан', 'Маркетинг']],
             ['Удирдлага', ['Тойм', 'Хэрэглэгчид', 'Төслүүд', 'Төлөвлөгөө ба баг', 'Дүрүүд', 'Импорт', 'Холболтууд', 'Өөрчлөлтийн түүх', 'Систем']],
         ]);
@@ -53,7 +53,7 @@ describe('nav v3 — бүтэц', () => {
         expect(SECONDARY_ROUTES.some((r) => r.href === '/dashboard/ai-assistant')).toBe(true);
     });
 
-    it('гар утасны доод таб v3-т байхгүй', () => {
+    it('гар утасны доод таб байхгүй', () => {
         expect('MOBILE_TABS' in nav).toBe(false);
     });
 

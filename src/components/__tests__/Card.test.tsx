@@ -54,14 +54,14 @@ describe('Card', () => {
         it('applies default padding styles', () => {
             const { container } = render(<CardHeader>Header</CardHeader>);
             const header = container.firstChild as HTMLElement;
-            expect(header.className).toContain('px-4');
-            expect(header.className).toContain('py-2.5');
+            expect(header.className).toContain('px-5');
+            expect(header.className).toContain('pt-5');
         });
 
-        it('has border-bottom style', () => {
+        it('separates the title from the content by space, not by a line', () => {
             const { container } = render(<CardHeader>Header</CardHeader>);
             const header = container.firstChild as HTMLElement;
-            expect(header.className).toContain('border-b');
+            expect(header.className).not.toContain('border-b');
         });
 
         it('accepts custom className', () => {
@@ -80,8 +80,7 @@ describe('Card', () => {
         it('applies default padding styles', () => {
             const { container } = render(<CardContent>Content</CardContent>);
             const content = container.firstChild as HTMLElement;
-            expect(content.className).toContain('px-4');
-            expect(content.className).toContain('py-4');
+            expect(content.className).toContain('p-5');
         });
 
         it('accepts custom className', () => {
