@@ -26,6 +26,7 @@ export interface ViewingLite {
     status?: string | null;
     property_name?: string | null;
     customer_name?: string | null;
+    customer_phone?: string | null;
     /** Нэргүй лидийн уулзалт: харагдахдаа шошго (`meetingCustomerName`), өгөгдөлд бичихгүй. */
     anonymous_lead?: boolean | null;
 }
@@ -65,7 +66,10 @@ export interface DashTask {
     subtitle: string;
     dueAt: string;
     overdue: boolean;
+    /** Яг тэр лид / уулзалтыг нээнэ (жагсаалт биш). */
     href: string;
+    /** Залгах дугаар — бүртгэлд байгаагаар; байхгүй бол null. */
+    phone?: string | null;
     /** follow-up: өнөөдөр (УБ) дуудлага/үнийн санал аль хэдийн бүртгэгдсэн — «Дууссан» дахин дуудлага нэмэхгүй. */
     contactedToday?: boolean;
 }
@@ -110,7 +114,8 @@ export function buildTaskList(
             subtitle: lead.customer_phone ? `Холбогдох · ${lead.customer_phone}` : 'Холбогдох',
             dueAt: due.toISOString(),
             overdue: due.getTime() < dayStart.getTime(),
-            href: '/dashboard/leads',
+            href: `/dashboard/leads?lead=${lead.id}`,
+            phone: lead.customer_phone || null,
             contactedToday: !!lead.last_contact_at && new Date(lead.last_contact_at).getTime() >= dayStart.getTime(),
         });
     }
@@ -128,7 +133,8 @@ export function buildTaskList(
             subtitle: customer ? `Уулзалт · ${customer}` : 'Уулзалт',
             dueAt: at.toISOString(),
             overdue: at.getTime() < now.getTime(),
-            href: '/dashboard/viewings',
+            href: `/dashboard/viewings?viewing=${viewing.id}`,
+            phone: viewing.customer_phone || null,
         });
     }
 
@@ -147,7 +153,21 @@ export function buildTaskList(
         });
     }
 
-    return tasks.sort((a, b) => new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime());
+    return tasks.sort(byDueAt);
+}
+
+const byDueAt = (a: DashTask, b: DashTask) => new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime();
+
+/**
+ * «Өнөөдөр» хуудсанд нэг дор харуулах богино жагсаалт. Өнөөдрийн уулзалт хэзээ ч хасагдахгүй:
+ * олон хоцорсон залгалттай менежерийн уулзалт хуучин ажлуудын ард алга болдог байсан.
+ * Үлдсэн зайг хамгийн эрт хугацаатай ажлуудаар дүүргэнэ; нийт тоог дуудагч тусад нь өгнө.
+ */
+export function capTaskList(tasks: DashTask[], limit: number): DashTask[] {
+    if (tasks.length <= limit) return tasks;
+    const viewings = tasks.filter((t) => t.type === 'viewing');
+    const rest = tasks.filter((t) => t.type !== 'viewing').slice(0, Math.max(0, limit - viewings.length));
+    return [...viewings, ...rest].sort(byDueAt);
 }
 
 /** Уулзалтуудыг [from, to) цонхонд (цуцлагдсаныг хасаад) тоолно. */

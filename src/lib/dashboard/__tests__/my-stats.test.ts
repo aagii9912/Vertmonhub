@@ -5,6 +5,7 @@ import {
     countLeadsCreatedSince,
     countViewingsBetween,
     buildTaskList,
+    capTaskList,
     type LeadLite,
     type ViewingLite,
 } from '../my-stats';
@@ -204,5 +205,35 @@ describe('buildTaskList', () => {
         expect(late?.subtitle).toContain('МG-101');
         expect(tasks.find((t) => t.id === 'p-today')?.overdue).toBe(false);
         expect(tasks.find((t) => t.id === 'p-today')?.href).toBe('/dashboard/tasks');
+    });
+
+    it('мөр бүр яг өөрийн лид / уулзалтыг нээж, залгах дугаартай ирнэ', () => {
+        const tasks = buildTaskList(
+            [lead({ id: 'l1', customer_phone: '99112233', next_followup_at: new Date(2026, 6, 7, 16, 0).toISOString() })],
+            [viewing({ id: 'v1', customer_phone: '88051420' }), viewing({ id: 'v2' })],
+            NOW,
+        );
+        const byId = Object.fromEntries(tasks.map((t) => [t.id, t]));
+        expect(byId.l1).toMatchObject({ href: '/dashboard/leads?lead=l1', phone: '99112233' });
+        expect(byId.v1).toMatchObject({ href: '/dashboard/viewings?viewing=v1', phone: '88051420' });
+        expect(byId.v2.phone).toBeNull();
+    });
+});
+
+describe('capTaskList', () => {
+    it('олон хоцорсон залгалттай ч өнөөдрийн уулзалтыг хасахгүй, хугацааны дарааллаа хадгална', () => {
+        const calls = Array.from({ length: 30 }, (_, i) =>
+            lead({ id: `call-${i}`, next_followup_at: new Date(2026, 5, 1 + i, 10, 0).toISOString() }));
+        const all = buildTaskList(calls, [viewing({ id: 'meeting', scheduled_at: new Date(2026, 6, 7, 17, 0).toISOString() })], NOW);
+        const shown = capTaskList(all, 12);
+        expect(all).toHaveLength(31);
+        expect(shown).toHaveLength(12);
+        expect(shown[0].id).toBe('call-0');
+        expect(shown.at(-1)?.id).toBe('meeting');
+    });
+
+    it('хязгаарт багтсан жагсаалтыг өөрчлөхгүй', () => {
+        const all = buildTaskList([lead({ id: 'a', next_followup_at: new Date(2026, 6, 7, 16, 0).toISOString() })], [], NOW);
+        expect(capTaskList(all, 12)).toBe(all);
     });
 });

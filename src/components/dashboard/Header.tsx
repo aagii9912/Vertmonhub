@@ -92,7 +92,7 @@ export function Header() {
                 className="flex h-11 min-w-0 max-w-md flex-1 items-center gap-3 rounded-full border border-border-strong bg-surface pl-4 pr-3 text-left text-sm text-muted-foreground transition-colors hover:border-control hover:text-foreground"
             >
                 <Search aria-hidden="true" className="size-[18px] shrink-0" />
-                <span className="truncate">Хайх: нэр, утас, гэрээ</span>
+                <span className="truncate">Хайх: нэр, утас, дугаар</span>
                 <kbd className="num ml-auto hidden shrink-0 rounded-xs bg-surface-2 px-2 text-2xs leading-6 xl:inline">⌘K</kbd>
             </button>
 

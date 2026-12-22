@@ -25,6 +25,7 @@ import {
     countLeadsCreatedSince,
     countViewingsBetween,
     buildTaskList,
+    capTaskList,
     type LeadLite,
     type ViewingLite,
     type PersonalTaskLite,
@@ -192,7 +193,7 @@ export async function GET(request: NextRequest) {
             safeManagerRows('viewings', missing, ({ excludeDeleted }) => {
                 let q = db
                     .from('property_viewings')
-                    .select(scope.projectIds === null ? 'id, scheduled_at, status, agent_notes, properties(name), leads(customer_name)' : 'id,scheduled_at,status,agent_notes,properties(name),leads!inner(customer_name,project_id,sales_manager_name)')
+                    .select(scope.projectIds === null ? 'id, scheduled_at, status, agent_notes, properties(name), leads(customer_name, customer_phone)' : 'id,scheduled_at,status,agent_notes,properties(name),leads!inner(customer_name,customer_phone,project_id,sales_manager_name)')
                     .eq('shop_id', authShop.id)
                     .eq('sales_manager_name', targetName)
                     .gte('scheduled_at', dayStart.toISOString())
@@ -242,13 +243,14 @@ export async function GET(request: NextRequest) {
         const viewings: ViewingLite[] = viewingRowsRaw.map((v) => {
             const row = v as Record<string, unknown>;
             const property = row.properties as { name?: string } | null;
-            const lead = row.leads as { customer_name?: string } | null;
+            const lead = row.leads as { customer_name?: string; customer_phone?: string | null } | null;
             return {
                 id: String(row.id),
                 scheduled_at: String(row.scheduled_at),
                 status: (row.status as string) || null,
                 property_name: property?.name || null,
                 customer_name: lead?.customer_name || null,
+                customer_phone: lead?.customer_phone || null,
                 anonymous_lead: !!lead && isAnonymousLead(lead),
             };
         });
@@ -284,6 +286,8 @@ export async function GET(request: NextRequest) {
         const targetRoster =
             identity.roster.find((r) => r.name === targetName) || (isSelf ? identity.rosterEntry : null);
 
+        const tasks = buildTaskList(leads, viewings, now, personalTaskRows as unknown as PersonalTaskLite[]);
+
         return NextResponse.json({
             missing,
             manager: {
@@ -307,12 +311,8 @@ export async function GET(request: NextRequest) {
                 contractCountThisYear,
             },
             target,
-            tasks: buildTaskList(
-                leads,
-                viewings,
-                now,
-                personalTaskRows as unknown as PersonalTaskLite[],
-            ).slice(0, 10),
+            tasks: capTaskList(tasks, 12),
+            taskTotals: { all: tasks.length, overdue: tasks.filter((t) => t.overdue).length },
             recentLeads: leads.slice(0, 5),
             upcomingViewings: viewings
                 .filter((v) => (!v.status || v.status === 'scheduled') && new Date(v.scheduled_at) >= now)

@@ -2,13 +2,13 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { userCanDelete } from '@/lib/rbac';
-import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, Check, ChevronRight, ImageIcon, Plus } from 'lucide-react';
+import { ArrowRight, Check, ImageIcon, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
-import { Panel, Progress, Pill, GhostButton, Skeleton } from '@/components/dashboard/v2/primitives';
+import { Panel, Progress, Pill, Skeleton } from '@/components/dashboard/v2/primitives';
+import { TextLink } from '@/components/ui/TextLink';
 import { StatBar, StatTile } from '@/components/dashboard/StatBar';
 import { ubMonth } from '@/components/marketing/MetaAdsParts';
 import { ContentItemDialog } from '@/components/marketing/ContentItemDialog';
@@ -108,7 +108,7 @@ export function MarketingDashboard({ header }: { header?: (ctx: MarketingDashboa
 
     const top = header?.({ addContent: () => setEditing({ date: today }), canWrite: writable, today: now });
     if (content.isError && !content.data) {
-        return <div className="flex min-w-0 flex-col gap-4">{top}<Alert variant="danger">
+        return <div className="flex min-w-0 flex-col gap-6">{top}<Alert variant="danger">
             {content.error instanceof Error ? content.error.message : 'Контент төлөвлөгөөг ачаалж чадсангүй.'}
             <Button size="sm" variant="secondary" disabled={content.isFetching} onClick={() => void content.refetch()}>Дахин оролдох</Button>
         </Alert></div>;
@@ -116,25 +116,25 @@ export function MarketingDashboard({ header }: { header?: (ctx: MarketingDashboa
 
     const openCount = home ? home.overdue.length + home.today.filter(item => item.status !== 'published').length : 0;
     return (
-        <div className="flex min-w-0 flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-6">
         {top}
         <MarketingStrip home={home} today={today} />
-        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(320px,384px)]">
-            <div className="flex min-w-0 flex-col gap-4">
+        <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+            <div className="flex min-w-0 flex-col gap-6">
                 <Panel
                     title="Өнөөдрийн контент"
                     sub={!home ? undefined : home.overdue.length > 0
                         ? <span className="text-status-danger">{home.overdue.length} хоцорсон</span>
                         : formatWorkdayDate(now)}
-                    right={writable && <GhostButton onClick={() => setEditing({ date: today })}><Plus className="h-3.5 w-3.5" />Контент нэмэх</GhostButton>}
+                    right={writable && <Button type="button" onClick={() => setEditing({ date: today })}><Plus aria-hidden="true" />Контент нэмэх</Button>}
                 >
                     {!home ? (
-                        <div className="flex flex-col gap-2 p-3.5">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-12" />)}</div>
+                        <div className="flex flex-col gap-2 px-5 pb-5">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-12" />)}</div>
                     ) : !home.overdue.length && !home.today.length ? (
-                        <div className="flex flex-col items-center gap-3 px-4 py-10 text-center">
-                            <div className="text-[14px] font-medium text-foreground">Өнөөдөр нийтлэх контент төлөвлөөгүй</div>
-                            <p className="max-w-xs text-[13px] text-muted-foreground">Пост, reel, story-гоо Контент календарьт огноотой нь бүртгэвэл энд өдөр бүр гарна.</p>
-                            {writable && <Button size="sm" onClick={() => setEditing({ date: today })}><Plus className="h-4 w-4" />Контент нэмэх</Button>}
+                        <div className="flex flex-col items-center gap-2 px-6 pb-12 pt-8 text-center">
+                            <div className="text-lg font-semibold text-foreground">Өнөөдөр нийтлэх контент төлөвлөөгүй</div>
+                            <p className="max-w-md text-sm text-muted-foreground">Пост, reel, story-гоо Контент календарьт огноотой нь бүртгэвэл энд өдөр бүр гарна.</p>
+                            {writable && <Button type="button" variant="secondary" className="mt-3" onClick={() => setEditing({ date: today })}><Plus aria-hidden="true" />Өнөөдрийн контент нэмэх</Button>}
                         </div>
                     ) : (
                         <div className="flex flex-col">
@@ -146,36 +146,36 @@ export function MarketingDashboard({ header }: { header?: (ctx: MarketingDashboa
                             </Group>}
                         </div>
                     )}
-                    {home && openCount === 0 && home.today.length > 0 && <p className="border-t border-border px-4 py-2.5 text-[13px] text-status-success">Өнөөдрийн контент бүгд нийтлэгдсэн.</p>}
+                    {home && openCount === 0 && home.today.length > 0 && <p className="flex items-center gap-2 px-5 py-3 text-sm font-medium text-status-success"><Check aria-hidden="true" className="size-4" />Өнөөдрийн контент бүгд нийтлэгдсэн.</p>}
                 </Panel>
 
                 <Panel
                     title="Ирэх 7 хоног"
                     sub={home ? home.emptyDays ? <span className="text-status-pending">{home.emptyDays} өдөр контентгүй</span> : 'Өдөр бүр контенттой' : undefined}
-                    right={<Link href="/marketing/calendar" className="inline-flex items-center gap-1 text-[13px] font-medium text-brand-strong hover:underline focus-ring">Контент календарь <ChevronRight className="h-3.5 w-3.5" /></Link>}
+                    right={<TextLink href="/marketing/calendar">Контент календарь</TextLink>}
                 >
                     {!home ? (
-                        <div className="flex flex-col gap-2 p-3.5">{Array.from({ length: 7 }).map((_, i) => <Skeleton key={i} className="h-9" />)}</div>
+                        <div className="flex flex-col gap-2 px-5 pb-5">{Array.from({ length: 7 }).map((_, i) => <Skeleton key={i} className="h-10" />)}</div>
                     ) : (
-                        <ul className="flex flex-col">
+                        <ul className="flex flex-col border-t border-border">
                             {home.upcoming.map(day => (
-                                <li key={day.day} className="flex min-h-12 items-center gap-3 border-b border-border px-4 py-2 last:border-b-0">
-                                    <span className="num w-24 shrink-0 text-[13px] text-fg-2">{marketingDayLabel(day.day)}</span>
+                                <li key={day.day} className="flex min-h-14 items-center gap-4 border-b border-border px-5 py-2 last:border-b-0">
+                                    <span className="num w-28 shrink-0 text-sm font-medium text-foreground">{marketingDayLabel(day.day)}</span>
                                     {day.items.length ? (
-                                        <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
+                                        <div className="flex min-w-0 flex-1 flex-wrap gap-2">
                                             {day.items.map(item => (
                                                 <button key={item.id} type="button" onClick={() => setEditing({ item })}
-                                                    className="inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-md border border-border px-2 text-[13px] text-foreground transition-colors hover:bg-surface-2 focus-ring">
+                                                    className="inline-flex min-h-9 max-w-full items-center gap-2 rounded-sm border border-border-strong bg-surface px-3 text-sm text-foreground transition-colors hover:bg-surface-2">
                                                     <span className="text-muted-foreground">{CONTENT_TYPE_LABEL[item.type]}</span>
                                                     <span className="truncate">{item.title}</span>
-                                                    {item.status === 'ready' && <Check className="h-3.5 w-3.5 shrink-0 text-status-info" aria-label="Бэлэн" />}
+                                                    {item.status === 'ready' && <Check className="size-4 shrink-0 text-status-success" aria-label="Бэлэн" />}
                                                 </button>
                                             ))}
                                         </div>
                                     ) : (
-                                        <span className="flex-1 text-[13px] text-muted-foreground">Контентгүй</span>
+                                        <span className="flex-1 text-sm text-muted-foreground">Контентгүй</span>
                                     )}
-                                    {writable && <GhostButton onClick={() => setEditing({ date: day.day })} aria-label={`${marketingDayLabel(day.day)}-нд контент нэмэх`}><Plus className="h-3.5 w-3.5" /></GhostButton>}
+                                    {writable && <Button type="button" size="sm" variant="ghost" onClick={() => setEditing({ date: day.day })} aria-label={`Нэмэх: ${marketingDayLabel(day.day)}-нд контент нэмэх`}><Plus aria-hidden="true" />Нэмэх</Button>}
                                 </li>
                             ))}
                         </ul>
@@ -183,7 +183,7 @@ export function MarketingDashboard({ header }: { header?: (ctx: MarketingDashboa
                 </Panel>
             </div>
 
-            <div className="flex min-w-0 flex-col gap-4">
+            <div className="grid min-w-0 items-start gap-6 md:grid-cols-2 xl:grid-cols-1">
                 <MonthPlan home={home} month={Number(today.slice(5, 7))} />
                 <FacebookWeek />
                 <MonthBudget today={today} />
@@ -249,10 +249,9 @@ function socialDelta(metric: SocialWeekMetric): ReactNode {
 
 function Group({ label, count, danger, children }: { label: string; count: number; danger?: boolean; children: React.ReactNode }) {
     return <div>
-        <div className="flex items-center gap-2 border-b border-border bg-surface-2/60 px-4 py-1.5">
-            <span className={cn('text-[13px] font-semibold', danger ? 'text-status-danger' : 'text-muted-foreground')}>{label}</span>
-            <span className="num ml-auto text-[13px] text-muted-foreground">{count}</span>
-        </div>
+        <h3 className={cn('flex items-center gap-2 border-y border-border bg-surface-2 px-5 py-2 text-xs font-semibold', danger ? 'text-status-danger' : 'text-fg-2')}>
+            {label}<span className="num ml-auto font-medium">{count}</span>
+        </h3>
         {children}
     </div>;
 }
@@ -263,26 +262,28 @@ function ContentRow({ item, today, actions, onOpen }: {
 }) {
     const overdue = item.scheduled_date < today && item.status !== 'published';
     const days = Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${item.scheduled_date}T00:00:00Z`)) / 86_400_000);
-    const meta = [contentPlatformLabel(item.platform), item.assigned_to, overdue ? marketingDayLabel(item.scheduled_date) : item.scheduled_time?.slice(0, 5)].filter(Boolean).join(' · ');
+    const meta = [CONTENT_TYPE_LABEL[item.type], contentPlatformLabel(item.platform), item.assigned_to].filter(Boolean).join(' · ');
     const open = item.status !== 'published' && item.status !== 'cancelled';
+    const [top, bottom] = overdue ? [`${days} хоног`, 'хоцорсон'] : [item.scheduled_time?.slice(0, 5) ?? 'Цаггүй', 'өнөөдөр'];
     return (
-        <div className={cn('group flex min-h-16 items-center gap-3 border-b border-border px-4 py-2 transition-colors hover:bg-surface-2/70', overdue && 'bg-status-danger-soft/40')}>
-            <Pill tone={item.type === 'reel' || item.type === 'story' ? 'info' : 'neutral'} className="w-14 justify-center">{CONTENT_TYPE_LABEL[item.type]}</Pill>
-            <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-left focus-ring">
-                <div className={cn('truncate text-[14px] font-medium', item.status === 'published' ? 'text-muted-foreground line-through decoration-border-strong' : 'text-foreground')}>{item.title}</div>
-                <div className="flex items-center gap-1.5 truncate text-[13px] text-muted-foreground">
+        <div className="group flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border px-5 py-3.5 last:border-b-0">
+            <span className={cn('w-20 shrink-0', overdue ? 'text-status-danger' : 'text-foreground')}>
+                <span className="num block text-base font-semibold">{top}</span>
+                <span className={cn('block text-2xs', !overdue && 'text-muted-foreground')}>{bottom}</span>
+            </span>
+            <div className="min-w-0 flex-1 basis-40">
+                <button type="button" onClick={onOpen} className="line-clamp-2 rounded-xs text-left text-base font-medium text-foreground hover:text-brand-strong hover:underline">{item.title}</button>
+                <p className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
                     {meta || '—'}
-                    {item.image_paths.length > 0 && <span className="inline-flex items-center gap-0.5"><ImageIcon className="h-3.5 w-3.5" aria-hidden />{item.image_paths.length}</span>}
-                </div>
-            </button>
+                    {item.image_paths.length > 0 && <span className="num inline-flex items-center gap-1" title="Хавсаргасан зураг"><ImageIcon className="size-4" aria-hidden />{item.image_paths.length}</span>}
+                </p>
+            </div>
             <div className="flex shrink-0 items-center gap-1">
-                {overdue ? <Pill tone="danger">{days} хоног</Pill> : <Pill tone={STATUS_TONE[item.status]}>{CONTENT_STATUS_LABEL[item.status]}</Pill>}
-                {actions && open && (
-                    <div className="flex items-center gap-0.5">
-                        <GhostButton onClick={() => actions.onPublish(item)} disabled={actions.busy === item.id}><Check className="h-3.5 w-3.5" />Нийтэлсэн</GhostButton>
-                        <GhostButton onClick={() => actions.onTomorrow(item)} disabled={actions.busy === item.id}><ArrowRight className="h-3.5 w-3.5" />Маргааш</GhostButton>
-                    </div>
-                )}
+                {!overdue && <Pill tone={STATUS_TONE[item.status]} className="mr-1">{CONTENT_STATUS_LABEL[item.status]}</Pill>}
+                {actions && open && <>
+                    <Button type="button" size="sm" variant="tertiary" onClick={() => actions.onPublish(item)} disabled={actions.busy === item.id}><Check aria-hidden="true" />Нийтэлсэн</Button>
+                    <Button type="button" size="sm" variant="ghost" onClick={() => actions.onTomorrow(item)} disabled={actions.busy === item.id}><ArrowRight aria-hidden="true" />Маргааш</Button>
+                </>}
             </div>
         </div>
     );
@@ -292,28 +293,28 @@ function MonthPlan({ home, month }: { home: ReturnType<typeof buildMarketingHome
     const plan = home?.month;
     return (
         <Panel title={`${month}-р сарын контент төлөвлөгөө`}
-            right={<Link href="/marketing/calendar" className="inline-flex items-center gap-1 text-[13px] font-medium text-brand-strong hover:underline focus-ring">Календарь <ChevronRight className="h-3.5 w-3.5" /></Link>}
-            bodyClassName="flex flex-col gap-3 p-4">
+            right={<TextLink href="/marketing/calendar">Календарь</TextLink>}
+            bodyClassName="flex flex-col gap-4 px-5 pb-5">
             {!plan ? <Skeleton className="h-28" /> : !plan.planned ? (
-                <p className="text-[13px] text-muted-foreground">Энэ сард контент төлөвлөөгүй байна. Сарын пост, reel, story-гоо календарьт оруулбал гүйцэтгэл энд бодогдоно.</p>
+                <p className="text-sm text-muted-foreground">Энэ сард контент төлөвлөөгүй байна. Сарын пост, reel, story-гоо календарьт оруулбал гүйцэтгэл энд бодогдоно.</p>
             ) : <>
                 <div>
-                    <div className="flex items-baseline justify-between gap-2 text-[13px]">
+                    <div className="flex items-baseline justify-between gap-2 text-sm">
                         <span className="text-muted-foreground">Нийтэлсэн</span>
-                        <span className="text-foreground"><span className="num">{plan.published}/{plan.planned}</span> · {plan.pct}%</span>
+                        <span className="font-semibold text-foreground"><span className="num">{plan.published}/{plan.planned}</span> · {plan.pct}%</span>
                     </div>
                     <Progress value={plan.published} max={plan.planned} className="mt-2" />
                 </div>
                 {plan.byType.length > 0 && <ul className="flex flex-col gap-2.5 border-t border-border pt-3">
                     {plan.byType.map(row => (
-                        <li key={row.type} className="grid grid-cols-[64px_minmax(0,1fr)_48px] items-center gap-2 text-[13px]">
+                        <li key={row.type} className="grid grid-cols-[4.5rem_minmax(0,1fr)_3rem] items-center gap-3 text-sm">
                             <span className="text-fg-2">{row.label}</span>
                             <Progress value={row.published} max={row.planned} />
                             <span className="num text-right text-muted-foreground">{row.published}/{row.planned}</span>
                         </li>
                     ))}
                 </ul>}
-                {(plan.overdue > 0 || plan.cancelled > 0) && <p className="text-[13px] text-muted-foreground">
+                {(plan.overdue > 0 || plan.cancelled > 0) && <p className="text-sm text-muted-foreground">
                     {[plan.overdue > 0 && `Хоцорсон ${plan.overdue}`, plan.cancelled > 0 && `цуцалсан ${plan.cancelled}`].filter(Boolean).join(' · ')}
                 </p>}
             </>}
@@ -337,23 +338,23 @@ function useLatestSocialWeek() {
 
 function FacebookWeek() {
     const week = useLatestSocialWeek();
-    const link = <Link href="/marketing/social" className="inline-flex items-center gap-1 text-[13px] font-medium text-brand-strong hover:underline focus-ring">Сошиал <ChevronRight className="h-3.5 w-3.5" /></Link>;
+    const link = <TextLink href="/marketing/social">Сошиал</TextLink>;
     const sub = week.data?.page && week.data.syncedTo ? `7 хоног · ${shortDay(week.data.range.from)}–${shortDay(week.data.range.to)}` : undefined;
     return (
-        <Panel title="Facebook хуудас" sub={sub} right={link} bodyClassName="p-4">
+        <Panel title="Facebook хуудас" sub={sub} right={link} bodyClassName="px-5 pb-5">
             {week.isPending ? <Skeleton className="h-28" />
-                : week.isError ? <p className="text-[13px] text-status-danger">{week.error.message}</p>
-                : !week.data.page ? <p className="text-[13px] text-muted-foreground">Facebook хуудас холбогдоогүй. Маркетинг → Сошиал хэсэгт холбовол хуудасны долоо хоногийн үзүүлэлт энд гарна.</p>
-                : !week.data.syncedTo ? <p className="text-[13px] text-muted-foreground">Хуудасны үзүүлэлт хараахан синк хийгдээгүй. Өдөр бүрийн синкийн дараа энд гарна.</p>
+                : week.isError ? <p className="text-sm text-status-danger">{week.error.message}</p>
+                : !week.data.page ? <p className="text-sm text-muted-foreground">Facebook хуудас холбогдоогүй. Маркетинг → Сошиал хэсэгт холбовол хуудасны долоо хоногийн үзүүлэлт энд гарна.</p>
+                : !week.data.syncedTo ? <p className="text-sm text-muted-foreground">Хуудасны үзүүлэлт хараахан синк хийгдээгүй. Өдөр бүрийн синкийн дараа энд гарна.</p>
                 : <>
-                    <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+                    <div className="grid grid-cols-2 gap-x-4 gap-y-4">
                         {FB_METRICS.map(key => {
                             const metric = week.data.metrics.find(row => row.metric === key);
                             return metric ? <SocialMetric key={key} metric={metric} /> : null;
                         })}
                     </div>
-                    <p className="mt-3 text-[12px] text-muted-foreground">{comparisonNote(week.data.metrics)}</p>
-                    <p className="mt-3 border-t border-border pt-3 text-[12px] text-muted-foreground">
+                    <p className="mt-3 text-xs text-muted-foreground">{comparisonNote(week.data.metrics)}</p>
+                    <p className="mt-3 border-t border-border pt-3 text-xs text-muted-foreground">
                         Нийтэлсэн пост {week.data.posts.length}{typeof week.data.posts[0]?.views === 'number' ? ` · хамгийн их үзэлттэй ${count(week.data.posts[0].views)}` : ''}
                         {' · '}{week.data.syncedTo ? `синк ${week.data.syncedTo} хүртэл` : 'синк хийгдээгүй'}
                     </p>
@@ -371,9 +372,9 @@ function comparisonNote(metrics: SocialWeekMetric[]) {
 function SocialMetric({ metric }: { metric: SocialWeekMetric }) {
     const sign = metric.delta !== null && metric.delta > 0 ? '+' : '';
     return <div className="min-w-0">
-        <div className="truncate text-[12px] text-muted-foreground">{metric.label}</div>
-        <div className="num text-[16px] font-semibold">{count(metric.value)}</div>
-        <div className="truncate text-[12px] text-muted-foreground">
+        <div className="truncate text-xs text-muted-foreground">{metric.label}</div>
+        <div className="num text-lg font-semibold text-foreground">{count(metric.value)}</div>
+        <div className="truncate text-xs text-muted-foreground">
             {metric.value === null ? 'Meta өгөөгүй' : metric.delta === null ? 'харьцуулах өгөгдөлгүй' : <>
                 <span className={metric.delta > 0 ? 'text-status-success' : metric.delta < 0 ? 'text-status-danger' : ''}>
                     {metric.kind === 'latest' || metric.deltaPct === null ? `${sign}${count(metric.delta)}` : `${sign}${metric.deltaPct}%`}
@@ -396,18 +397,18 @@ function MonthBudget({ today }: { today: string }) {
     const row = query.data?.overview?.months[month - 1];
     return (
         <Panel title={`${month}-р сарын төсөв`}
-            right={<Link href="/marketing/budget" className="inline-flex items-center gap-1 text-[13px] font-medium text-brand-strong hover:underline focus-ring">Төсөв <ChevronRight className="h-3.5 w-3.5" /></Link>}
-            bodyClassName="flex flex-col gap-2 p-4">
+            right={<TextLink href="/marketing/budget">Төсөв</TextLink>}
+            bodyClassName="flex flex-col gap-2 px-5 pb-5">
             {query.isPending ? <Skeleton className="h-16" />
-                : query.isError ? <p className="text-[13px] text-status-danger">{query.error.message}</p>
-                : !query.data.available || !row ? <p className="text-[13px] text-muted-foreground">{query.data.error || 'Төсвийн мэдээлэл алга.'}</p>
+                : query.isError ? <p className="text-sm text-status-danger">{query.error.message}</p>
+                : !query.data.available || !row ? <p className="text-sm text-muted-foreground">{query.data.error || 'Төсвийн мэдээлэл алга.'}</p>
                 : <>
                     <div className="flex items-baseline justify-between gap-2">
-                        <span className="num text-[18px] font-semibold">{formatMNTShort(row.spend)}</span>
-                        <span className="text-[12px] text-muted-foreground">{row.budget ? <>төсөв {formatMNTShort(row.budget)} · <span className={cn('font-medium', row.status === 'over' ? 'text-status-danger' : row.status === 'warn' ? 'text-status-pending' : 'text-foreground')}>{row.pct}%</span></> : 'сарын төсөв оруулаагүй'}</span>
+                        <span className="num text-2xl font-semibold tracking-tight text-foreground">{formatMNTShort(row.spend)}</span>
+                        <span className="text-xs text-muted-foreground">{row.budget ? <>төсөв {formatMNTShort(row.budget)} · <span className={cn('font-medium', row.status === 'over' ? 'text-status-danger' : row.status === 'warn' ? 'text-status-pending' : 'text-foreground')}>{row.pct}%</span></> : 'сарын төсөв оруулаагүй'}</span>
                     </div>
                     {row.budget > 0 && <Progress value={row.spend} max={row.budget} overColor={false} />}
-                    <p className="text-[12px] text-muted-foreground">Зарцуулалт = гар бүртгэл + Meta-гийн өдрийн зардал (ханштай нь төгрөгөөр).{query.data.spendQuality?.missingFx ? ` Ханшгүй ${query.data.spendQuality.missingFx} мөр нийтэд ороогүй.` : ''}</p>
+                    <p className="text-xs text-muted-foreground">Зарцуулалт = гар бүртгэл + Meta-гийн өдрийн зардал (ханштай нь төгрөгөөр).{query.data.spendQuality?.missingFx ? ` Ханшгүй ${query.data.spendQuality.missingFx} мөр нийтэд ороогүй.` : ''}</p>
                 </>}
         </Panel>
     );

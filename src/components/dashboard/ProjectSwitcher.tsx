@@ -29,7 +29,7 @@ export function ProjectSwitcher({ collapsed = false }: { collapsed?: boolean }) 
     const single = shops.length <= 1;
     const body = (
         <>
-            <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-md bg-sidebar-primary text-sm font-semibold leading-none text-sidebar-primary-foreground">
+            <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-md bg-sidebar-title text-sm font-semibold leading-none text-sidebar">
                 {projectInitials(name)}
             </span>
             {!collapsed && (

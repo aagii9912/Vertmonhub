@@ -1,40 +1,40 @@
 'use client';
 
-import { Alert } from '@/components/ui/Alert';
-import { Button } from '@/components/ui/Button';
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ChevronLeft, ChevronRight, AlertCircle, ArrowRight, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { formatMNTShort } from '@/lib/utils/currency';
 import { sourceLabel } from '@/lib/leads/labels';
+import { unitCategoryLabel } from '@/lib/inventory/labels';
 import { useDirector } from '@/hooks/useDirector';
 import { usePageTitle } from '@/lib/navigation/pageTitle';
 import { useRegisterAiContext } from '@/lib/ai/context';
 import type { FunnelRow, LeaderboardRow, BlockRemaining } from '@/lib/dashboard/director';
+import { Alert } from '@/components/ui/Alert';
+import { Button } from '@/components/ui/Button';
+import { Explain } from '@/components/ui/Explain';
+import { MonthStepper, type YearMonth } from '@/components/ui/MonthStepper';
+import { TextLink } from '@/components/ui/TextLink';
 import { Panel, Progress, Avatar, Pill, EmptyRow, Skeleton, Rank } from '@/components/dashboard/v2/primitives';
 
 /**
- * Захирлын самбар — нэвтрэх эхний секунд.
- * Дөрвөн блок: борлуулалт vs зорилт · авлага ба үлдэгдэл · leaderboard · funnel.
- * Бүх өгөгдөл /api/dashboard/director нэг дуудлагаар; сар солиход өмнөх
- * өгөгдөл хэвээр (spinner-гүй).
+ * Захирлын самбар — нэвтрэх эхний секундэд «энэ сар ямар байна» гэдэгт хариулна:
+ * борлуулалт ба зорилт (том тоо), хоцорсон төлбөр, менежерүүд, лидийн эх үүсвэр, үлдсэн байр.
+ * Бүх өгөгдөл /api/dashboard/director нэг дуудлагаар; сар солиход өмнөх өгөгдөл хэвээр.
+ * Тооцооны дүрэм «Тайлбар» дотор.
  */
 
-export function DirectorDashboard({ actions }: { actions?: React.ReactNode }) {
+type DirectorData = ReturnType<typeof useDirector>['data'];
+
+/** `lead` — мөрийн эхэнд (самбар сэлгэгч); `actions` — баруун талд (менежер сонгогч). */
+export function DirectorDashboard({ lead, actions }: { lead?: React.ReactNode; actions?: React.ReactNode }) {
     usePageTitle('Самбар');
     useRegisterAiContext({ type: 'dashboard' });
     const now = new Date();
-    const [ym, setYm] = useState({ year: now.getFullYear(), month: now.getMonth() + 1 });
+    const thisMonth: YearMonth = { year: now.getFullYear(), month: now.getMonth() + 1 };
+    const [ym, setYm] = useState(thisMonth);
     const { data, isLoading, isFetching, isError, error, refetch } = useDirector(ym.year, ym.month);
-
-    const shift = (d: number) => {
-        const m = ym.month + d;
-        if (m < 1) setYm({ year: ym.year - 1, month: 12 });
-        else if (m > 12) setYm({ year: ym.year + 1, month: 1 });
-        else setYm({ ...ym, month: m });
-    };
-    const isCurrent = ym.year === now.getFullYear() && ym.month === now.getMonth() + 1;
 
     if (!isLoading && !data) {
         return <Alert variant="danger">
@@ -44,52 +44,38 @@ export function DirectorDashboard({ actions }: { actions?: React.ReactNode }) {
     }
 
     return (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-6">
             {isError && <Alert variant="warning">
                 Мэдээллийг шинэчилж чадсангүй. Өмнө ачаалсан мэдээлэл харагдаж байна.
                 <Button size="sm" variant="secondary" disabled={isFetching} onClick={() => void refetch()}>Дахин оролдох</Button>
             </Alert>}
-            {/* Толгойн мөр: сар сонгогч */}
-            <div className="flex flex-wrap items-center gap-2">
-                <div className="inline-flex h-[30px] items-center rounded-md border border-border-strong bg-surface">
-                    <button type="button" onClick={() => shift(-1)} className="flex h-full w-8 items-center justify-center text-fg-2 hover:text-foreground focus-ring" aria-label="Өмнөх сар">
-                        <ChevronLeft className="h-4 w-4" />
-                    </button>
-                    <span className="num min-w-[132px] border-x border-border px-3 text-center text-[13px] font-medium text-foreground">
-                        {ym.year} оны {ym.month}-р сар
-                    </span>
-                    <button type="button" onClick={() => shift(1)} disabled={isCurrent} className="flex h-full w-8 items-center justify-center text-fg-2 hover:text-foreground disabled:opacity-40 focus-ring" aria-label="Дараагийн сар">
-                        <ChevronRight className="h-4 w-4" />
-                    </button>
-                </div>
-                {!isCurrent && (
-                    <button type="button" onClick={() => setYm({ year: now.getFullYear(), month: now.getMonth() + 1 })} className="h-[30px] rounded-md px-2.5 text-[12.5px] text-brand-strong hover:bg-brand-soft focus-ring">
-                        Энэ сар
-                    </button>
-                )}
-                <div className="ml-auto flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-3">
+                {lead}
+                <MonthStepper value={ym} onChange={setYm} current={thisMonth} max={thisMonth} />
+                <div className="ml-auto flex flex-wrap items-center gap-2">
                     {actions}
-                    <button type="button" onClick={() => void refetch()} className={cn('flex h-[30px] w-[30px] items-center justify-center rounded-md text-muted-foreground hover:bg-surface-2 hover:text-foreground focus-ring', isFetching && 'animate-spin')} aria-label="Шинэчлэх">
-                        <RefreshCw className="h-4 w-4" />
-                    </button>
+                    <Button href="/dashboard/tasks" variant="ghost">Миний ажлууд</Button>
+                    <Button type="button" variant="ghost" onClick={() => void refetch()} disabled={isFetching}>
+                        <RefreshCw aria-hidden="true" className={cn(isFetching && 'animate-spin')} />Шинэчлэх
+                    </Button>
                 </div>
             </div>
 
             {data?.missing?.length ? (
-                <div className="flex items-center gap-2 rounded-md border border-status-pending/30 bg-status-pending-soft px-3 py-2 text-[12px] text-status-pending">
-                    <AlertCircle className="h-4 w-4 shrink-0" />
+                <Alert variant="warning">
                     Зарим хэсгийн мэдээллийг ачаалж чадсангүй. Үзүүлэлтүүд дутуу байж болно.
-                    <button type="button" className="underline focus-ring" disabled={isFetching} onClick={() => void refetch()}>Дахин оролдох</button>
-                </div>
+                    <Button size="sm" variant="secondary" disabled={isFetching} onClick={() => void refetch()}>Дахин оролдох</Button>
+                </Alert>
             ) : null}
 
-            <div className="grid gap-4 xl:grid-cols-3">
-                <SalesVsTarget data={data} loading={isLoading} className="xl:col-span-2" month={ym.month} />
-                <Receivables data={data} loading={isLoading} />
+            <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+                <SalesVsTarget data={data} loading={isLoading} month={ym.month} />
+                <Overdue data={data} loading={isLoading} />
             </div>
-            <div className="grid gap-4 xl:grid-cols-2">
-                <Leaderboard rows={data?.leaderboard} loading={isLoading} />
-                <Funnel data={data?.funnel} loading={isLoading} />
+            <Leaderboard rows={data?.leaderboard} loading={isLoading} />
+            <div className="grid items-start gap-6 xl:grid-cols-2">
+                <LeadSources data={data?.funnel} loading={isLoading} />
+                <Inventory data={data} loading={isLoading} />
             </div>
         </div>
     );
@@ -97,50 +83,46 @@ export function DirectorDashboard({ actions }: { actions?: React.ReactNode }) {
 
 /* ================================================================== */
 
-function SalesVsTarget({ data, loading, className, month }: { data?: ReturnType<typeof useDirector>['data']; loading: boolean; className?: string; month: number }) {
+function SalesVsTarget({ data, loading, month }: { data?: DirectorData; loading: boolean; month: number }) {
     const s = data?.sales;
     return (
         <Panel
-            title="Борлуулалт vs зорилт"
-            className={className}
-            right={
-                <div className="flex items-center gap-3 text-[11.5px] text-muted-foreground">
-                    <span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-sm bg-brand" /> Бодит</span>
-                    <span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-sm border border-border-strong" /> Зорилт</span>
-                </div>
-            }
-            bodyClassName="flex flex-col gap-4 p-4"
+            title={`${month}-р сарын борлуулалт`}
+            right={<TextLink href="/dashboard/reports/plan">Төлөвлөгөөний биелэлт</TextLink>}
+            bodyClassName="flex flex-col gap-5 px-5 pb-5"
         >
             {loading || !s ? (
-                <><Skeleton className="h-12 w-72" /><Skeleton className="h-52" /></>
+                <><Skeleton className="h-16 w-72" /><Skeleton className="h-56" /></>
             ) : (
                 <>
-                    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                        <span className="num text-[34px] font-semibold leading-none tracking-[-0.02em] text-foreground">{s.actual === null ? '—' : `${formatMNTShort(s.actual)}${s.lowerBound ? '+' : ''}`}</span>
-                        {s.target !== null && s.target > 0 ? (
-                            <span className="text-[13px] text-muted-foreground">Зорилт {formatMNTShort(s.target)}{s.attainmentPct !== null && <> · <b className={cn('font-semibold', s.attainmentPct >= 100 ? 'text-status-success' : 'text-foreground')}>{s.attainmentPct}%{s.lowerBound ? '+' : ''}</b></>}</span>
-                        ) : data?.missing?.includes('sales') ? (
-                            <span role="alert" className="text-[12.5px] text-status-pending">Борлуулалт, зорилтыг уншиж чадсангүй</span>
-                        ) : (
-                            <Link href="/admin/sales-targets" className="text-[12.5px] text-brand-strong hover:underline">Сарын зорилт тохируулах</Link>
-                        )}
-                        {s.momDeltaPct !== null && (
-                            <span className={cn('text-[12.5px] font-medium', s.momDeltaPct >= 0 ? 'text-status-success' : 'text-status-danger')}>
-                                {s.momDeltaPct >= 0 ? '+' : ''}{s.momDeltaPct}% өнгөрсөн сараас
-                            </span>
-                        )}
+                    <div>
+                        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                            <span className="num text-4xl font-semibold tracking-tight text-foreground">{s.actual === null ? '—' : `${formatMNTShort(s.actual)}${s.lowerBound ? '+' : ''}`}</span>
+                            {s.target !== null && s.target > 0 ? (
+                                <span className="text-base text-muted-foreground">
+                                    {s.attainmentPct !== null && <><b className={cn('num font-semibold', s.attainmentPct >= 100 ? 'text-status-success' : 'text-foreground')}>{s.attainmentPct}%{s.lowerBound ? '+' : ''}</b> · </>}
+                                    зорилт {formatMNTShort(s.target)}
+                                </span>
+                            ) : data?.missing?.includes('sales') ? (
+                                <span role="alert" className="text-sm font-medium text-status-danger">Борлуулалт, зорилтыг уншиж чадсангүй</span>
+                            ) : (
+                                <Link href="/admin/sales-targets" className="rounded-xs text-sm font-medium text-brand-strong hover:underline">Сарын зорилт тохируулах</Link>
+                            )}
+                        </div>
+                        {s.target !== null && s.target > 0 && s.actual !== null && <Progress value={s.actual} max={s.target} className="mt-3 h-3" />}
+                        <p className="mt-3 text-sm text-muted-foreground">
+                            <b className="num font-semibold text-foreground">{s.units} байр</b>
+                            {s.unitsByType.length > 0 && ` · ${s.unitsByType.map((u) => `${unitCategoryLabel(u.type)} ${u.count}`).join(', ')}`}
+                            {s.momDeltaPct !== null && <> · өнгөрсөн сараас <span className={cn('num font-medium', s.momDeltaPct >= 0 ? 'text-status-success' : 'text-status-danger')}>{s.momDeltaPct >= 0 ? '+' : ''}{s.momDeltaPct}%</span></>}
+                        </p>
                     </div>
-                    {s.target !== null && s.target > 0 && s.actual !== null && <Progress value={s.actual} max={s.target} className="max-w-md" />}
-                    <div className="text-[12.5px] text-fg-2">
-                        <b className="num font-semibold text-foreground">{s.units} байр</b>
-                        {s.unitsByType.length > 0 && <span className="text-muted-foreground"> · {s.unitsByType.map((u) => `${u.type} ${u.count}`).join(' · ')}</span>}
-                    </div>
-                    <p className="text-[12px] text-muted-foreground">
-                        Төслийн төлөвлөгөөнд хамаарах гэрээ (Агуулах, Үйлчилгээг хассан; төлөвлөгөө блокоор задлаагүй сард бусад блокийн орон сууц орно), захиалга өгсөн огноогоор, цуцлагдсаныг хассан.
-                        {s.undated > 0 && ` Огноогүй ${s.undated} гэрээ сарын дүнд ороогүй («+»).`}{' '}
-                        <Link href="/dashboard/reports/plan" className="text-brand-strong hover:underline">Төлөвлөгөөний биелэлт</Link>
-                    </p>
                     <TrendChart actual={s.trendActual} target={s.trendTarget} lowerBound={s.trendLowerBound} current={month} />
+                    <Explain label="Хэрхэн тооцсон бэ">
+                        <p>
+                            Төслийн төлөвлөгөөнд хамаарах гэрээ (Агуулах, Үйлчилгээг хассан; төлөвлөгөө блокоор задлаагүй сард бусад блокийн орон сууц орно), захиалга өгсөн огноогоор, цуцлагдсаныг хассан.
+                            {s.undated > 0 && ` Огноогүй ${s.undated} гэрээ сарын дүнд ороогүй («+»).`}
+                        </p>
+                    </Explain>
                 </>
             )}
         </Panel>
@@ -149,7 +131,7 @@ function SalesVsTarget({ data, loading, className, month }: { data?: ReturnType<
 
 const isNum = (value: number | null): value is number => value !== null;
 
-/** 12 сарын багана — бодит (accent) + зорилт (хоосон хүрээ). Inline SVG, санг ашиглахгүй.
+/** 12 сарын багана — бодит (ногоон багана) + зорилт (хар зураас). Inline SVG, санг ашиглахгүй.
  *  Өргөнийг контейнерээс хэмжинэ — текст хэзээ ч томорч/жижгэрэхгүй.
  *  Тодорхойгүй сар (огноогүй гэрээтэй, дүнгүй) «—»; доод хязгаартай сарын дүн «+» — хэзээ ч 0 мэт зурахгүй. */
 function TrendChart({ actual, target, lowerBound, current }: { actual: (number | null)[]; target: (number | null)[]; lowerBound: boolean[]; current: number }) {
@@ -163,69 +145,77 @@ function TrendChart({ actual, target, lowerBound, current }: { actual: (number |
         return () => ro.disconnect();
     }, []);
 
-    const H = 200, padL = 52, padR = 8, padB = 24, padT = 16;
+    const H = 220, padL = 44, padR = 4, padB = 28, padT = 20;
     const max = Math.max(1, ...actual.filter(isNum), ...target.filter(isNum));
     const nice = niceMax(max);
     const unit = nice >= 1_000_000_000 ? 1_000_000_000 : 1_000_000;
     const unitLabel = unit === 1_000_000_000 ? 'тэрбум ₮' : 'сая ₮';
     const innerW = W - padL - padR, innerH = H - padT - padB;
     const slot = innerW / 12;
-    const barW = Math.min(26, slot * 0.42);
-    const compact = slot < 46; // утас: «9» гэж богино, тэгш сар бүрийг л харуулна
+    const barW = Math.min(24, slot * 0.42);
     const y = (v: number) => padT + innerH - (v / nice) * innerH;
-    const ticks = [0, nice / 3, (nice * 2) / 3, nice];
+    const ticks = [0, nice / 2, nice];
     const tick = (v: number) => {
         const n = v / unit;
         return Number.isInteger(n) ? String(n) : n.toFixed(1).replace(/\.0$/, '');
     };
+    const describe = (i: number) => {
+        const value = actual[i] ?? null, plan = target[i] ?? null;
+        return `${i + 1}-р сар: ${value === null ? 'тодорхойгүй' : `${tick(value)}${lowerBound[i] ? '+' : ''} ${unitLabel}`}${plan !== null && plan > 0 ? `, зорилт ${tick(plan)} ${unitLabel}` : ''}`;
+    };
 
     return (
-        <div ref={ref} className="w-full">
-            <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} className="block" role="img" aria-label="12 сарын борлуулалт ба зорилт">
-                {ticks.map((t) => (
-                    <g key={t}>
-                        <line x1={padL} x2={W - padR} y1={y(t)} y2={y(t)} stroke="var(--border)" strokeWidth={1} />
-                        <text x={padL - 8} y={y(t) + 3.5} textAnchor="end" fontSize={10.5} fill="var(--muted)" fontFamily="var(--font-mono-stack)">{tick(t)}</text>
-                    </g>
-                ))}
-                <text x={padL - 8} y={padT - 6} textAnchor="end" fontSize={10} fill="var(--muted)">{unitLabel}</text>
-                {compact && <text x={W - padR} y={H - 7} textAnchor="end" fontSize={10} fill="var(--muted)">сар</text>}
-                {Array.from({ length: 12 }).map((_, i) => {
-                    const cx = padL + slot * i + slot / 2;
-                    const isCur = i === current - 1;
-                    const plan = target[i] ?? null;
-                    const value = actual[i] ?? null;
-                    const partial = !!lowerBound[i];
-                    return (
-                        <g key={i}>
-                            {isCur && <rect x={padL + slot * i + 2} y={padT - 6} width={slot - 4} height={innerH + 6} fill="var(--surface-2)" rx={4} />}
-                            {plan !== null && plan > 0 && (
-                                <rect x={cx - barW / 2 - 3} y={y(plan)} width={barW + 6} height={Math.max(0, innerH + padT - y(plan))} fill="none" stroke="var(--border-strong)" strokeWidth={1} rx={2} />
-                            )}
-                            {value !== null && value > 0 && (
-                                <rect x={cx - barW / 2} y={y(value)} width={barW} height={Math.max(1, innerH + padT - y(value))} fill="var(--brand)" fillOpacity={partial ? 0.7 : 1} rx={2} />
-                            )}
-                            {value === null && partial && (
-                                <text x={cx} y={innerH + padT - 5} textAnchor="middle" fontSize={12} fill="var(--muted)" data-unknown-month={i + 1}>—</text>
-                            )}
-                            {isCur && value !== null && value > 0 && (
-                                <text x={cx} y={y(value) - 5} textAnchor="middle" fontSize={10.5} fill="var(--fg)" fontFamily="var(--font-mono-stack)">{`${tick(value)}${partial ? '+' : ''}`}</text>
-                            )}
-                            {(!compact || isCur || i % 2 === 0) && (
-                                <text x={cx} y={H - 7} textAnchor="middle" fontSize={10.5} fill={isCur ? 'var(--fg)' : 'var(--muted)'} fontWeight={isCur ? 600 : 400}>{compact ? `${i + 1}` : `${i + 1}-р сар`}</text>
-                            )}
+        <div>
+            <div className="mb-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-muted-foreground">
+                <span>Сараар, {unitLabel}</span>
+                <span className="inline-flex items-center gap-1.5"><i aria-hidden="true" className="h-3 w-3 rounded-[3px] bg-brand" />Бодит</span>
+                <span className="inline-flex items-center gap-1.5"><i aria-hidden="true" className="h-0.5 w-4 bg-fg-2" />Зорилт</span>
+            </div>
+            <div ref={ref} className="w-full">
+                <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} className="num block" role="img" aria-label="12 сарын борлуулалт ба зорилт">
+                    {ticks.map((t) => (
+                        <g key={t}>
+                            <line x1={padL} x2={W - padR} y1={y(t)} y2={y(t)} stroke="var(--border)" strokeWidth={1} />
+                            <text x={padL - 10} y={y(t) + 4} textAnchor="end" fontSize={13} fill="var(--muted)">{tick(t)}</text>
                         </g>
-                    );
-                })}
-            </svg>
+                    ))}
+                    {Array.from({ length: 12 }).map((_, i) => {
+                        const cx = padL + slot * i + slot / 2;
+                        const isCur = i === current - 1;
+                        const plan = target[i] ?? null;
+                        const value = actual[i] ?? null;
+                        const partial = !!lowerBound[i];
+                        const top = value === null ? null : y(value);
+                        return (
+                            <g key={i}>
+                                <title>{describe(i)}</title>
+                                <rect x={padL + slot * i + 2} y={padT - 14} width={slot - 4} height={innerH + 14} fill={isCur ? 'var(--surface-2)' : 'transparent'} rx={6} />
+                                {top !== null && value !== null && value > 0 && (
+                                    <path d={roundedTop(cx - barW / 2, top, barW, Math.max(1, innerH + padT - top))} fill="var(--brand)" fillOpacity={partial ? 0.7 : 1} />
+                                )}
+                                {plan !== null && plan > 0 && (
+                                    <line x1={cx - barW / 2 - 5} x2={cx + barW / 2 + 5} y1={y(plan)} y2={y(plan)} stroke="var(--fg-2)" strokeWidth={2} strokeLinecap="round" />
+                                )}
+                                {value === null && partial && (
+                                    <text x={cx} y={innerH + padT - 6} textAnchor="middle" fontSize={14} fill="var(--muted)" data-unknown-month={i + 1}>—</text>
+                                )}
+                                {isCur && value !== null && value > 0 && (
+                                    <text x={cx} y={y(value) - 7} textAnchor="middle" fontSize={13} fontWeight={600} fill="var(--fg)">{`${tick(value)}${partial ? '+' : ''}`}</text>
+                                )}
+                                <text x={cx} y={H - 8} textAnchor="middle" fontSize={13} fill={isCur ? 'var(--fg)' : 'var(--muted)'} fontWeight={isCur ? 600 : 400}>{slot >= 62 ? `${i + 1}-р сар` : i + 1}</text>
+                            </g>
+                        );
+                    })}
+                </svg>
+            </div>
         </div>
     );
 }
 
-function fmtAxis(v: number) {
-    const m = v / 1_000_000;
-    if (m >= 1000) return `${(m / 1000).toFixed(1).replace(/\.0$/, '')} тэрбум`;
-    return Math.round(m).toLocaleString('en-US');
+/** Дээд хоёр буланг нь дугуйлсан багана (суурь нь шулуун). */
+function roundedTop(x: number, y: number, w: number, h: number) {
+    const r = Math.min(4, h, w / 2);
+    return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
 }
 function niceMax(v: number) {
     const p = Math.pow(10, Math.floor(Math.log10(v)));
@@ -236,67 +226,78 @@ function niceMax(v: number) {
 
 /* ================================================================== */
 
-function Receivables({ data, loading }: { data?: ReturnType<typeof useDirector>['data']; loading: boolean }) {
+/** Хугацаа хэтэрсэн төлбөр — захирал хамгийн түрүүнд асуух жагсаалт. */
+function Overdue({ data, loading }: { data?: DirectorData; loading: boolean }) {
     const r = data?.receivables;
-    const inv = data?.inventory;
+    const failed = data?.missing?.includes('receivables');
     return (
-        <Panel title="Авлага ба үлдэгдэл" bodyClassName="flex flex-col">
-            {loading || !r || !inv ? (
-                <div className="flex flex-col gap-2 p-4"><Skeleton className="h-10" /><Skeleton className="h-24" /><Skeleton className="h-24" /></div>
+        <Panel title="Хоцорсон төлбөр" sub="Төлбөрийн хуваариар, өнөөдрийн байдлаар" right={<TextLink href="/dashboard/contracts">Гэрээ</TextLink>}>
+            {loading || !r ? (
+                <div className="flex flex-col gap-2 px-5 pb-5"><Skeleton className="h-10" /><Skeleton className="h-40" /></div>
+            ) : failed ? (
+                <p role="alert" className="px-5 pb-5 text-sm font-medium text-status-danger">Төлбөрийн хуваарийг уншиж чадсангүй. Хоцролтыг тооцоогүй.</p>
             ) : (
                 <>
-                    <div className="flex flex-col gap-2 border-b border-border p-4">
-                        <p className="text-[12px] font-medium text-fg-2">Төлбөрийн хуваарийн хоцролт · өнөөдрийн байдлаар</p>
-                        {data?.missing?.includes('receivables') ? (
-                            <p role="alert" className="text-[12px] text-status-pending">Төлбөрийн хуваарийг уншиж чадсангүй. Хоцролтыг тооцоогүй.</p>
-                        ) : r.count > 0 ? (
-                            <>
-                                <div className="flex items-center gap-1.5 text-[12px] font-medium text-status-danger"><AlertCircle className="h-3.5 w-3.5" /> Хугацаа хэтэрсэн · {r.count} гэрээ</div>
-                                <div className="num text-[22px] font-semibold tracking-[-0.02em] text-status-danger">{formatMNTShort(r.total)}</div>
-                                <div className="flex flex-col">
-                                    {r.items.map((it) => (
-                                        <Link key={it.contractId} href={`/dashboard/contracts/${it.contractId}`} className="flex items-center gap-2 border-b border-border py-2 last:border-b-0 hover:bg-surface-2/60">
-                                            <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-foreground">{it.customer}</span>
-                                            <span className="num text-[12.5px] text-fg-2">{formatMNTShort(it.amount)}</span>
+                    {r.count > 0 ? (
+                        <>
+                            <p className="px-5 pb-4">
+                                <span className="num block text-3xl font-semibold tracking-tight text-status-danger">{formatMNTShort(r.total)}</span>
+                                <span className="text-sm text-muted-foreground">{r.count} гэрээ хугацаа хэтэрсэн</span>
+                            </p>
+                            <ul className="border-t border-border">
+                                {r.items.map((it) => (
+                                    <li key={it.contractId} className="border-b border-border last:border-b-0">
+                                        <Link href={`/dashboard/contracts/${it.contractId}`} className="flex min-h-14 items-center gap-3 px-5 py-2.5 hover:bg-surface-2">
+                                            <span className="min-w-0 flex-1">
+                                                <span className="block truncate text-sm font-medium text-foreground">{it.customer}</span>
+                                                <span className="num block text-xs text-muted-foreground">{formatMNTShort(it.amount)}</span>
+                                            </span>
                                             <Pill tone="danger">{it.daysOverdue} хоног</Pill>
                                         </Link>
-                                    ))}
-                                </div>
-                            </>
-                        ) : (
-                            <div className="text-[12.5px] text-muted-foreground">Төлбөрийн хуваарьт хоцролт бүртгэгдээгүй</div>
-                        )}
-                        <p className="text-[12px] leading-relaxed text-muted-foreground">Зөвхөн бүртгэсэн төлбөрийн хуваарийг тооцов. Гэрээнд өмнө бүртгэсэн хоцролтоос ялгаатай байж болно.</p>
-                        <Link href="/dashboard/contracts" className="text-[12px] text-brand-strong hover:underline">Гэрээний бүртгэл шалгах</Link>
+                                    </li>
+                                ))}
+                            </ul>
+                        </>
+                    ) : (
+                        <p className="px-5 pb-4 text-sm text-muted-foreground">Төлбөрийн хуваарьт хоцролт бүртгэгдээгүй</p>
+                    )}
+                    <div className="border-t border-border px-5 py-3">
                         {r.outstandingTotal > 0 && (
-                            <div className="flex items-center justify-between text-[12px] text-muted-foreground">
-                                <span>Нийт авлага (идэвхтэй гэрээ)</span>
-                                <span className="num font-medium text-fg-2">{formatMNTShort(r.outstandingTotal)}</span>
-                            </div>
+                            <p className="flex items-center justify-between gap-3 text-sm text-muted-foreground">
+                                Нийт авлага <span className="num font-semibold text-foreground">{formatMNTShort(r.outstandingTotal)}</span>
+                            </p>
                         )}
+                        <Explain><p>Зөвхөн бүртгэсэн төлбөрийн хуваарийг тооцов. Гэрээнд өмнө бүртгэсэн хоцролтоос ялгаатай байж болно. Нийт авлага нь идэвхтэй гэрээнүүдийн үлдэгдэл.</p></Explain>
                     </div>
+                </>
+            )}
+        </Panel>
+    );
+}
 
-                    <div className="flex flex-col gap-3 p-4">
-                        <div className="flex items-baseline justify-between">
-                            <span className="text-[12px] font-medium text-muted-foreground">Үлдэгдэл байр</span>
-                            {inv.total > 0 && <span className="text-[11.5px] text-muted-foreground">Зарагдсан {inv.sold} · {Math.round((inv.sold / inv.total) * 100)}%</span>}
-                        </div>
-                        <div className="num text-[22px] font-semibold tracking-[-0.02em] text-foreground">
-                            {inv.available} <span className="text-[15px] font-medium text-muted-foreground">/ {inv.total}</span>
-                        </div>
-                        {inv.blocks.length === 0 ? (
-                            <div className="text-[12px] text-muted-foreground">Блокийн мэдээлэл алга (байрны нэгжүүд импортлогдоогүй)</div>
-                        ) : (
-                            <div className="flex flex-col gap-2">
-                                {inv.blocks.slice(0, 6).map((b) => <BlockRow key={`${b.phase}|${b.block}`} b={b} />)}
-                                {inv.blocks.length > 6 && (
-                                    <Link href="/dashboard/properties/blocks" className="inline-flex items-center gap-1 text-[12px] font-medium text-brand-strong hover:underline">
-                                        Бүх блок ({inv.blocks.length}) <ArrowRight className="h-3.5 w-3.5" />
-                                    </Link>
-                                )}
-                            </div>
-                        )}
-                    </div>
+/* ================================================================== */
+
+function Inventory({ data, loading }: { data?: DirectorData; loading: boolean }) {
+    const inv = data?.inventory;
+    return (
+        <Panel
+            title="Үлдсэн байр"
+            sub={inv && inv.total > 0 ? `Нийт ${inv.total.toLocaleString('en-US')} байрнаас ${inv.sold.toLocaleString('en-US')} зарагдсан (${Math.round((inv.sold / inv.total) * 100)}%)` : undefined}
+            right={<TextLink href="/dashboard/properties/blocks">Бүх блок</TextLink>}
+            bodyClassName="px-5 pb-5"
+        >
+            {loading || !inv ? <Skeleton className="h-40" /> : (
+                <>
+                    <p className="num text-3xl font-semibold tracking-tight text-foreground">{inv.available.toLocaleString('en-US')}</p>
+                    {inv.blocks.length === 0 ? (
+                        <p className="mt-2 text-sm text-muted-foreground">Блокийн мэдээлэл алга (байрны нэгжүүд импортлогдоогүй)</p>
+                    ) : (
+                        <>
+                            <div className="mt-3 flex items-center justify-between text-2xs text-muted-foreground"><span>Блок · ногоон хэсэг нь зарагдсан</span><span>үлдсэн / нийт</span></div>
+                            <ul className="mt-1 divide-y divide-border">{inv.blocks.slice(0, 6).map((b) => <BlockRow key={`${b.phase}|${b.block}`} b={b} />)}</ul>
+                            {inv.blocks.length > 6 && <p className="mt-2 text-xs text-muted-foreground">Өөр {inv.blocks.length - 6} блок байна.</p>}
+                        </>
+                    )}
                 </>
             )}
         </Panel>
@@ -305,55 +306,58 @@ function Receivables({ data, loading }: { data?: ReturnType<typeof useDirector>[
 
 function BlockRow({ b }: { b: BlockRemaining }) {
     const soldPct = b.total > 0 ? ((b.total - b.available) / b.total) * 100 : 0;
+    const name = b.phase ? `${b.phase} ${b.block}` : `Блок ${b.block}`;
     return (
-        <div className="grid grid-cols-[84px_1fr_auto] items-center gap-3">
-            <span className="truncate text-[12.5px] text-fg-2">{b.phase ? `${b.phase} ${b.block}` : `Блок ${b.block}`}</span>
+        <li className="grid min-h-11 grid-cols-[8.5rem_minmax(0,1fr)_5.5rem] items-center gap-3">
+            <span className="truncate text-sm text-fg-2" title={name}>{name}</span>
             <Progress value={soldPct} overColor={false} />
-            <span className="num text-[12px] text-fg-2">{b.available} / {b.total}</span>
-        </div>
+            <span className="num text-right text-sm text-muted-foreground"><b className="font-semibold text-foreground">{b.available}</b> / {b.total}</span>
+        </li>
     );
 }
 
 /* ================================================================== */
 
+const TH = 'px-3 text-xs font-medium text-muted-foreground';
+const TD = 'num px-3 text-right text-sm text-fg-2';
+
 function Leaderboard({ rows, loading }: { rows?: LeaderboardRow[]; loading: boolean }) {
     return (
-        <Panel
-            title="Менежерийн гүйцэтгэл"
-            right={<Link href="/dashboard/reports/manager-performance" className="inline-flex items-center gap-1 text-[12px] font-medium text-brand-strong hover:underline">Бүх тайлан <ArrowRight className="h-3.5 w-3.5" /></Link>}
-        >
+        <Panel title="Менежерүүд" sub="Борлуулалтын дүнгээр эрэмбэлсэн" right={<TextLink href="/dashboard/reports/manager-performance">Дэлгэрэнгүй тайлан</TextLink>}>
             {loading || !rows ? (
-                <div className="flex flex-col gap-2 p-3.5">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-9" />)}</div>
+                <div className="flex flex-col gap-2 px-5 pb-5">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-11" />)}</div>
             ) : rows.length === 0 ? (
                 <EmptyRow>Энэ сард гүйцэтгэл бүртгэгдээгүй</EmptyRow>
             ) : (
-                <div className="overflow-x-auto">
-                    <table className="w-full text-[12.5px]">
+                <div className="overflow-x-auto pb-2">
+                    <table className="w-full">
                         <thead>
-                            <tr className="h-8 bg-surface-2 text-[11px] font-medium tracking-[0.03em] text-muted-foreground">
-                                <th className="w-9 px-2 text-left font-medium">#</th>
-                                <th className="px-2 text-left font-medium">Менежер</th>
-                                <th className="px-2 text-right font-medium">Гэрээ</th>
-                                <th className="px-2 text-right font-medium">Борлуулалт</th>
-                                <th className="px-2 text-right font-medium">Уулзалт</th>
-                                <th className="px-2 text-right font-medium">Лид</th>
-                                <th className="w-[130px] px-2 text-left font-medium">Зорилтын %</th>
+                            <tr className="h-10 border-y border-border bg-surface-2">
+                                <th scope="col" className={cn(TH, 'w-14 pl-5 text-left')}>№</th>
+                                <th scope="col" className={cn(TH, 'text-left')}>Менежер</th>
+                                <th scope="col" className={cn(TH, 'text-right')}>Борлуулалт</th>
+                                <th scope="col" className={cn(TH, 'text-right')}>Гэрээ</th>
+                                <th scope="col" className={cn(TH, 'text-right')}>Уулзалт</th>
+                                <th scope="col" className={cn(TH, 'text-right')}>Лид</th>
+                                <th scope="col" className={cn(TH, 'w-56 pr-5 text-left')}>Зорилтын биелэлт</th>
                             </tr>
                         </thead>
                         <tbody>
                             {rows.map((r) => (
-                                <tr key={r.name} className="h-9 border-b border-border last:border-b-0 hover:bg-surface-2/60">
-                                    <td className="px-2"><Rank n={r.rank} /></td>
-                                    <td className="px-2"><span className="inline-flex items-center gap-2"><Avatar name={r.name} /><span className="truncate font-medium text-foreground">{r.name}</span></span></td>
-                                    <td className="num px-2 text-right text-fg-2">{r.contracts}</td>
-                                    <td className="num px-2 text-right font-medium text-foreground">{fmtAxis(r.sales)}<span className="text-muted-foreground"> сая</span></td>
-                                    <td className="num px-2 text-right text-fg-2">{r.viewings}</td>
-                                    <td className="num px-2 text-right text-fg-2">{r.leads}</td>
-                                    <td className="px-2">
-                                        <div className="flex items-center gap-2">
-                                            <Progress value={r.targetPct} className="w-14" />
-                                            <span className={cn('num w-10 text-right text-[12px]', r.targetPct >= 100 ? 'font-medium text-status-success' : 'text-fg-2')}>{r.target > 0 ? `${r.targetPct}%` : '—'}</span>
-                                        </div>
+                                <tr key={r.name} className="h-14 border-b border-border last:border-b-0">
+                                    <td className="pl-5"><Rank n={r.rank} /></td>
+                                    <td className="px-3"><span className="flex items-center gap-3"><Avatar name={r.name} /><span className="truncate text-sm font-medium text-foreground">{r.name}</span></span></td>
+                                    <td className={cn(TD, 'whitespace-nowrap font-semibold text-foreground')}>{formatMNTShort(r.sales)}</td>
+                                    <td className={TD}>{r.contracts}</td>
+                                    <td className={TD}>{r.viewings}</td>
+                                    <td className={TD}>{r.leads}</td>
+                                    <td className="px-3 pr-5">
+                                        {r.target > 0 ? (
+                                            <div className="flex items-center gap-3">
+                                                <Progress value={r.targetPct} />
+                                                <span className={cn('num w-12 shrink-0 text-right text-sm', r.targetPct >= 100 ? 'font-semibold text-status-success' : 'text-fg-2')}>{r.targetPct}%</span>
+                                            </div>
+                                        ) : <span className="text-sm text-muted-foreground">Зорилтгүй</span>}
                                     </td>
                                 </tr>
                             ))}
@@ -367,51 +371,45 @@ function Leaderboard({ rows, loading }: { rows?: LeaderboardRow[]; loading: bool
 
 /* ================================================================== */
 
-function Funnel({ data, loading }: { data?: { rows: FunnelRow[]; totals: { leads: number; viewings: number; contracts: number } }; loading: boolean }) {
+/** Лид хаанаас ирж, хэд нь гэрээ болсон. Багана нь зөвхөн лидийн тоо; бусад нь тоогоороо. */
+function LeadSources({ data, loading }: { data?: { rows: FunnelRow[]; totals: { leads: number; viewings: number; contracts: number } }; loading: boolean }) {
     const max = Math.max(1, ...(data?.rows.map((r) => r.leads) ?? [1]));
     return (
-        <Panel
-            title="Лидийн урсгал эх үүсвэрээр"
-            right={
-                <div className="flex items-center gap-3 text-[11.5px] text-muted-foreground">
-                    <span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-sm bg-brand-soft" /> Лид</span>
-                    <span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-sm bg-brand" /> Уулзалт</span>
-                    <span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-sm bg-status-success" /> Гэрээ</span>
-                </div>
-            }
-            bodyClassName="flex flex-col"
-        >
+        <Panel title="Лид хаанаас ирсэн" sub={!loading && data && data.rows.length > 0 ? `${data.totals.leads} лидээс ${data.totals.viewings} уулзалт, ${data.totals.contracts} гэрээ` : undefined}>
             {loading || !data ? (
-                <div className="flex flex-col gap-3 p-4">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-8" />)}</div>
+                <div className="flex flex-col gap-3 px-5 pb-5">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-9" />)}</div>
             ) : data.rows.length === 0 ? (
                 <EmptyRow>Энэ сард лид бүртгэгдээгүй</EmptyRow>
             ) : (
-                <>
-                    <div className="flex items-center gap-2 border-b border-border px-4 py-2.5 text-[13px]">
-                        <b className="num font-semibold text-foreground">{data.totals.leads}</b><span className="text-muted-foreground">лид</span>
-                        <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" />
-                        <b className="num font-semibold text-foreground">{data.totals.viewings}</b><span className="text-muted-foreground">уулзалт</span>
-                        <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" />
-                        <b className="num font-semibold text-foreground">{data.totals.contracts}</b><span className="text-muted-foreground">гэрээ</span>
-                        <span className="ml-auto text-[11.5px] text-muted-foreground">Хөрвөлт = гэрээ / лид</span>
-                    </div>
-                    <div className="flex flex-col gap-3 p-4">
-                        {data.rows.map((r) => (
-                            <div key={r.source} className="flex flex-col gap-1.5">
-                                <div className="flex items-center gap-2 text-[12.5px]">
-                                    <span className="font-medium text-foreground">{sourceLabel(r.source)}</span>
-                                    <span className="mono-label ml-auto text-[12px] text-fg-2">{r.leads} → {r.viewings} → {r.contracts}</span>
-                                    <span className={cn('num w-12 text-right text-[12px] font-medium', r.conversionPct > 0 ? 'text-foreground' : 'text-muted-foreground')}>{r.conversionPct}%</span>
-                                </div>
-                                <div className="flex flex-col gap-0.5">
-                                    <div className="h-1.5 rounded-sm bg-brand-soft" style={{ width: `${(r.leads / max) * 100}%` }} />
-                                    <div className="h-1.5 rounded-sm bg-brand" style={{ width: `${(r.viewings / max) * 100}%` }} />
-                                    <div className="h-1.5 rounded-sm bg-status-success" style={{ width: `${(r.contracts / max) * 100}%` }} />
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-                </>
+                <div className="overflow-x-auto pb-2">
+                    <table className="w-full">
+                        <thead>
+                            <tr className="h-10 border-y border-border bg-surface-2">
+                                <th scope="col" className={cn(TH, 'pl-5 text-left')}>Эх үүсвэр</th>
+                                <th scope="col" className={cn(TH, 'w-2/5 text-left')}>Лид</th>
+                                <th scope="col" className={cn(TH, 'text-right')}>Уулзалт</th>
+                                <th scope="col" className={cn(TH, 'text-right')}>Гэрээ</th>
+                                <th scope="col" className={cn(TH, 'pr-5 text-right')} title="Гэрээ / лид">Хувь</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {data.rows.map((r) => (
+                                <tr key={r.source} className="h-12 border-b border-border last:border-b-0">
+                                    <td className="whitespace-nowrap px-3 pl-5 text-sm font-medium text-foreground">{sourceLabel(r.source)}</td>
+                                    <td className="px-3">
+                                        <span className="flex items-center gap-2.5">
+                                            <span className="num w-9 shrink-0 text-right text-sm text-foreground">{r.leads}</span>
+                                            <span aria-hidden="true" className="h-3 min-w-0.5 rounded-r-xs bg-brand" style={{ width: `calc((100% - 2.875rem) * ${r.leads / max})` }} />
+                                        </span>
+                                    </td>
+                                    <td className={TD}>{r.viewings}</td>
+                                    <td className={TD}>{r.contracts}</td>
+                                    <td className={cn(TD, 'pr-5 font-semibold', r.conversionPct > 0 ? 'text-foreground' : 'text-muted-foreground')}>{r.conversionPct}%</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
             )}
         </Panel>
     );

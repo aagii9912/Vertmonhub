@@ -63,10 +63,10 @@ export function ManagerSelector({ selected, onSelect }: ManagerSelectorProps) {
         <>
             {managers.length > 0 && (
                 <Select value={selected || ''} onValueChange={(v) => onSelect(v || null)}>
-                    <SelectTrigger className="h-8 w-44" aria-label="Менежер сонгох">
+                    <SelectTrigger className="w-56" aria-label="Менежер сонгох">
                         <span className="flex items-center gap-2">
-                            <UserRound className="size-4 text-muted-foreground/70" />
-                            <SelectValue placeholder="Менежер сонгох" />
+                            <UserRound aria-hidden="true" className="size-4 text-muted-foreground" />
+                            <SelectValue placeholder="Менежерийн өдөр" />
                         </span>
                     </SelectTrigger>
                     <SelectContent>
@@ -82,15 +82,10 @@ export function ManagerSelector({ selected, onSelect }: ManagerSelectorProps) {
             <Sheet open={!!selected} onOpenChange={(open) => !open && onSelect(null)}>
                 <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-4xl">
                     <SheetHeader>
-                        <SheetTitle className="flex items-center gap-2">
-                            <span className="w-8 h-8 rounded-md bg-brand-soft flex items-center justify-center flex-shrink-0">
-                                <UserRound className="w-4 h-4 text-brand-strong" />
-                            </span>
-                            {selected}
-                        </SheetTitle>
+                        <SheetTitle>{selected}</SheetTitle>
                         <SheetDescription>Менежерийн «Өнөөдөр» ба сарын гүйцэтгэл</SheetDescription>
                     </SheetHeader>
-                    <div className="px-4 pb-8 pt-2 md:px-6">
+                    <div className="px-6 pb-8">
                         {selected && <TodayDashboard managerName={selected} embedded />}
                     </div>
                 </SheetContent>

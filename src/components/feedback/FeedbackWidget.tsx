@@ -39,7 +39,7 @@ export function FeedbackWidget({ collapsed = false }: { collapsed?: boolean }) {
     return <Sheet open={open} onOpenChange={setOpen}>
         <SheetTrigger asChild>
             <button type="button" aria-label="Тусламж, санал хүсэлт" title={collapsed ? 'Тусламж' : undefined} onClick={() => setSent(false)}
-                className={cn(sidebarRowClass, 'text-sidebar-foreground', collapsed && 'justify-center px-0')}>
+                className={cn(sidebarRowClass, 'w-full', collapsed && 'justify-center px-0')}>
                 <HelpCircle aria-hidden="true" className="size-5 shrink-0 text-sidebar-muted" strokeWidth={1.75} />
                 {!collapsed && 'Тусламж'}
             </button>

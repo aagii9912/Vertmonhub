@@ -255,19 +255,19 @@
   --shadow-xl-val: 0 20px 50px rgba(20, 38, 29, 0.16), 0 2px 8px rgba(20, 38, 29, 0.06);
   --shadow-2xl-val: 0 28px 70px rgba(20, 38, 29, 0.20), 0 4px 12px rgba(20, 38, 29, 0.08);
 
-  /* Sidebar: a white sheet; the page you are on is the one green row */
-  --sidebar: #FFFFFF;
-  --sidebar-foreground: #37433C;
-  --sidebar-muted: #56635B;
-  --sidebar-primary: #0A5F46;                 /* active item icon */
+  /* Sidebar: deep green. The page you are on takes the canvas colour and joins the page (`sidebar-current`) */
+  --sidebar: #0E3D2C;
+  --sidebar-foreground: #E4F0EA;
+  --sidebar-muted: #AECBBC;                   /* icons, section labels */
+  --sidebar-primary: #0B6B4F;                 /* active item icon (on the canvas colour) */
   --sidebar-primary-foreground: #FFFFFF;
-  --sidebar-accent: #E1F2EA;                  /* active item background */
-  --sidebar-accent-foreground: #0A5F46;
-  --sidebar-hover: #F1F5F0;
-  --sidebar-title: #17211C;                   /* project name */
-  --sidebar-badge: #E2E9E1;                   /* neutral count */
-  --sidebar-border: #E1E7E0;
-  --sidebar-ring: #0B6B4F;
+  --sidebar-accent: #F4F6F3;                  /* active item = --bg: the row joins the page */
+  --sidebar-accent-foreground: #17211C;
+  --sidebar-hover: #1B5039;
+  --sidebar-title: #FFFFFF;                   /* project name */
+  --sidebar-badge: #22593F;                   /* neutral count */
+  --sidebar-border: #24583F;
+  --sidebar-ring: #FFFFFF;
 }
 
 /* Хумисан sidebar (icon rail) — layout.tsx-ийн эхний script будахаас өмнө тавина. */
@@ -333,18 +333,18 @@
   --shadow-xl-val: 0 20px 50px rgba(0, 0, 0, 0.50), 0 2px 6px rgba(0, 0, 0, 0.30);
   --shadow-2xl-val: 0 28px 70px rgba(0, 0, 0, 0.55), 0 4px 10px rgba(0, 0, 0, 0.35);
 
-  --sidebar: #131B17;
-  --sidebar-foreground: #C9D4CD;
-  --sidebar-muted: #9AA9A1;
+  --sidebar: #0A2A1E;
+  --sidebar-foreground: #D8E6DE;
+  --sidebar-muted: #9CBBAB;
   --sidebar-primary: #74D6B1;
   --sidebar-primary-foreground: #0F1613;
-  --sidebar-accent: #14342A;
-  --sidebar-accent-foreground: #A6EBD0;
-  --sidebar-hover: #1B2520;
-  --sidebar-title: #ECF2EE;
-  --sidebar-badge: #2A3731;
-  --sidebar-border: #25302B;
-  --sidebar-ring: #74D6B1;
+  --sidebar-accent: #0F1613;
+  --sidebar-accent-foreground: #ECF2EE;
+  --sidebar-hover: #143B2B;
+  --sidebar-title: #FFFFFF;
+  --sidebar-badge: #1B4835;
+  --sidebar-border: #1B4332;
+  --sidebar-ring: #FFFFFF;
 }
 
 /* ============================================================
@@ -540,6 +540,26 @@ body {
 /* Paper is always light, whatever the screen theme: print/PDF and report images (PNG/JPEG).
    It also keeps the compact paper type scale — the screen scale is larger, but a daily
    report still has to fit on one A4 page. */
+/* Зүүн цэсний идэвхтэй мөр: хуудасны өнгөөр баруун ирмэг хүртэл үргэлжилж хуудастай нийлнэ; хоёр булан нь хонхор. */
+@utility sidebar-current {
+  position: relative;
+  margin-right: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  background-color: var(--sidebar-accent);
+  color: var(--sidebar-accent-foreground);
+  &::before, &::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    width: 12px;
+    height: 12px;
+    pointer-events: none;
+  }
+  &::before { bottom: 100%; background: radial-gradient(circle at 0 0, transparent 11.5px, var(--sidebar-accent) 12px); }
+  &::after { top: 100%; background: radial-gradient(circle at 0 100%, transparent 11.5px, var(--sidebar-accent) 12px); }
+}
+
 @utility paper-theme {
   --bg: #FFFFFF; --surface: #FFFFFF; --surface-2: #EFF3EE; --surface-3: #E2E9E1;
   --fg: #17211C; --fg-2: #37433C; --muted: #56635B;

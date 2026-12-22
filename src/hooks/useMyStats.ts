@@ -31,6 +31,7 @@ export interface MyStatsTask {
     dueAt: string;
     overdue: boolean;
     href: string;
+    phone?: string | null;
     /** follow-up: өнөөдөр дуудлага аль хэдийн бүртгэгдсэн. */
     contactedToday?: boolean;
 }
@@ -72,7 +73,9 @@ export interface MyStatsData {
         contractCountThisYear: number;
     };
     target: MyStatsTarget | null;
+    /** Богино жагсаалт (өнөөдрийн уулзалт бүгд орно); нийт тоо `taskTotals`-д. */
     tasks: MyStatsTask[];
+    taskTotals?: { all: number; overdue: number };
     recentLeads: MyStatsLead[];
     upcomingViewings: MyStatsViewing[];
     revenueTrend: number[];
